@@ -225,11 +225,11 @@
     border-top-color: rgba(0, 0, 0, 0.08);
 }
 
-/* 「当前版本」标记：跟主色走 */
+/* 「当前版本」标记：信息标签，走中性 */
 .update-changelog-current {
-    color: var(--color-accent);
-    background-color: rgba(var(--color-primary-rgb), 0.10);
-    border-color: rgba(var(--color-primary-rgb), 0.35);
+    color: var(--color-text-secondary);
+    background-color: var(--color-hover-weak);
+    border-color: var(--color-border-strong);
 }
 
 .tippy-content {
@@ -251,9 +251,10 @@
     transition: background-color 0.12s ease, color 0.12s ease;
 }
 
+/* 右键菜单高亮项：悬停是中性反馈，不用品牌色 */
 .context-menu-item[data-highlighted] {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-accent);
+    background-color: var(--color-hover-strong);
+    color: var(--color-text-primary);
 }
 
 .context-menu-item.is-danger {

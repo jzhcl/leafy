@@ -200,15 +200,15 @@
     color: var(--color-text-tertiary);
 }
 
-/* 状态徽章：绿=运行中 / 主色=未启用 / 灰=已停用 / 红=异常 */
+/* 状态徽章：绿=运行中（状态标记，保留品牌色）/ 灰=未启用 / 灰=已停用 / 红=异常 */
 .plugin-badge--active {
-    background-color: rgba(52, 168, 83, 0.12);
-    color: rgb(46, 150, 73);
+    background-color: var(--color-tint-12);
+    color: var(--color-accent);
 }
 
 .plugin-badge--installed {
-    background-color: rgba(var(--color-primary-rgb), 0.12);
-    color: var(--color-accent);
+    background-color: var(--color-hover-weak);
+    color: var(--color-text-secondary);
 }
 
 .plugin-badge--inactive {

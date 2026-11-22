@@ -29,20 +29,23 @@
     /* 实心品牌底上的图案 */
     --color-on-brand: #FFFFFF;
 
-    /* ===== 文字：微暖黑，禁纯黑 halation ===== */
-    --color-text-primary: rgba(28, 27, 26, 0.88);
-    --color-text-secondary: rgba(28, 27, 26, 0.62);
-    --color-text-tertiary: rgba(28, 27, 26, 0.42);
-    --color-text-placeholder: rgba(28, 27, 26, 0.35);
+    /* ===== 文字：深棕黑，底色越暖文字就要越实 =====
+       石灰底（#F4F1EB）偏暖偏深，之前的 .88 微暖黑会显得发灰；
+       这里提到 .95 并把基色加深到近黑，保证 primary 在任何暖底上都有 12:1 以上。 */
+    --color-text-primary: rgba(22, 20, 16, 0.95);
+    --color-text-secondary: rgba(22, 20, 16, 0.68);
+    --color-text-tertiary: rgba(22, 20, 16, 0.50);
+    --color-text-placeholder: rgba(22, 20, 16, 0.40);
     /* 兼容基线子文件里表示「实心品牌底上的图案」的旧名（语义同 on-brand） */
     --color-text-inverse: #FFFFFF;
 
-    /* ===== 双区层次：暖纸三档，消除纯白的 sterile 感 =====
-       同族递进：page（纸面·最浅）→ chrome（家具底·中）→ fill（输入/hover·最深）。
-       导航是家具、内容是纸——家具略深，纸才显得干净。 */
-    --color-chrome: #F1EEE9;
-    --color-page: #F8F6F3;
-    --color-fill: #E9E5E0;
+    /* ===== 双区层次：暖石三档（Q3 石灰的暖化版） =====
+       同族递进：page（内容纸面·最浅）→ chrome（标题栏+导航家具·中）→ fill（输入/hover·最深）。
+       chrome 与 page 的明度差 12 级——这是「外壳包住内容」的来源；差 6~8 级时界面会
+       读成「一整块浅色 + 几条线」，也就是笔记软件那种平的感觉。 */
+    --color-chrome: #E8E4DE;
+    --color-page: #F4F1EB;
+    --color-fill: #DDD7CE;
     --color-surface: #FFFFFF;
 
     /* ===== hover 与边框：中性深基 alpha 刻度 ===== */

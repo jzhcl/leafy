@@ -539,8 +539,8 @@
 }
 
 .queue-clear:hover:not(:disabled) {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-accent);
+    background-color: var(--color-hover-strong);
+    color: var(--color-text-primary);
 }
 
 .queue-empty-icon,
