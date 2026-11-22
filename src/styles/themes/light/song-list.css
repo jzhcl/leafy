@@ -3,7 +3,7 @@
    ================================================================ */
 
 .song-head {
-    border-bottom-color: rgba(0, 0, 0, 0.06);
+    border-bottom-color: var(--color-border-weak);
 }
 
 .song-head .song-col {
@@ -17,15 +17,18 @@
 }
 
 .song-row:hover {
-    background-color: rgba(0, 0, 0, 0.03);
+    background-color: var(--color-hover-weak);
 }
 
+/* 列表选中（点击 / 键盘）：中性底。选中是「你在哪」，不是「品牌事件」，
+   用品牌色会跟最底下的填充色抢，且换任何背景都不搭。 */
 .song-row.is-selected {
-    background-color: rgba(var(--color-primary-rgb), 0.08);
+    background-color: var(--color-hover-strong);
 }
 
+/* 选中之上再悬停：比 --color-hover-strong 再深一档，靠 alpha 递进而不是换色相 */
 .song-row.is-selected:hover {
-    background-color: rgba(var(--color-primary-rgb), 0.12);
+    background-color: rgba(20, 19, 18, 0.10);
 }
 
 .song-index,
@@ -33,6 +36,7 @@
     color: var(--color-text-tertiary);
 }
 
+/* 暂停中的序号：小面积状态标记，保留品牌色 */
 .song-index-paused {
     color: var(--color-accent);
 }
@@ -44,12 +48,13 @@
 }
 
 .song-play-toggle:hover {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
+    background-color: var(--color-hover-strong);
     color: var(--color-accent);
 }
 
+/* 「本地」是信息标签，不是状态 —— 跟着标签体系走中性 */
 .song-badge--local {
-    color: var(--color-accent);
+    color: var(--color-text-tertiary);
 }
 
 .song-singers-sep,
@@ -66,11 +71,12 @@
 }
 
 .song-cover {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--color-hover-weak);
 }
 
+/* 悬停整行时歌名不再变绿：整行变色等于把 hover 变成品牌事件 */
 .song-row:hover .song-name {
-    color: var(--color-accent);
+    color: var(--color-text-primary);
 }
 
 .song-singer,
@@ -97,15 +103,15 @@
 }
 
 .song-tag--plugin {
-    background-color: #f1efe8;
-    color: #5f5e5a;
-    border: 0.5px solid #d3d1c7;
+    background-color: var(--color-fill);
+    color: var(--color-text-secondary);
+    border: 0.5px solid var(--color-border-strong);
 }
 
 .song-tag--quality {
     background-color: transparent;
-    color: var(--color-accent);
-    border-color: rgba(var(--color-primary-rgb), 0.45);
+    color: var(--color-text-secondary);
+    border-color: var(--color-border-strong);
 }
 
 .song-tag--size {
@@ -114,8 +120,8 @@
 }
 
 .song-tag--dl-quality {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-accent);
+    background-color: var(--color-hover-weak);
+    color: var(--color-text-secondary);
 }
 
 .song-tag--missing {
@@ -144,8 +150,9 @@
     color: var(--color-text-primary);
 }
 
+/* 排序指示：当前按哪一列排，属于中性状态 */
 .song-head .sort-indicator {
-    color: var(--color-accent);
+    color: var(--color-text-secondary);
 }
 
 /* 队列 */
@@ -156,7 +163,7 @@
 
 .queue-track:hover,
 .queue-track:focus-within {
-    background-color: rgba(0, 0, 0, 0.045);
+    background-color: var(--color-hover-weak);
 }
 
 .queue-handle,
@@ -168,14 +175,14 @@
 
 .queue-handle:hover,
 .queue-remove:hover {
-    background-color: rgba(0, 0, 0, 0.08);
+    background-color: var(--color-hover-strong);
     color: var(--color-text-primary);
 }
 
 .song-row.is-dragging,
 .queue-track.is-dragging {
     background-color: var(--color-surface);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    box-shadow: 0 6px 18px rgba(15, 14, 13, 0.16);
     opacity: 0.92;
 }
 
@@ -187,6 +194,7 @@
     color: var(--color-text-primary);
 }
 
+/* 队列里的当前曲目：队列没有波形位，绿色是唯一标识，保留 */
 .queue-track.is-current .queue-name {
     color: var(--color-accent);
 }

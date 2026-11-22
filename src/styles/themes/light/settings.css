@@ -8,13 +8,14 @@
 }
 
 .settings-nav-item:hover:not(.is-active) {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--color-hover-weak);
     color: var(--color-text-primary);
 }
 
+/* 激活项：中性底 + 常规黑字，左侧色条也走中性 —— 位置指示不是品牌事件 */
 .settings-nav-item.is-active {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-accent);
+    background-color: var(--color-hover-strong);
+    color: var(--color-text-primary);
 }
 
 /* 激活态左侧色条 */
@@ -28,7 +29,7 @@
     height: 0;
     border-radius: 0 2px 2px 0;
     transition: height 0.2s ease;
-    background: var(--color-primary);
+    background: var(--color-text-tertiary);
 }
 
 .settings-nav-item.is-active::before {
