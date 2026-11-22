@@ -200,6 +200,8 @@ export function getDefaultRendererSettings(): LP.RendererSetting {
         'desktopLyric.align': 'alternate',
 
         'ui.navbarExpanded': true,
+        // 插件进程默认随应用启动（取消勾选 = 首次需要插件时再启动）
+        'plugin.autoStart': true,
         'appearance.titlebar.showSongStatus': false,
         'appearance.control.showLyricPreview': false,
         'appearance.motion.enabled': true,
