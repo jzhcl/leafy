@@ -47,6 +47,7 @@ import { usePlaylistAutoCover } from '@renderer/features/playlist/usePlaylistAut
 import { usePlaylistImport } from '@renderer/features/playlist/usePlaylistImport'
 import { getSongsByIds } from '@renderer/lib/db'
 import { selectFile } from '@renderer/lib/file'
+import { toFileUrl } from '@renderer/lib/utils'
 import { LP_EVENT } from '@shared/event'
 
 /**
@@ -186,8 +187,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
      */
     const coverPic = useMemo(() => {
         const own = playlist?.pic
-        if (own?.url || own?.path) return own
-        return pendingCover
+        return own || pendingCover
     }, [playlist?.pic, pendingCover])
 
     // 行的渲染身份统一用合成键（与搜索结果、队列里的插件项同一坐标系）；song.id 是存储身份，只用于读写库
@@ -518,20 +518,23 @@ const COVER_FILTERS = [
 /**
  * 「无封面」的空 pic：保存时用它清空封面。
  *
- * 不等于「从未设置」：从未设置（`pic` 为 null）会在下一次校准窗口里被自动兜底填上，
- * 而这个空对象要等到再进一次页面才会被填。
+ * 与「没有封面」同义 —— 歌单层面不区分「从未设置」与「用户手动移除」：
+ * 设置项开着时，两者都会在下一次进入页面时被自动兜底填上（既定行为，保留）。
  */
-const EMPTY_PIC = { url: '', path: '' }
+const EMPTY_PIC = ''
 
 /**
- * 草稿形态。封面按 DB 的 { url, path } 双字段持有 —— 在线地址与本地路径不可混为一谈：
- * 早先把两者都收进单个 picPath 字符串，编辑一个只有在线封面的歌单会把地址
- * 落成 path 而经 toFileUrl 变成 file://https://…，封面直接失效。
+ * 草稿形态。封面只有一个字符串字段：在线地址（`http(s)`）与本地副本（`file://`）
+ * 由 scheme 自我说明，不再需要 `{ url, path }` 双字段。
+ *
+ * 历史的坑：早期用「裸路径」单字符串时，编辑一个只有在线封面的歌单会把地址当成路径，
+ * 经 `toFileUrl` 拼成 `file://https://…` 而封面失效。现在库里存的就是完整地址，
+ * 只有「用户手选本地文件」这一处需要 `toFileUrl`，不会再踩。
  */
 interface EditForm {
     name: string
     description: string
-    pic: { url: string; path: string }
+    pic: string
 }
 
 /** 由库里的歌单生成草稿 */
@@ -539,7 +542,7 @@ function toEditForm(playlist: LP.Playlist): EditForm {
     return {
         name: playlist.name,
         description: playlist.description ?? '',
-        pic: { url: playlist.pic?.url ?? '', path: playlist.pic?.path ?? '' },
+        pic: playlist.pic ?? '',
     }
 }
 
@@ -575,7 +578,7 @@ function PlaylistEditModal({ open, onOpenChange, playlistId, playlist }: Playlis
     const pickCover = useCallback(async () => {
         const path = await selectFile({ title: '选择封面图片', filters: COVER_FILTERS })
         // 手选了本地文件即整块替换封面（原先的在线地址一并丢弃，与「换一张图」的直觉一致）
-        if (path) setForm((f) => ({ ...f, pic: { url: '', path } }))
+        if (path) setForm((f) => ({ ...f, pic: toFileUrl(path) }))
     }, [])
 
     const saveEdit = useCallback(async () => {
@@ -586,7 +589,7 @@ function PlaylistEditModal({ open, onOpenChange, playlistId, playlist }: Playlis
         const r = await updatePlaylist(playlistId, {
             name,
             description: form.description.trim(),
-            pic: owned ?? { ...EMPTY_PIC },
+            pic: owned ?? EMPTY_PIC,
         })
         setSaving(false)
         if (!isOk(r)) {
@@ -597,7 +600,7 @@ function PlaylistEditModal({ open, onOpenChange, playlistId, playlist }: Playlis
         onOpenChange(false)
     }, [form, saving, playlistId, onOpenChange])
 
-    const hasCover = Boolean(form.pic.url || form.pic.path)
+    const hasCover = Boolean(form.pic)
 
     return (
         <Modal
@@ -658,7 +661,7 @@ function PlaylistEditModal({ open, onOpenChange, playlistId, playlist }: Playlis
                         <button
                             className="playlist-edit-cover-remove"
                             type="button"
-                            onClick={() => setForm((f) => ({ ...f, pic: { ...EMPTY_PIC } }))}
+                            onClick={() => setForm((f) => ({ ...f, pic: EMPTY_PIC }))}
                         >
                             移除封面
                         </button>

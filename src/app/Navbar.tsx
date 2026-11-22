@@ -106,7 +106,7 @@ function PlaylistItem(props: PlaylistItemProps) {
         >
             {/* 有封面就用封面，没有才落到图标 */}
             <span className="navbar-item-icon center" aria-hidden="true">
-                {playlist.pic?.url || playlist.pic?.path ? (
+                {playlist.pic ? (
                     <Cover pic={playlist.pic} className="navbar-item-cover"/>
                 ) : (
                     <Icon name="music-note-list"/>

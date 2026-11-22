@@ -31,8 +31,8 @@ export interface ContextMenuItemProps {
 }
 
 function Item({ icon, pic, disabled, onSelect, className, children }: ContextMenuItemProps) {
-    // 空 pic（{url:'',path:''}）与「没给 pic」等价 —— 都走 icon / 占位
-    const hasPic = typeof pic === 'string' ? pic !== '' : Boolean(pic?.url || pic?.path)
+    // 空 pic（空串）与「没给 pic」等价 —— 都走 icon / 占位
+    const hasPic = Boolean(pic)
     return (
         <CtxMenu.Item
             className={['context-menu-item', className].filter(Boolean).join(' ')}
