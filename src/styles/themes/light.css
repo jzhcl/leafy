@@ -39,23 +39,24 @@
     /* 兼容基线子文件里表示「实心品牌底上的图案」的旧名（语义同 on-brand） */
     --color-text-inverse: #FFFFFF;
 
-    /* ===== 双区层次：暖石三档（Q3 石灰的暖化版） =====
+    /* ===== 双区层次：暖石三档（提亮版） =====
        同族递进：page（内容纸面·最浅）→ chrome（标题栏+导航家具·中）→ fill（输入/hover·最深）。
-       chrome 与 page 的明度差 12 级——这是「外壳包住内容」的来源；差 6~8 级时界面会
-       读成「一整块浅色 + 几条线」，也就是笔记软件那种平的感觉。 */
-    --color-chrome: #E8E4DE;
-    --color-page: #F4F1EB;
-    --color-fill: #DDD7CE;
+       chrome 与 page 的明度差保持在 11~12 级 —— 这是「外壳包住内容」的来源；
+       整体比 Q9 再亮 6~7 级，去掉灰蒙蒙的闷感。 */
+    --color-chrome: #F0EDE8;
+    --color-page: #FBF9F6;
+    --color-fill: #E8E3DB;
     --color-surface: #FFFFFF;
 
     /* ===== hover 与边框：中性深基 alpha 刻度 ===== */
-    --color-hover-weak: rgba(20, 19, 18, 0.04);
-    --color-hover-strong: rgba(20, 19, 18, 0.07);
+    --color-hover-weak: rgba(20, 19, 18, 0.05);
+    --color-hover-strong: rgba(20, 19, 18, 0.085);
     --color-border-weak: rgba(20, 19, 18, 0.08);
     --color-border-strong: rgba(20, 19, 18, 0.14);
     --color-divider: rgba(20, 19, 18, 0.10);
 
-    /* ===== 品牌绿 tint：正在播放行底 / 激活项底 / 选中描边与 focus ring ===== */
+    /* ===== 品牌绿 tint：只用于真正的品牌状态（插件运行中徽章、focus ring），
+       不再作为「选中项底色」—— 选中态是中性状态，见 navbar / song-list / settings ===== */
     --color-tint-08: rgba(30, 169, 87, 0.08);
     --color-tint-12: rgba(30, 169, 87, 0.12);
     --color-tint-20: rgba(30, 169, 87, 0.20);
