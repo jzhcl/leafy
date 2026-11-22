@@ -12,11 +12,9 @@ import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouter } from '@renderer/app/useRouter'
 import { useAutoScroll } from '@renderer/hooks/useAutoScroll'
-import { invoke } from '@renderer/lib/ipc'
 import { isOk } from '@shared/result'
 import { message } from '@renderer/lib/message'
 import { generateId } from '@shared/utils'
-import { NAVBAR_EXPAND_THRESHOLD } from '@renderer/lib/constants'
 import {
     createPlaylist,
     deletePlaylist,
@@ -180,73 +178,8 @@ function PlaylistItem(props: PlaylistItemProps) {
     )
 }
 
-/**
- * 展开/收起按钮 +（收起态）悬停弹出的快捷操作。
- *
- * 单独成组件是为了把「悬停即变化」的状态圈在这一小块里：若 showQuickActions 挂在 Navbar 上，
- * 指针每次掠过这个按钮都会让整个 Navbar（含 DndContext / 全部歌单项 / ScrollArea）重渲染一遍。
- */
-function NavToggleArea({
-    expanded,
-    animateToggle,
-    onToggle,
-}: {
-    expanded: boolean
-    animateToggle: boolean
-    onToggle: () => void
-}) {
-    const [showQuickActions, setShowQuickActions] = useState(false)
-    const timer = useRef<number | null>(null)
-
-    // 卸载时清理延迟隐藏定时器，避免泄露
-    useEffect(
-        () => () => {
-            if (timer.current) window.clearTimeout(timer.current)
-        },
-        [],
-    )
-
-    // 收起态：悬停 toggle 区时弹出快捷操作（设置）
-    const handleEnter = useCallback(() => {
-        if (expanded) return
-        if (timer.current) window.clearTimeout(timer.current)
-        setShowQuickActions(true)
-    }, [expanded])
-
-    const handleLeave = useCallback(() => {
-        // 延迟关闭：给指针从 toggle 移到弹出项留出时间（二者间有 4px 间隙）
-        if (timer.current) window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(() => setShowQuickActions(false), 100)
-    }, [])
-
-    return (
-        <div className="navbar-toggle-area" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
-            {/* 收起态快捷操作（设置）：悬停 toggle 区时旋转弹出，仅收起态生效 */}
-            <div
-                className={`navbar-quick-actions flex-v${showQuickActions && !expanded ? ' navbar-quick-actions--visible' : ''}`}
-            >
-                <AppLink to="/settings" className="navbar-quick-action-item center" title="设置" draggable={false}>
-                    <span className="navbar-item-icon center" aria-hidden="true">
-                        <Icon name="gear"/>
-                    </span>
-                </AppLink>
-            </div>
-            <button
-                type="button"
-                className={`navbar-toggle center${expanded ? ' navbar-toggle--expanded' : ''}${animateToggle ? ' navbar-toggle--animate' : ''}`}
-                title={expanded ? '收起导航栏' : '展开导航栏'}
-                onClick={onToggle}
-            >
-                <span className="navbar-toggle-icon center">
-                    <Icon name="chevron-right"/>
-                </span>
-            </button>
-        </div>
-    )
-}
-
-// 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）+ 底部收起/设置。
-// 展开态由 settings['ui.navbarExpanded'] 驱动，宽度与文字显隐均通过 data-expanded 交给 CSS。
+// 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）+ 底部设置。
+// 展开态由 settings['ui.navbarExpanded'] 驱动（折叠钮在标题栏），宽度与文字显隐均通过 data-expanded 交给 CSS。
 export const Navbar = React.memo(function Navbar() {
     const router = useRouter()
     const navigateTo = useNavigateTo()
@@ -256,12 +189,6 @@ export const Navbar = React.memo(function Navbar() {
     const activeCount = useDownloadStore((s) => s.activeCount)
 
     const scrollRef = useRef<HTMLDivElement>(null)
-
-    // 展开/收起图标旋转，初始化不播放动画。
-    const [animateToggle, setAnimateToggle] = useState(false)
-    useEffect(() => {
-        setAnimateToggle(true)
-    }, [])
 
     // 行内重命名
     const [editingId, setEditingId] = useState<string | null>(null)
@@ -300,28 +227,6 @@ export const Navbar = React.memo(function Navbar() {
         editingIdRef.current = null
         setEditingId(null)
     }
-
-    // 展开/收起导航栏。
-    // 展开且窗口过窄时先调宽窗口再展开，避免与 App 的「窄窗自动收起」effect 竞争
-    const handleToggleNavbar = useCallback(() => {
-        const next = !expanded
-        if (next && window.innerWidth < NAVBAR_EXPAND_THRESHOLD) {
-            const apply = () => setSetting('ui.navbarExpanded', true)
-            const onResize = () => {
-                window.removeEventListener('resize', onResize)
-                apply()
-            }
-            window.addEventListener('resize', onResize)
-            // 兜底：若 resize 事件未如期触发，仍展开
-            window.setTimeout(() => {
-                window.removeEventListener('resize', onResize)
-                apply()
-            }, 300)
-            void invoke('mainWindow:setWindowSize', { width: NAVBAR_EXPAND_THRESHOLD })
-        } else {
-            setSetting('ui.navbarExpanded', next)
-        }
-    }, [expanded, setSetting])
 
     const commitName = async (playlist: LP.Playlist) => {
         // 防止 Enter 提交后 blur 重复触发
@@ -535,12 +440,7 @@ export const Navbar = React.memo(function Navbar() {
                 </ScrollArea>
 
                 <div className="navbar-footer h-center">
-                    <NavToggleArea
-                        expanded={expanded}
-                        animateToggle={animateToggle}
-                        onToggle={handleToggleNavbar}
-                    />
-                    {/* 展开态设置项（收起态由 CSS 隐藏，避免与上方弹出项重复） */}
+                    {/* 设置入口常驻：展开态显示文字，收起态只剩图标 */}
                     <AppLink to="/settings" className={itemClass} title="设置" draggable={false}>
                         <span className="navbar-item-icon center" aria-hidden="true">
                             <Icon name="gear"/>
