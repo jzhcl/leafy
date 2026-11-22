@@ -3,6 +3,7 @@ mod db;
 mod file;
 mod hotkey;
 mod lyric_window;
+mod plugin_host;
 mod settings;
 mod topic;
 mod tray;
@@ -119,113 +120,6 @@ fn app_allowAssetPaths(app: tauri::AppHandle, paths: Vec<String>) -> CmdResult<b
     Ok(true)
 }
 
-// ============================================================
-// 插件宿主：契约占位
-// 1:1 渲染端在 boot() 的 initBeforeUi 里就要调用 plugin:list，
-// 少注册任何一条都会让 render() 永远不执行。这里先把 14 条通道
-// 全量注册并给出「无插件」的安全返回，待 Rust 宿主落地后逐条替换。
-// 注意 plugin:invoke 的返回值必须是 {success,error} 对象——渲染端
-// lib/plugin.ts::pluginInvoke 会先按 Result 解包，Rpc Err 会直接抛出。
-// ============================================================
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_invoke(namespace: String, method: String, params: Option<Value>) -> CmdResult<Value> {
-    let _ = (namespace, method, params);
-    Ok(json!({ "success": false, "error": "插件宿主尚未在 Rust 侧实现" }))
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_list() -> CmdResult<Vec<Value>> {
-    Ok(vec![])
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_dir(app: tauri::AppHandle) -> CmdResult<String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("plugins");
-    Ok(dir.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_contributions() -> CmdResult<Value> {
-    Ok(json!({ "commands": [], "menus": [], "views": [] }))
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_commandMap() -> CmdResult<Value> {
-    Ok(json!({}))
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_setEnabled(_pluginId: String, _enabled: bool) -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_uninstall(_pluginId: String) -> CmdResult<Value> {
-    Ok(json!({ "success": true }))
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_setCommandEnabled(_pluginId: String, _command: String, _enabled: bool) -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_setProviderEnabled(
-    _providerPluginId: String,
-    _targetPluginId: String,
-    _command: String,
-    _enabled: bool,
-) -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_activateStartupPlugins() -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_viewMessage(
-    _pluginId: String,
-    _viewId: String,
-    _msg: Value,
-) -> CmdResult<Option<Value>> {
-    Ok(None)
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_viewReply(_id: String, _reply: Value) -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_hostEvent(_pluginId: String, _action: String, _payload: Value) -> CmdResult<()> {
-    Ok(())
-}
-
-#[tauri::command]
-#[allow(non_snake_case)]
-fn plugin_sdk_invoke_reply(_payload: Value) -> CmdResult<()> {
-    Ok(())
-}
 
 /// 隐藏主窗（LightPlayer ipc/window.ts mainWindow:hide）。
 #[tauri::command]
@@ -252,6 +146,8 @@ fn log_forward(level: String, message: String) {
 pub fn run() {
     tauri::Builder::default()
         .manage(hotkey::HotkeyRegistry::default())
+        // 插件进程句柄：只存 pid/port/token 等进程态，不存任何插件数据
+        .manage(plugin_host::PluginHostState::default())
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -279,20 +175,10 @@ pub fn run() {
             app_getPathMaterial,
             app_openExternal,
             app_allowAssetPaths,
-            plugin_invoke,
-            plugin_list,
-            plugin_dir,
-            plugin_contributions,
-            plugin_commandMap,
-            plugin_setEnabled,
-            plugin_uninstall,
-            plugin_setCommandEnabled,
-            plugin_setProviderEnabled,
-            plugin_activateStartupPlugins,
-            plugin_viewMessage,
-            plugin_viewReply,
-            plugin_hostEvent,
-            plugin_sdk_invoke_reply,
+            // 插件只留进程管理三条：插件数据与业务全在 Node 进程里，这里不转发、不解析
+            plugin_host::pluginHost_ensure,
+            plugin_host::pluginHost_status,
+            plugin_host::pluginHost_stop,
             log_forward,
             audio::audio_parseAudioMetadata,
             audio::audio_extractCover,
@@ -348,6 +234,12 @@ pub fn run() {
             tray::tray_lyricImage,
             tray::app_quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Leafy");
+        .build(tauri::generate_context!())
+        .expect("error while building Leafy")
+        .run(|handle, event| {
+            // 应用退出：插件进程必须跟着走，否则会留下孤儿 node.exe
+            if let tauri::RunEvent::Exit = event {
+                plugin_host::shutdown(handle);
+            }
+        });
 }

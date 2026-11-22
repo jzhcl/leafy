@@ -14,8 +14,8 @@ import { initTheme } from '@renderer/hooks/useTheme'
 import { createPlaylist, trimSongPlayedStats } from '@renderer/lib/db'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { loadAllPlaylists } from '@renderer/features/playlist/playlistService'
-import { loadPlugins, activateStartupPlugins } from '@renderer/features/plugin/pluginService'
 import { initPluginIpc } from '@renderer/features/plugin/pluginIpc'
+import { ensurePluginHost } from '@renderer/plugin-client'
 import { restorePlayback } from '@renderer/features/player/player'
 import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
@@ -112,10 +112,10 @@ async function initBeforeUi(): Promise<void> {
     await step('初始化下载', initDownload)
     // 首启可能刚创建「我喜欢」歌单，随后一次性加载全部歌单到 store —— 导航栏/歌单页首帧要读。
     await step('加载歌单', loadAllPlaylists, (n) => `${n} 个（不含「我喜欢」）`)
-    // 插件：先注册主进程推送监听（sdk-invoke/console/panel），再拉取插件列表到 store。
+    // 插件：只注册推送监听（sdk-invoke / console / panel），不拉列表 ——
+    // 插件数据由插件进程持有，等真正用到（搜索 / 取链 / 歌词 / 打开设置页）才现问。
     initPluginIpc()
     rlog.info('[startup] 插件 IPC 已注册')
-    await step('加载插件列表', loadPlugins, (n) => `${n} 个`)
 }
 
 /**
@@ -131,9 +131,12 @@ function initAfterUi(): void {
     // 启动清理超额播放记录（把历史播放记录控制在上限内）。
     void trimSongPlayedStats()
     rlog.debug('[startup] 后台：播放记录裁剪已派发')
-    // 激活声明 onStartup/* 的启用插件。
-    void activateStartupPlugins()
-    rlog.debug('[startup] 后台：启动插件激活已派发')
+    // 插件进程：设置开着就并行拉起（不 await、不取数据 —— 建立连接 ≠ 拉数据）。
+    // 关掉时等第一次真正需要插件时再启动，见 plugin-client 的懒连接。
+    if (useSettingsStore.getState().settings['plugin.autoStart']) {
+        void ensurePluginHost().catch((err) => rlog.warn(`[plugin] 插件进程启动失败：${String(err)}`))
+        rlog.debug('[startup] 后台：插件进程启动已派发')
+    }
     // 本地文件检查：启动时扫一次（节流档位取设置）。
     void initLocalFileCheck(useSettingsStore.getState().settings['localFile.checkInterval'])
     rlog.debug('[startup] 后台：本地文件检查已派发')

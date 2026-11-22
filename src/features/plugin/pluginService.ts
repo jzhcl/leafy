@@ -7,7 +7,6 @@ import {
     setPluginCommandEnabled,
     setPluginProviderEnabled,
     pluginInvoke,
-    activateStartupPlugins as activateStartupPluginsIpc,
 } from '@renderer/lib/plugin'
 import { usePluginStore } from '@renderer/store'
 import { ok, fail } from '@shared/result'
@@ -76,9 +75,4 @@ export async function togglePluginProvider(
 ): Promise<void> {
     await setPluginProviderEnabled(providerPluginId, targetPluginId, command, enabled)
     await loadPlugins()
-}
-
-/** 激活声明 onStartup/* 的启用插件（渲染端 UI 渲染完成后调用） */
-export async function activateStartupPlugins(): Promise<void> {
-    await activateStartupPluginsIpc()
 }

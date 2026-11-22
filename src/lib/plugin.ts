@@ -36,10 +36,6 @@ export const setPluginProviderEnabled = (
 ): Promise<void> =>
     invoke<void>('plugin:setProviderEnabled', providerPluginId, targetPluginId, command, enabled)
 
-/** 激活声明 onStartup/* 的启用插件 */
-export const activateStartupPlugins = (): Promise<void> =>
-    invoke<void>('plugin:activateStartupPlugins')
-
 /** 视图消息（渲染端 → 主进程）；kind=request 时主进程会回填结果 */
 export type PluginViewInbound =
     | { kind: 'send'; action: string; payload?: unknown }
