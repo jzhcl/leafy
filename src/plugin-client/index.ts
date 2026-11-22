@@ -46,7 +46,8 @@ export function resetPluginHost(): void {
     cached = null
 }
 
-async function call<T>(method: string, params?: unknown): Promise<T> {
+/** 直接调插件进程的任意方法（供 shim 的通道分流用） */
+export async function callPluginHost<T>(method: string, params?: unknown): Promise<T> {
     const info = await ensurePluginHost()
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), RPC_TIMEOUT_MS)
@@ -68,17 +69,17 @@ async function call<T>(method: string, params?: unknown): Promise<T> {
 /** 插件列表（宿主不缓存，每次现问插件进程） */
 export async function listPlugins(): Promise<PluginInfo[]> {
     try {
-        const r = await call<{ plugins: PluginInfo[] }>('plugin.list')
+        const r = await callPluginHost<{ plugins: PluginInfo[] }>('plugin.list')
         return r.plugins ?? []
     } catch {
         // 进程可能已退出（端口失效）：清缓存后重试一次，仍失败就抛给调用方
         resetPluginHost()
-        const r = await call<{ plugins: PluginInfo[] }>('plugin.list')
+        const r = await callPluginHost<{ plugins: PluginInfo[] }>('plugin.list')
         return r.plugins ?? []
     }
 }
 
 /** 插件根目录（由插件进程给出，宿主不猜路径） */
 export async function pluginDir(): Promise<string> {
-    return call<string>('plugin.dir')
+    return callPluginHost<string>('plugin.dir')
 }
