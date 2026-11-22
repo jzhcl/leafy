@@ -218,7 +218,7 @@
 
 .playlist-edit-cover:hover {
     border-color: var(--color-primary);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .playlist-edit-cover-remove {
@@ -274,7 +274,7 @@
 }
 
 .ld-tabs__item--active {
-    color: var(--color-primary);
+    color: var(--color-accent);
     font-weight: 600;
 }
 
@@ -378,7 +378,7 @@
 }
 
 .dl-status--downloading {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .dl-status--paused {
@@ -540,7 +540,7 @@
 
 .queue-clear:hover:not(:disabled) {
     background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .queue-empty-icon,

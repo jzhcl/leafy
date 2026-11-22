@@ -108,11 +108,11 @@
 }
 
 .select-option[data-state='checked'] {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .select-item-indicator {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .popover-inner {
@@ -227,7 +227,7 @@
 
 /* 「当前版本」标记：跟主色走 */
 .update-changelog-current {
-    color: var(--color-primary);
+    color: var(--color-accent);
     background-color: rgba(var(--color-primary-rgb), 0.10);
     border-color: rgba(var(--color-primary-rgb), 0.35);
 }
@@ -253,7 +253,7 @@
 
 .context-menu-item[data-highlighted] {
     background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .context-menu-item.is-danger {

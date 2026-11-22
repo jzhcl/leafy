@@ -2,23 +2,29 @@
    浅色主题 · 侧边导航
    ================================================================ */
 
+/* 家具底：与标题栏同色，共同围出「外壳」；内容区的暖纸比它浅一档 */
+.navbar {
+    background-color: var(--color-chrome);
+}
+
 .navbar-item {
     background-color: transparent;
     color: var(--color-text-secondary);
 }
 
 .navbar-item:hover:not(.navbar-item--active) {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--color-hover-weak);
     color: var(--color-text-primary);
 }
 
+/* 激活项：tint 底 + 墨水绿文字（颜料绿只用于实心填充） */
 .navbar-item--active {
-    background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-primary);
+    background-color: var(--color-tint-12);
+    color: var(--color-accent);
 }
 
 .navbar-divider {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: var(--color-border-weak);
 }
 
 .navbar-section-title {
@@ -31,12 +37,12 @@
 }
 
 .navbar-delete-button:hover {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--color-hover-weak);
     color: var(--color-text-primary);
 }
 
 .navbar-edit-input {
-    border-color: var(--color-primary);
+    border-color: var(--color-accent);
     color: var(--color-text-primary);
     background-color: var(--color-fill);
 }

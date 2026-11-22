@@ -72,7 +72,7 @@ img.play-bg-img {
 }
 
 .play-lyric-line.is-active {
-    color: var(--color-primary);
+    color: var(--color-accent);
     font-weight: 600;
     opacity: 1;
 }
@@ -82,7 +82,7 @@ img.play-bg-img {
 }
 
 .play-lyric .karaoke-word-highlight {
-    color: var(--color-primary);
+    color: var(--color-accent);
     font-weight: 600;
 }
 
@@ -117,7 +117,7 @@ img.play-bg-img {
 
 .play-button.is-active,
 .play-button.is-active:hover:not(:disabled) {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 实心播放键的优先级最高 */

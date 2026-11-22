@@ -74,7 +74,7 @@
 }
 
 .control-quality-now-value {
-    color: var(--color-primary);
+    color: var(--color-accent);
     font-weight: 500;
 }
 
@@ -102,7 +102,7 @@
 
 .control-quality-option-check,
 .control-quality-option.is-preferred .control-quality-option-name {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 该源未提供这一档：减淡但保留可点 */
@@ -115,7 +115,7 @@
 }
 
 .control-quality-option-spin {
-    color: var(--color-primary);
+    color: var(--color-accent);
     opacity: 0.75;
 }
 
@@ -139,12 +139,12 @@
 }
 
 .control-button.is-active {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 激活态优先于通用悬停：已喜欢 / 已开启的模式不因悬停变回普通色 */
 .control-button.is-active:hover:not(:disabled) {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .control-button--play {

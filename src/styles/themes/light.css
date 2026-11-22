@@ -13,25 +13,68 @@
 @import './light/settings-page.css';
 
 :root {
-    /* 主题色 */
-    --color-primary: rgb(230, 0, 83);
-    --color-primary-rgb: 230, 0, 83;
+    /* ===== 品牌绿 =====
+       颜料（primary）用于实心填充：播放按钮、勾选、进度、tab 激活底；
+       墨水（accent）用于文字与图标强调：激活项、喜欢、歌词高亮、链接。
+       两者都取自 logo 渐变（#1EA957 → #9DCA49），浅色墨水取深端再加深一档，
+       保证落在 tint 12% 底上仍有 5.6:1（原 #178444 只有 4.3:1，不到 AA）。 */
+    --color-primary: rgb(30, 169, 87);
+    --color-primary-rgb: 30, 169, 87;
+    --color-primary-hover: rgb(24, 143, 73);
+    --color-primary-active: #147C3E;
+    --color-accent: #15703A;
+    --color-accent-rgb: 21, 112, 58;
+    /* logo 渐变浅端：渐变唯一保留处 */
+    --color-lime: #9DCA49;
+    /* 实心品牌底上的图案 */
+    --color-on-brand: #FFFFFF;
 
-    /* 文字 */
-    --color-text-primary: rgba(0, 0, 0, 0.85);
-    --color-text-secondary: rgba(0, 0, 0, 0.65);
-    --color-text-tertiary: rgba(0, 0, 0, 0.45);
-    --color-text-inverse: rgb(255, 255, 255);
-    --color-text-placeholder: rgba(0, 0, 0, 0.35);
+    /* ===== 文字：微暖黑，禁纯黑 halation ===== */
+    --color-text-primary: rgba(28, 27, 26, 0.88);
+    --color-text-secondary: rgba(28, 27, 26, 0.62);
+    --color-text-tertiary: rgba(28, 27, 26, 0.42);
+    --color-text-placeholder: rgba(28, 27, 26, 0.35);
+    /* 兼容基线子文件里表示「实心品牌底上的图案」的旧名（语义同 on-brand） */
+    --color-text-inverse: #FFFFFF;
 
-    /* 画布与表面：surface 用于浮层 / 弹窗 / Tooltip */
-    --color-fill: rgb(245, 246, 248);
-    --color-surface: rgb(255, 255, 255);
+    /* ===== 双区层次：暖纸三档，消除纯白的 sterile 感 =====
+       同族递进：page（纸面·最浅）→ chrome（家具底·中）→ fill（输入/hover·最深）。
+       导航是家具、内容是纸——家具略深，纸才显得干净。 */
+    --color-chrome: #F1EEE9;
+    --color-page: #F8F6F3;
+    --color-fill: #E9E5E0;
+    --color-surface: #FFFFFF;
 
-    /* 分割线 */
-    --color-divider: rgba(0, 0, 0, 0.08);
+    /* ===== hover 与边框：中性深基 alpha 刻度 ===== */
+    --color-hover-weak: rgba(20, 19, 18, 0.04);
+    --color-hover-strong: rgba(20, 19, 18, 0.07);
+    --color-border-weak: rgba(20, 19, 18, 0.08);
+    --color-border-strong: rgba(20, 19, 18, 0.14);
+    --color-divider: rgba(20, 19, 18, 0.10);
 
-    /* 危险 */
+    /* ===== 品牌绿 tint：正在播放行底 / 激活项底 / 选中描边与 focus ring ===== */
+    --color-tint-08: rgba(30, 169, 87, 0.08);
+    --color-tint-12: rgba(30, 169, 87, 0.12);
+    --color-tint-20: rgba(30, 169, 87, 0.20);
+
+    /* ===== 语义色 ===== */
+    --color-warning: #E8912D;
     --color-danger: rgb(226, 75, 74);
     --color-danger-rgb: 226, 75, 74;
+
+    /* ===== 三级阴影：中性黑，e1 卡片 / e2 浮层 / e3 模态 ===== */
+    --shadow-card: 0 1px 2px rgba(15, 14, 13, 0.05), 0 2px 8px rgba(15, 14, 13, 0.05);
+    --shadow-float: 0 4px 12px rgba(15, 14, 13, 0.08), 0 12px 32px rgba(15, 14, 13, 0.10);
+    --shadow-overlay: 0 8px 16px rgba(15, 14, 13, 0.10), 0 24px 56px rgba(15, 14, 13, 0.14);
+}
+
+/* 页面底 = 暖纸。标题栏与导航自己上 --color-chrome，于是「家具略深、纸面略浅」
+   的双区层次就出现了；内容区不必再铺底色，直接露出这里的纸面。 */
+html,
+body {
+    background-color: var(--color-page);
+}
+
+body {
+    color: var(--color-text-primary);
 }
