@@ -17,9 +17,9 @@ export interface PluginDataStats {
 /**
  * 统计某插件在程序中产生的数据量。
  *
- * 背景：卸载只删除 plugins / plugin_storage 行与插件目录（host.ts uninstallPlugin），
- * songs / playlists 记录会保留，但其在线服务（取链、歌词等）随插件消失而不可用；
- * download_qualities 非空的歌曲已有本地文件，不受影响。
+ * 背景：插件自身的数据（清单 / 启用状态 / 存储）已全部归插件进程管，宿主 DB 里没有插件表；
+ * 这里统计的是**歌曲 / 歌单**上带 `plugin_id` 的那部分业务数据。卸载插件后这些记录仍会保留，
+ * 只是在线服务（取链、歌词等）随插件消失而不可用；已有本地文件的歌曲不受影响。
  */
 export async function getPluginDataStats(pluginId: string): Promise<Result<PluginDataStats>> {
     const songRes = await dbQuery<{ count: number; liked: number; downloaded: number }>(
