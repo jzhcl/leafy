@@ -156,7 +156,7 @@ interface PluginInfo {
     config: PluginConfig
 }
 
-/** 音乐源协议类型（嵌套于 LP.Plugin 命名空间，与 db/plugin.d.ts 的 LP.Plugin 行接口合并） */
+/** 音乐源协议类型（`LP.Plugin` 命名空间：插件 ↔ 渲染端之间的数据形状，与宿主存储无关） */
 declare namespace LP {
     namespace Plugin {
         interface Song {

@@ -94,31 +94,8 @@ CREATE TABLE IF NOT EXISTS download_records
     `updated_at` TEXT DEFAULT (datetime('now', 'localtime'))  -- 更新时间
 );
 
--- 插件表
-CREATE TABLE IF NOT EXISTS plugins
-(
-    `id`           TEXT PRIMARY KEY,            -- 插件ID
-    `name`         TEXT NOT NULL,               -- 插件名称
-    `version`      TEXT NOT NULL,               -- 插件版本
-    `enabled`      INTEGER DEFAULT 1,           -- 是否启用
-    `dir_path`     TEXT NOT NULL,               -- 插件目录路径
-    `manifest`     TEXT NOT NULL,               -- plugin.json 完整内容（JSON）
-    `config`       TEXT    DEFAULT '{}',        -- 命令与 Provider 的启停配置（JSON格式）
-    `state`        TEXT    DEFAULT 'installed', -- 生命周期状态
-    `error`        TEXT,                        -- 激活/运行错误信息
-    `installed_at` TEXT,                        -- 安装时间
-    `updated_at`   TEXT                         -- 更新时间
-);
-
--- 插件存储表（lp.storage API 的持久化）
-CREATE TABLE IF NOT EXISTS plugin_storage
-(
-    `plugin_id` TEXT NOT NULL, -- 插件ID
-    `key`       TEXT NOT NULL, -- 键名
-    `value`     TEXT,          -- 值（JSON序列化）
-    PRIMARY KEY (plugin_id, key),
-    FOREIGN KEY (plugin_id) REFERENCES plugins (id) ON DELETE CASCADE
-);
+-- 注意：插件不再有表。插件清单 / 启用状态 / 存储全部由插件进程自己管
+-- （<插件目录>/plugin.json 与 plugins.json），宿主不保存任何插件数据。
 
 -- ============================================================
 -- 索引
@@ -211,13 +188,4 @@ CREATE TRIGGER IF NOT EXISTS update_download_records_time
     FOR EACH ROW
 BEGIN
     UPDATE download_records SET updated_at = datetime('now', 'localtime') WHERE id = OLD.id;
-END;
-
--- 插件表更新触发器
-CREATE TRIGGER IF NOT EXISTS trg_plugins_updated_at
-    AFTER UPDATE
-    ON plugins
-    FOR EACH ROW
-BEGIN
-    UPDATE plugins SET updated_at = strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime') WHERE id = NEW.id;
 END;
