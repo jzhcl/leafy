@@ -133,13 +133,38 @@ fn mainWindow_hide(app: tauri::AppHandle) -> CmdResult<bool> {
     Ok(true)
 }
 
-/// 渲染端日志转发到 Rust 控制台（阶段1最小实现）。
+/// 渲染端日志：落到 `<app_data>/logs/YYYY-MM-DD.log`，格式与基线一致
+/// （`[HH:mm:ss.ms] [level] [Renderer] message`）。
+///
+/// 打包后的 Windows 是 GUI 子系统，`println!` 根本没有控制台可看 —— 只打 stdout 等于不落日志。
+/// 这里任何一步失败都静默返回：日志不能反过来影响主流程。
 #[tauri::command]
-fn log_forward(level: String, message: String) {
-    match level.as_str() {
-        "error" => eprintln!("[renderer] {}", message),
-        "warn" => eprintln!("[renderer] {}", message),
-        _ => println!("[renderer] {}", message),
+fn log_forward(app: tauri::AppHandle, level: String, message: String) {
+    use std::io::Write;
+
+    let Ok(dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let dir = dir.join("logs");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+
+    let now = chrono::Local::now();
+    let file = dir.join(format!("{}.log", now.format("%Y-%m-%d")));
+    let line = format!(
+        "[{}] [{}] [Renderer] {}\n",
+        now.format("%H:%M:%S%.3f"),
+        level,
+        message
+    );
+
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+    {
+        let _ = f.write_all(line.as_bytes());
     }
 }
 
@@ -241,6 +266,7 @@ pub fn run() {
             tray::trayMenuWindow_hide,
             tray::tray_lyricImage,
             tray::app_quit,
+            tray::app_quitNow,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Leafy")

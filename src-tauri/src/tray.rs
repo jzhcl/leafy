@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, Position, Rect, Size, WebviewUrl, WebviewWindowBuilder,
-    Window, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, Position, Rect, Size, WebviewUrl,
+    WebviewWindowBuilder, Window, WindowEvent,
 };
 use tauri_plugin_store::StoreExt;
 
@@ -26,6 +26,8 @@ const MENU_TOPIC: &str = "trayMenuWindow";
 const STATE_CHANNEL: &str = "trayMenuStateChanged";
 /// 关窗到托盘的设置键（settings.json）。
 const CLOSE_TO_TRAY_KEY: &str = "window.closeToTray";
+/// 请求退出事件：渲染端收到后决定「直接退」还是「先确认未完成的下载」。
+const QUIT_REQUESTED_EVENT: &str = "app:quitRequested";
 
 /// 菜单窗尺寸（逻辑像素）：卡片 200×209 + 四周 12px 阴影边，CSS 按这个尺寸写。
 const MENU_WIDTH: f64 = 224.0;
@@ -123,13 +125,14 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
             let _ = window.hide();
         }
         WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_LABEL => {
+            // 两种分支都要拦：关窗的去向由下面决定，不能先让窗口销毁 ——
+            // 渲染端要靠还活着的 webview 弹「仍有下载任务」的确认框。
+            api.prevent_close();
             if close_to_tray(window.app_handle()) {
-                api.prevent_close();
                 let _ = window.hide();
             } else {
-                // 关窗即退出。歌词窗（或托盘菜单窗）还开着时若只销毁主窗，
-                // Tauri "最后一个窗口关闭才退出" 的默认会把进程吊住，留下没有主窗的幽灵进程。
-                window.app_handle().exit(0);
+                // 关窗即退出，但仍要走确认：直接 exit(0) 会静默取消所有在途下载。
+                request_quit(window.app_handle());
             }
         }
         _ => {}
@@ -205,11 +208,37 @@ pub fn trayMenuWindow_hide(app: AppHandle) -> bool {
     }
 }
 
-/// 退出应用。
+/// 请求退出。
+///
+/// 真正的确认在渲染端：下载队列归渲染端所有，只有它知道有没有未完成的任务。
+/// 这里只发一条 `app:quitRequested`，由渲染端决定「直接退」还是「先弹确认」，
+/// 确认后它调 `app_quitNow`。
+///
+/// 主窗不在（已销毁）时直接退 —— 否则没人接这条事件，应用会退不出去。
 #[tauri::command]
 pub fn app_quit(app: AppHandle) -> bool {
+    request_quit(&app);
+    true
+}
+
+/// 渲染端确认之后调这条：不再询问，直接退出。
+#[tauri::command]
+#[allow(non_snake_case)]
+pub fn app_quitNow(app: AppHandle) -> bool {
     app.exit(0);
     true
+}
+
+fn request_quit(app: &AppHandle) {
+    match app.get_webview_window(MAIN_LABEL) {
+        Some(win) => {
+            // emit 失败 = webview 已经不在了（销毁中 / 崩溃），这时不能等渲染端
+            if win.emit(QUIT_REQUESTED_EVENT, ()).is_err() {
+                app.exit(0);
+            }
+        }
+        None => app.exit(0),
+    }
 }
 
 fn tooltip_of(state: &TrayMenuState) -> String {
@@ -240,12 +269,16 @@ fn toggle_main_window(app: &AppHandle) {
     }
 }
 
+/// 关窗是否只收进托盘。
+///
+/// 默认 `true`，与基线 `settings/defaults.ts` 的 `'window.closeToTray': true` 对齐：
+/// 首次启动 settings.json 里还没有这个键时，点 ✕ 应该是「收进托盘」而不是「退出」。
 fn close_to_tray(app: &AppHandle) -> bool {
     app.store("settings.json")
         .ok()
         .and_then(|store| store.get(CLOSE_TO_TRAY_KEY))
         .and_then(|value| value.as_bool())
-        .unwrap_or(false)
+        .unwrap_or(true)
 }
 
 /// 托盘图标矩形是物理像素，按显示器缩放换算成可参与定位的物理矩形。
