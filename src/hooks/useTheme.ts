@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '@renderer/store'
-import { toFileUrl } from '@renderer/lib/utils'
+import { toMediaUrl } from '@renderer/lib/utils'
 import { rlog } from '@renderer/lib/log'
 import lightCssUrl from '@renderer/styles/themes/light.css?url'
 import darkCssUrl from '@renderer/styles/themes/dark.css?url'
@@ -172,11 +172,11 @@ export function applyTheme(theme: ThemeLike): void {
     } else if (theme.inheritBuiltin) {
         // 继承型自定义：内置作底座 + 自定义覆盖
         setBuiltinLink(BUILTIN_CSS[variant])
-        setCustomLink(toFileUrl(theme.styleFile))
+        setCustomLink(toMediaUrl(theme.styleFile))
     } else {
         // 自足型：不加载内置，自定义需自带全部 --color-*
         setBuiltinLink(null)
-        setCustomLink(toFileUrl(theme.styleFile))
+        setCustomLink(toMediaUrl(theme.styleFile))
     }
 
     ensureBuiltinBeforeCustom()
@@ -203,7 +203,7 @@ export function reloadCustomTheme(): void {
     const theme = useSettingsStore.getState().settings['theme.current']
     if (!theme.styleFile) return
     // 加时间戳强制重新请求，绕过 <link> 的缓存
-    const url = toFileUrl(theme.styleFile) + '?v=' + Date.now()
+    const url = toMediaUrl(theme.styleFile) + '?v=' + Date.now()
     setCustomLink(null)
     setCustomLink(url)
     ensureBuiltinBeforeCustom()

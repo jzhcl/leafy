@@ -192,3 +192,9 @@ export function installTauriApi(): void {
 
 // 模块顶层即安装：保证业务模块（含顶层读 window.env 的模块）求值前契约已就绪。
 installTauriApi()
+
+// 关掉 WebView2 的原生右键菜单：基线（Electron）默认就没有，右键交互全由应用内的
+// Radix ContextMenu 承担。Radix 自己会 preventDefault，这里兜的是「空白处 / 非菜单区域」右键。
+// 模块级注册一次即可（installTauriApi 会被调用两次）；副作用是输入框在右键菜单里失去
+// 「剪切 / 复制 / 粘贴」项，Ctrl+C/V 不受影响，与基线行为一致。
+window.addEventListener('contextmenu', (event) => event.preventDefault())

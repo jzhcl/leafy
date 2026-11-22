@@ -8,7 +8,7 @@ import { idList, rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
 import { importFeedback } from '@renderer/features/song/songActions'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
-import { listDir, selectDirectory, getFileInfo } from '@renderer/lib/file'
+import { listDir, selectDirectory, getFileInfo, allowAssetPaths } from '@renderer/lib/file'
 import { parseAudioMetadata } from '@renderer/lib/audio'
 import { createSongFromLocalFile } from '@renderer/features/song/songIngest'
 import { deriveLocalSongFields } from '@renderer/lib/fileNameFormat'
@@ -180,6 +180,8 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
         setDeniedCount(0)
         setPhase('scanning')
         try {
+            // 扫描前先放行整个目录：入库后封面 / 播放都要从这些路径读，asset 协议只认显式授权。
+            await allowAssetPaths([rootDir])
             const { files: filePaths, denied } = await scanDirectoryForAudio(rootDir, filterSmall ? 100 * 1024 : 0)
             setDeniedCount(denied)
             if (cancelledRef.current) {

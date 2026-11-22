@@ -10,7 +10,7 @@ import {
     readFile,
     writeFile,
 } from '@renderer/lib/file'
-import { toFileUrl } from '@renderer/lib/utils'
+import { toMediaUrl } from '@renderer/lib/utils'
 import { join } from '@shared/utils'
 import { useSettingsStore } from '@renderer/store'
 import fallbackCss from '@renderer/styles/themes/fallback.css?raw'
@@ -98,7 +98,7 @@ interface ThemeMeta {
 }
 
 /**
- * `theme.json` 的 `preview` → 可直接赋 `src` 的 file:// URL 列表。
+ * `theme.json` 的 `preview` → 可直接赋 `src` 的 asset URL 列表。
  *
  * 只接受「非空字符串」项，其余静默丢弃。
  *
@@ -113,7 +113,7 @@ async function toPreviewUrls(dir: string, preview: unknown): Promise<string[]> {
         if (!name) continue
         const abs = join(dir, name)
         if (!(await isFileExists(abs))) continue
-        out.push(toFileUrl(abs))
+        out.push(toMediaUrl(abs))
     }
     return out
 }

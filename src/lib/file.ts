@@ -1,4 +1,5 @@
 import { invoke, invokeResult } from './ipc'
+import { rlog } from './log'
 import { isOk } from '@shared/result'
 import type { FileAccess, FileEncoding, FileInfo, FileSelectionOptions } from '@shared/types/file'
 
@@ -94,4 +95,20 @@ export async function showItemInFolder(itemPath: string): Promise<void> {
 /** 在资源管理器中打开目录，返回 '' 表示成功，非空为错误信息 */
 export async function openDirInExplorer(dir: string): Promise<string> {
     return invoke<string>('file:openDirInExplorer', dir)
+}
+
+/**
+ * 把本地路径加入 asset 协议白名单，供 `<img>` / `<audio>` / `<link>` 加载。
+ *
+ * Tauri 的 asset 协议不是「什么路径都能读」：静态 scope 只覆盖应用数据目录，
+ * 用户的音乐/图片目录必须运行时放行，否则 asset URL 直接被拒（403）。
+ * 传目录即递归放行。失败只记日志，不影响调用方主流程。
+ */
+export async function allowAssetPaths(paths: string[]): Promise<void> {
+    if (paths.length === 0) return
+    try {
+        await invoke<boolean>('app:allowAssetPaths', paths)
+    } catch (err) {
+        rlog.warn(`[asset] 授权失败 ${paths.length} 个路径：${String(err)}`)
+    }
 }
