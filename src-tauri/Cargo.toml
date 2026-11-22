@@ -27,3 +27,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.22"
 # 系统媒体面板封面：file:read 的 base64 分支
 base64 = "0.22"
+# 下载原语：HTTP 传输交给 reqwest（TLS/代理/重定向/流式读都在里面），
+# 我们只写「落盘 + 断点续传 + 取消」这一层循环
+reqwest = { version = "0.12", features = ["stream"] }
+tokio = { version = "1", features = ["rt", "fs", "io-util", "time", "sync"] }

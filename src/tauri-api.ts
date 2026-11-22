@@ -2,6 +2,16 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { isAllowedChannel, isKnownTopic } from '@shared/topic'
 import { callPluginHost, listPlugins, pluginDir as pluginHostDir } from '@renderer/plugin-client'
+import { onLocal } from '@renderer/lib/localEvents'
+import {
+    hostAdd,
+    hostAddBatch,
+    hostDownloadImage,
+    hostList,
+    hostPause,
+    hostRemove,
+    hostResume,
+} from '@renderer/features/download/downloadHost'
 
 /**
  * Tauri 下的 preload 等价物：把 LightPlayer 的 window.api 七方法契约原样实现一遍，
@@ -47,10 +57,8 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'settings:get': ['key'], 'settings:set': ['key', 'value'], 'tray:updateState': ['patch'],
     'trayMenuWindow:getState': [], 'trayMenuWindow:hide': [],
     'log:forward': ['level', 'message'], 'update:check': [], 'update:install': [],
-    // 下载（对齐 LightPlayer ipc/download.ts）
-    'download:add': ['task'], 'download:addBatch': ['tasks'],
-    'download:list': [], 'download:pause': ['id'], 'download:resume': ['id'],
-    'download:remove': ['id'], 'download:downloadImage': ['url', 'savePath'],
+    // 注意：download:* 与 plugin:* 不在这里登记 —— 它们由 downloadHostChannel / pluginHostChannel
+    // 在渲染端直接处理（Rust 只给原语，见 download.rs 与 plugin_host.rs）
     // 更新（对齐 LightPlayer ipc/update.ts）
     'update:download': [], 'update:getState': [], 'update:getChangelog': ['fromVersion', 'inclusive'],
     // 托盘歌词位图（仅 macOS）
@@ -102,9 +110,36 @@ async function pluginHostChannel<T>(channel: string, args: unknown[]): Promise<T
     }
 }
 
+/**
+ * 下载通道分流：`download:*` 也不走 Rust —— 队列与状态机在渲染端（`downloadHost`），
+ * Rust 只提供「把 URL 写成文件」的原语（`download_start` / `_control` / `_status` / `_image`）。
+ * 这样基线的 `features/download/*` 与两个页面一行都不用改。
+ */
+async function downloadHostChannel<T>(channel: string, args: unknown[]): Promise<T> {
+    switch (channel) {
+        case 'download:add':
+            return hostAdd(args[0] as DownloadTask) as T
+        case 'download:addBatch':
+            return hostAddBatch(args[0] as DownloadTask[]) as T
+        case 'download:list':
+            return hostList() as T
+        case 'download:pause':
+            return hostPause(args[0] as string) as T
+        case 'download:resume':
+            return hostResume(args[0] as string) as T
+        case 'download:remove':
+            return hostRemove(args[0] as string) as T
+        case 'download:downloadImage':
+            return (await hostDownloadImage(args[0] as string, args[1] as string)) as T
+        default:
+            throw new Error(`未知下载通道：${channel}`)
+    }
+}
+
 /** 裸值调用：对齐基线 invoke —— 命令 reject 时按通道契约收口或抛。 */
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
     if (channel.startsWith('plugin:')) return pluginHostChannel<T>(channel, args)
+    if (channel.startsWith('download:')) return downloadHostChannel<T>(channel, args)
     try {
         const value = await tauriInvoke<T>(toCommand(channel), buildPayload(channel, args))
         return channel === 'file:openDirInExplorer' ? ('' as T) : value
@@ -128,18 +163,29 @@ async function invokeResult<T>(channel: string, ...args: unknown[]): Promise<Res
 }
 
 /** Tauri 事件监听：回调只取 payload 作为首个参数，对齐 Electron 的 (...args)。 */
+/**
+ * 事件监听：同时挂「Tauri 事件」与「渲染端本地总线」。
+ *
+ * 有的通道（如 `download:*`）的事件源头已经搬到渲染端，业务代码不该区分事件从哪来 ——
+ * 两边都订阅，谁发都能收到。
+ */
 function makeListener(channel: string, cb: (...args: unknown[]) => void, once: boolean): () => void {
     let unlisten: (() => void) | undefined
+    let offLocal: (() => void) | undefined
     let closed = false
     const close = (): void => {
         if (closed) return
         closed = true
         unlisten?.()
+        offLocal?.()
     }
-    void listen<unknown>(channel, (event) => {
+    const fire = (...args: unknown[]): void => {
+        if (closed) return
         if (once) close()
-        cb(event.payload)
-    }).then((fn) => {
+        cb(...args)
+    }
+    offLocal = onLocal(channel, fire)
+    void listen<unknown>(channel, (event) => fire(event.payload)).then((fn) => {
         unlisten = fn
         if (closed) fn()
     })

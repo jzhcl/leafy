@@ -1,5 +1,6 @@
 mod audio;
 mod db;
+mod download;
 mod file;
 mod hotkey;
 mod lyric_window;
@@ -148,6 +149,8 @@ pub fn run() {
         .manage(hotkey::HotkeyRegistry::default())
         // 插件进程句柄：只存 pid/port/token 等进程态，不存任何插件数据
         .manage(plugin_host::PluginHostState::default())
+        // 下载任务表：只管在途搬运，队列与记录在渲染端
+        .manage(download::Downloads::default())
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -179,6 +182,11 @@ pub fn run() {
             plugin_host::pluginHost_ensure,
             plugin_host::pluginHost_status,
             plugin_host::pluginHost_stop,
+            download::download_start,
+            download::download_control,
+            download::download_status,
+            download::download_forget,
+            download::download_image,
             log_forward,
             audio::audio_parseAudioMetadata,
             audio::audio_extractCover,
