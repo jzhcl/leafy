@@ -22,6 +22,10 @@
     /* 品牌红：用于关键实心按钮（播放 / 勾选），白色图案 */
     --color-brand: rgb(230, 0, 83);
     --color-brand-rgb: 230, 0, 83;
+    /* 墨水色（文字/图标强调）：浅色主题已把激活文字切到 accent，
+       这里补同义变量并保持深色现值，两个主题的引用逻辑才能共用一套 */
+    --color-accent: rgb(255, 113, 131);
+    --color-accent-rgb: 255, 113, 131;
     --color-on-brand: rgb(255, 255, 255);
     --color-danger: rgb(255, 92, 92);
     --color-danger-rgb: 255, 92, 92;

@@ -38,7 +38,7 @@
 }
 
 .about-inline-link {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 更新弹窗 */
@@ -97,7 +97,7 @@
 
 .hotkey-input.is-recording {
     border-color: var(--color-primary);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .hotkey-input.is-error {
@@ -137,7 +137,7 @@
 }
 
 .theme-tile-check {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .theme-del-btn:hover:not(:disabled) {
@@ -179,7 +179,7 @@
 }
 
 .desktop-lyric-font-btn:hover:not(:disabled) {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 插件管理 */
@@ -208,7 +208,7 @@
 
 .plugin-badge--installed {
     background-color: rgba(var(--color-primary-rgb), 0.12);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .plugin-badge--inactive {
@@ -252,7 +252,7 @@
 }
 
 .plugin-meta-link {
-    color: var(--color-primary);
+    color: var(--color-accent);
     background: transparent;
 }
 

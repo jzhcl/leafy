@@ -2,12 +2,17 @@
    浅色主题 · 标题栏与搜索
    ================================================================ */
 
+/* 家具底：比内容区的暖纸深一档，双区层次从这里开始 */
+.titlebar {
+    background-color: var(--color-chrome);
+}
+
 .titlebar-songstatus {
     color: var(--color-text-tertiary);
 }
 
 .searchbox {
-    border-color: rgba(0, 0, 0, 0.12);
+    border-color: var(--color-border-strong);
 }
 
 .searchbox-input {

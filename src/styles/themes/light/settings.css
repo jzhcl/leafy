@@ -14,7 +14,7 @@
 
 .settings-nav-item.is-active {
     background-color: rgba(var(--color-primary-rgb), 0.1);
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 /* 激活态左侧色条 */
