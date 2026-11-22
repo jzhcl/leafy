@@ -5,7 +5,7 @@ import { message } from '@renderer/lib/message'
 import { rlog } from '@renderer/lib/log'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { getAllPlaylists } from '@renderer/lib/db'
-import { toFileUrl } from '@renderer/lib/utils'
+
 import { findViewByWindow, pushToFrame, requestFrame, replyToFrame } from './viewBridge'
 import {
     sendPluginViewMessage,
@@ -274,10 +274,9 @@ function toPluginPlaylists(rows: LP.Playlist[]): LP.Plugin.PlaylistInfo[] {
     ]
 }
 
-/** 把封面收敛成可直接渲染的 URL（本地副本优先，与 `Cover` 取图同序） */
+/** 把封面透出给插件（`playlists.pic` 已经是可直接渲染的地址字符串） */
 function toPluginPlaylist(p: LP.Playlist): LP.Plugin.PlaylistInfo {
-    const pic = typeof p.pic === 'string' ? p.pic : p.pic?.path ? toFileUrl(p.pic.path) : p.pic?.url
-    return { ...p, pic: pic || undefined }
+    return { ...p, pic: p.pic || undefined }
 }
 
 async function handleSdkInvoke(
@@ -335,10 +334,7 @@ async function handleSdkInvoke(
                 const data = args[0] as LP.Plugin.Playlist
                 const id = `${data.pluginId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
                 // 插件契约的 pic 是 URL 字符串，走 ensurePlaylistPic 落一份本地副本，失败则保留原值。
-                const pic =
-                    typeof data.pic === 'string' && data.pic
-                        ? (await ensurePlaylistPic({ url: data.pic, path: '' })) ?? data.pic
-                        : data.pic
+                const pic = data.pic ? ((await ensurePlaylistPic(data.pic)) ?? data.pic) : data.pic
                 const r = await createPlaylist({
                     ...data,
                     id,

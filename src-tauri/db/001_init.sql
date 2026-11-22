@@ -40,10 +40,11 @@ CREATE TABLE IF NOT EXISTS song_lyrics
 CREATE TABLE IF NOT EXISTS playlists
 (
     `id`                 TEXT PRIMARY KEY,                            -- 歌单ID（唯一标识）
-    `plugin_playlist_id` TEXT,                                        -- 歌单在插件中的ID（本地歌单为 NULL）
+    `plugin_id`          TEXT NOT NULL,                               -- 歌单来源插件ID（本地歌单为 'local'）
+    `plugin_playlist_id` TEXT,                                        -- 歌单在该插件中的ID（本地歌单为 NULL）
     `name`               TEXT NOT NULL,                               -- 歌单名称（必填）
     `description`        TEXT,                                        -- 歌单描述（可选）
-    `pic`                TEXT,                                        -- 封面 URL / 路径（纯字符串，不区分本地与在线）
+    `pic`                TEXT,                                        -- 封面：在线 URL 或本地 file:// 副本（纯字符串）
     `meta`               TEXT,                                        -- 歌单元数据（JSON格式）
     `created_at`         TEXT DEFAULT (datetime('now', 'localtime')), -- 创建时间（默认当前时间）
     `updated_at`         TEXT DEFAULT (datetime('now', 'localtime'))  -- 最后更新时间（默认当前时间）
@@ -131,7 +132,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_songs_plugin_info ON songs (plugin_id, pl
 CREATE INDEX IF NOT EXISTS idx_songs_full_search ON songs (name, name_pinyin, singer, singer_pinyin, album, album_pinyin);
 
 -- 歌单表索引
-CREATE INDEX IF NOT EXISTS idx_playlists_plugin_playlist_id ON playlists (plugin_playlist_id);
+-- (plugin_id, plugin_playlist_id) 是「同步在线歌单」的定位键：同一插件里的同一张歌单只该落一行。
+-- 用部分索引（WHERE ... IS NOT NULL）：本地歌单该列为 NULL，不参与唯一性约束。
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_playlists_plugin_ref
+    ON playlists (plugin_id, plugin_playlist_id)
+    WHERE plugin_playlist_id IS NOT NULL;
 
 -- 歌单歌曲关联表索引
 -- 主键 (playlist_id, song_id) 已覆盖 playlist_id；用 (playlist_id, position) 省掉 ORDER BY 排序。

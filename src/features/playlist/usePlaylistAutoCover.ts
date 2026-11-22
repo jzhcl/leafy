@@ -20,16 +20,16 @@ export interface PlaylistAutoCover {
      * 校准窗口内的临时兜底封面；窗口外恒为 `undefined`。
      * 页面渲染封面时：歌单自己的 `pic` 优先，其次才是它。
      */
-    pendingCover: LP.Song['pic'] | undefined
+    pendingCover: string | undefined
     /**
      * 有可用候选时校准一次。自带全部早退条件（设置关 / 无候选 / 歌单不存在 / 已有封面 / 正在校准），
      * 调用方可以无脑调，不必自己判。
      */
-    sync: (candidate: LP.Song['pic'] | undefined) => void
+    sync: (candidate: string | undefined) => void
 }
 
 export function usePlaylistAutoCover(playlistId: string): PlaylistAutoCover {
-    const [pendingCover, setPendingCover] = useState<LP.Song['pic'] | undefined>(undefined)
+    const [pendingCover, setPendingCover] = useState<string | undefined>(undefined)
 
     /**
      * 同一时刻只允许一次校准。批量拖入 N 个文件会连 emit N 条 `PLAYLIST.SONG_ADDED`，
@@ -39,17 +39,17 @@ export function usePlaylistAutoCover(playlistId: string): PlaylistAutoCover {
     const busyRef = useRef(false)
 
     const sync = useCallback(
-        (candidate: LP.Playlist['pic'] | undefined) => {
+        (candidate: string | undefined) => {
             if (busyRef.current) return
-            if (!candidate?.url && !candidate?.path) return
+            if (!candidate) return
             // 设置走 getState 而不用订阅：否则本回调身份随设置变化 → 页面的 load 跟着重建 → 白白重跑取数
             if (!useSettingsStore.getState().settings['playlist.useSongCoverAsFallback']) return
 
             const current = usePlaylistStore.getState().playlists.find((p) => p.id === playlistId)
             if (!current) return
-            // `{ url: '', path: '' }`（用户移除过封面）在这里算「没有封面」，照常兜底 ——
-            // 「切走后回来封面又有了」就是这一条产生的，属于既定行为。
-            if (current.pic?.url || current.pic?.path) return
+            // 空 pic（用户手动移除过封面）在这里算「没有封面」，照常兜底 ——
+            // 「切走后回来封面又有了」就是这一条产生的，属于既定行为（设置项关掉就不会发生）。
+            if (current.pic) return
 
             busyRef.current = true
             setPendingCover(candidate)

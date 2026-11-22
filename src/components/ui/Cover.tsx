@@ -1,22 +1,12 @@
 import { memo, useEffect, useRef, useState, type Ref } from 'react'
-import { toFileUrl } from '@renderer/lib/utils'
 
 /**
- * 封面的两种形态：`LP.Song.pic` 是对象（在线地址 + 落盘路径），`LP.Plugin.Song.pic` 是裸 URL
+ * 封面地址：一律是可直接渲染的字符串（在线 `http(s)` 地址或本地 `file://` 副本）。
+ *
+ * 历史上存在过三种形态（歌曲对象 `{url,path}` / 插件裸 URL），如今 `songs.pic` 与
+ * `playlists.pic` 都已收敛成字符串，这里只保留一种形状，不再做形态分支与候选回退。
  */
-export type PicLike = string | { url?: string; path?: string }
-
-/**
- * 封面候选地址
- */
-function toPicCandidates(pic?: PicLike): string[] {
-    if (!pic) return []
-    if (typeof pic === 'string') return [pic]
-    const list: string[] = []
-    if (pic.path) list.push(toFileUrl(pic.path))
-    if (pic.url) list.push(pic.url)
-    return list
-}
+export type PicLike = string
 
 // 所有懒加载封面共用一个 IntersectionObserver
 const waiting = new WeakMap<Element, () => void>()
@@ -61,15 +51,12 @@ interface CoverProps {
 }
 
 function CoverImpl({ pic, className, lazy = false }: CoverProps) {
-    const candidates = toPicCandidates(pic)
-    // 回退进度按「候选串」记账：同一位置换了图（候选串变了）自动从头开始，无需副作用重置
-    const sig = candidates.join('|')
-    const [probeState, setProbeState] = useState({ sig, attempt: 0 })
-    const attempt = probeState.sig === sig ? probeState.attempt : 0
-    const src = candidates[attempt]
+    const src = pic
 
     const hostRef = useRef<HTMLSpanElement | null>(null)
     const [near, setNear] = useState(false)
+    // 加载失败的地址：只在「还是同一张图」时生效，换了图（src 变了）自动恢复
+    const [failedSrc, setFailedSrc] = useState<string | undefined>(undefined)
 
     // 懒加载登记：等占位图进入视口再换成 <img>（near 为 true 后不再观察）
     useEffect(() => {
@@ -79,7 +66,9 @@ function CoverImpl({ pic, className, lazy = false }: CoverProps) {
         return onApproach(el, () => setNear(true))
     }, [lazy, near, src])
 
-    if (!src || (lazy && !near)) return <CoverPlaceholder className={className} hostRef={hostRef}/>
+    if (!src || src === failedSrc || (lazy && !near)) {
+        return <CoverPlaceholder className={className} hostRef={hostRef}/>
+    }
 
     return (
         <img
@@ -87,7 +76,8 @@ function CoverImpl({ pic, className, lazy = false }: CoverProps) {
             src={src}
             alt=""
             draggable={false}
-            onError={() => setProbeState({ sig, attempt: attempt + 1 })}
+            // 加载失败退回占位图，不留破图框
+            onError={() => setFailedSrc(src)}
         />
     )
 }
