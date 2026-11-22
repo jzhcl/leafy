@@ -4,7 +4,9 @@ import { useWindowControls } from '@renderer/hooks/useWindowControls'
 import { Icon } from '@renderer/components/Icon'
 import { SearchBox } from '@renderer/app/components/SearchBox'
 import { usePlayerStore, useIsPlaying, useSettingsStore } from '@renderer/store'
-import logoIcon from '@assets/images/logo-icon-round.png'
+import { invoke } from '@renderer/lib/ipc'
+import { NAVBAR_EXPAND_THRESHOLD } from '@renderer/lib/constants'
+import LogoMark from '@assets/logo-mark.svg?react'
 
 // 路由前进/后退按钮
 function HistoryButtons() {
@@ -33,7 +35,8 @@ function HistoryButtons() {
     )
 }
 
-// 标题栏：左=品牌 + 路由前进后退，中=搜索区（与歌曲状态共占一格），右=窗口控制
+// 标题栏：左=折叠钮 + 品牌 + 程序名 + 路由前进后退，中=搜索区（与歌曲状态共占一格），右=窗口控制
+// macOS 左段只留前进后退（红绿灯占位靠 CSS 的 padding 让开）。
 export function Titlebar() {
     const { minimize, close } = useWindowControls()
     // macOS 用原生红绿灯
@@ -41,6 +44,32 @@ export function Titlebar() {
     const showSongStatus = useSettingsStore((s) => s.settings['appearance.titlebar.showSongStatus'])
     const currentSong = usePlayerStore((s) => s.currentSong)
     const isPlaying = useIsPlaying()
+
+    const expanded = useSettingsStore((s) => s.settings['ui.navbarExpanded'])
+    const setSetting = useSettingsStore((s) => s.setSetting)
+
+    /**
+     * 展开导航栏时窗口过窄会与 App 的「窄窗自动收起」effect 打架：
+     * 先请求把窗口调宽到阈值，等 resize 落地后再写设置，避免刚展开就被收回去。
+     */
+    const toggleNavbar = useCallback(() => {
+        const next = !expanded
+        if (next && window.innerWidth < NAVBAR_EXPAND_THRESHOLD) {
+            const apply = () => setSetting('ui.navbarExpanded', true)
+            const onResize = () => {
+                window.removeEventListener('resize', onResize)
+                apply()
+            }
+            window.addEventListener('resize', onResize)
+            window.setTimeout(() => {
+                window.removeEventListener('resize', onResize)
+                apply()
+            }, 300)
+            void invoke('mainWindow:setWindowSize', { width: NAVBAR_EXPAND_THRESHOLD })
+        } else {
+            setSetting('ui.navbarExpanded', next)
+        }
+    }, [expanded, setSetting])
 
     // 当前歌曲状态文本：无歌时给一句占位，不空行
     const songStatusText = currentSong
@@ -79,8 +108,31 @@ export function Titlebar() {
     return (
         <div className={'titlebar draggable h-center' + (isMac ? ' titlebar--mac' : '')}>
             <div className="titlebar-left h-center">
-                {/* macOS 不显示 logo */}
-                {!isMac && <img className="titlebar-logo" src={logoIcon} alt="LightPlayer"/>}
+                {/* 折叠/展开导航栏：占住最左一格，图标与导航项图标同一条竖线 */}
+                {!isMac && (
+                    <button
+                        type="button"
+                        className="icon-button titlebar-fold no-draggable center"
+                        title={expanded ? '收起导航栏' : '展开导航栏'}
+                        aria-label={expanded ? '收起导航栏' : '展开导航栏'}
+                        onClick={toggleNavbar}
+                    >
+                        <Icon name="sidebar" size={16}/>
+                    </button>
+                )}
+                {/* 品牌印章（悬停播放生长/摇摆）+ 程序名：收起态隐藏程序名但保留展位 */}
+                {!isMac && (
+                    <>
+                        <LogoMark className="titlebar-brand" aria-hidden="true"/>
+                        <span
+                            className={
+                                'titlebar-app-name' + (expanded ? '' : ' titlebar-app-name--hidden')
+                            }
+                        >
+                            leafy
+                        </span>
+                    </>
+                )}
                 <HistoryButtons />
             </div>
 

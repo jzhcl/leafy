@@ -10,7 +10,7 @@
 
    命名约定：
      容器      语义名，不加 -container            app / titlebar / navbar / content / control
-     结构件    容器前缀 + 短横线                  navbar-item / navbar-icon / titlebar-logo
+     结构件    容器前缀 + 短横线                  navbar-item / navbar-icon / titlebar-brand
      通用件    跨组件复用，无前缀                 icon-button / placeholder / popover / slider
      修饰      -- 前缀，必须依附语义类            control-button--play / slider--auto-hide
      工具·状态 is- 前缀，其余用全局裸名            .is-active / .is-dragging / .ellipsis / .center
