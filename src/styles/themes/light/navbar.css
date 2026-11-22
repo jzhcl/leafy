@@ -25,15 +25,11 @@
     color: var(--color-text-tertiary);
 }
 
-.navbar-toggle,
-.navbar-quick-action-item,
 .navbar-delete-button {
     background-color: transparent;
     color: var(--color-text-tertiary);
 }
 
-.navbar-toggle:hover,
-.navbar-quick-action-item:hover,
 .navbar-delete-button:hover {
     background-color: rgba(0, 0, 0, 0.04);
     color: var(--color-text-primary);
