@@ -3,6 +3,7 @@ import { isOk } from '@shared/result'
 import { createSongFromLocalFile } from '@renderer/features/song/songIngest'
 import { addSongToPlaylist } from './playlistService'
 import { idList, rlog } from '@renderer/lib/log'
+import { allowAssetPaths } from '@renderer/lib/file'
 import { message } from '@renderer/lib/message'
 import { importFeedback } from '@renderer/features/song/songActions'
 
@@ -67,6 +68,9 @@ export function usePlaylistImport({
                     return
                 }
 
+                // 放行文件所在目录：导入后封面与播放都要从这条路径读（asset 协议只认显式授权）
+                await allowAssetPaths([path])
+
                 let song: LP.Song
                 try {
                     const r = await createSongFromLocalFile(path)
@@ -111,6 +115,9 @@ export function usePlaylistImport({
                 rlog.warn(`[playlist] 拖入的文件都不支持：\n${idList(picked)}`)
                 return
             }
+
+            // 一次放行全部待导入文件（目录粒度会被内部展开，重复路径无副作用）
+            await allowAssetPaths(paths)
 
             const known = new Set(listRef.current.map((s) => s.id))
             /** 失败明细（文件名 + 原因）：汇总提示里放不下，只进日志 */

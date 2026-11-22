@@ -21,6 +21,7 @@ import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
 import { initLocalFileCheck } from '@renderer/lib/localFileCheck'
 import { invoke, invokeResult } from '@renderer/lib/ipc'
+import { authorizeStartupAssets } from '@renderer/lib/assetScope'
 import { isOk } from '@shared/result'
 import { compareVersion } from '@shared/utils'
 import { installErrorHooks, rlog } from '@renderer/lib/log'
@@ -121,6 +122,9 @@ async function initBeforeUi(): Promise<void> {
  * 渲染后初始化：不参与首帧的启动任务，全部 fire-and-forget（失败不拦启动）。
  */
 function initAfterUi(): void {
+    // asset 协议补授权：本地歌目录 / 缓存封面 / 主题样式（scope 不持久化，每次启动都要放行）。
+    void authorizeStartupAssets()
+    rlog.debug('[startup] 后台：asset 授权已派发')
     // 快捷键引擎：应用内监听 + 全局触发监听 + 启动恢复全局注册。
     initHotkeys()
     rlog.debug('[startup] 后台：快捷键引擎已就绪')

@@ -1,3 +1,4 @@
+import { convertFileSrc } from '@tauri-apps/api/core'
 import { isFileExists } from '@renderer/lib/file'
 
 /** Fisher–Yates 洗牌，返回新数组。 */
@@ -34,12 +35,40 @@ export function toFileUrl(path: string): string {
     return prefix + encodeURI(norm)
 }
 
+/** asset 协议 URL：`http://asset.localhost/<encodeURIComponent(路径)>`。 */
+const ASSET_URL = /^https?:\/\/asset\.localhost\/?/i
+
 /**
- * 播放地址归一化。
+ * 渲染格式：把存储值（`file://` 或裸路径）转成 DOM 可直接加载的地址。
+ *
+ * Tauri 下 dev 源是 `http://127.0.0.1:1420`、正式包是 `tauri://localhost`，WebView2 对
+ * 非 file 源加载 `file://` 子资源一律拒绝（报 `Not allowed to load local resource`）——
+ * 本地资源只能走 asset 协议。
+ *
+ * 存储格式与渲染格式分离：写 DB / 设置的仍是 `file://` 或裸路径，只在喂给 DOM 时转一次。
+ * 空串、`blob:`/`data:`、已是 asset 形态、远程 `http(s)` 原样返回；`file://` 先反解成裸路径。
+ * 返回值可直接追加 `?v=` 等 query。
+ */
+export function toMediaUrl(value: string): string {
+    if (!value) return value
+    if (/^(blob|data):/i.test(value)) return value
+    if (ASSET_URL.test(value)) return value
+    if (/^https?:\/\//i.test(value)) return value
+    if (/^file:\/\//i.test(value)) {
+        const path = fromFileUrl(value)
+        return path ? convertFileSrc(path) : value
+    }
+    return convertFileSrc(value.replace(/\\/g, '/'))
+}
+
+/**
+ * 播放地址归一化：本地值（`file://` 或裸路径）转成 DOM 可加载的 asset 地址；
+ * 在线 / blob / data 原样返回。
  */
 export function toPlayableUrl(url: string): string {
-    if (isNetworkUrl(url) || /^(file|blob|data):/i.test(url)) return url
-    return toFileUrl(url)
+    if (!url) return url
+    if (isNetworkUrl(url) || /^(blob|data):/i.test(url)) return url
+    return toMediaUrl(url)
 }
 
 /** 是否是本地文件的 file:// 地址 */

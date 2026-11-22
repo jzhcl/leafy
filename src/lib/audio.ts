@@ -1,5 +1,5 @@
 import { invokeResult } from './ipc'
-import { toFileUrl } from './utils'
+import { toMediaUrl } from './utils'
 
 
 /** music-metadata 的内嵌歌词标签（common.lyrics 的条目） */
@@ -106,6 +106,6 @@ export function parseDurationWithAudio(filePath: string): Promise<number> {
         timer = setTimeout(() => settle(0), 5000)
         audio.addEventListener('loadedmetadata', onLoadedMetadata)
         audio.addEventListener('error', onError)
-        audio.src = toFileUrl(filePath)
+        audio.src = toMediaUrl(filePath)
     })
 }
