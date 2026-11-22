@@ -26,10 +26,13 @@
 }
 
 .titlebar-left {
-    padding-left: 10.5px;
+    /* 8(标题栏 padding) + 6 = 14：32px 折叠钮的图标中心落在 30px，
+       与导航项图标（24px 图标框，中心 30px）同一条竖线 */
+    padding-left: 6px;
+    gap: 8px;
 }
 
-/* macOS：不显示 logo，左端直接是前进后退 */
+/* macOS：不显示折叠钮 / 品牌 / 程序名，左端直接是前进后退（78px 让开红绿灯） */
 .titlebar--mac .titlebar-left {
     padding-left: 78px;
 }
@@ -41,12 +44,80 @@
     width: 360px;
 }
 
-.titlebar-logo {
+/* 折叠钮：几何复用 .icon-button（32×32），图标 16px 由 <Icon size> 控制 */
+.titlebar-fold {
+    flex-shrink: 0;
+}
+
+/* 品牌印章：leafy 的 logo，全界面唯一的渐变时刻 */
+.titlebar-brand {
     width: 24px;
     height: 24px;
-    margin-right: 8px;
     flex-shrink: 0;
-    border-radius: 50%;
+    /* SVG 透明区域也要能触发悬停动画 */
+    pointer-events: all;
+    transform-origin: center;
+}
+
+/* 程序名：收起态用 visibility 隐藏但保留展位，右侧前进后退组不移位 */
+.titlebar-app-name {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.titlebar-app-name--hidden {
+    visibility: hidden;
+}
+
+/* ===== logo 悬停动画 =====
+   镂空 mask 由各动画组自身引用，所以 transform 要加在组上（跟随组的坐标系）；
+   整枚轻微放大 + 内部小幅摇摆 —— 不给各部位单独 scale，否则绕各自中心膨胀会散开。 */
+.titlebar-brand .lm-note,
+.titlebar-brand .lm-leaf-group {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+@keyframes logo-pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.09); }
+    100% { transform: scale(1); }
+}
+
+@keyframes logo-note-tilt {
+    0%   { transform: rotate(0deg); }
+    35%  { transform: rotate(-6deg); }
+    70%  { transform: rotate(3deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes logo-leaf-sway {
+    0%   { transform: rotate(0deg); }
+    40%  { transform: rotate(14deg); }
+    75%  { transform: rotate(-6deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes logo-leaf-sway-alt {
+    0%   { transform: rotate(0deg); }
+    40%  { transform: rotate(-14deg); }
+    75%  { transform: rotate(6deg); }
+    100% { transform: rotate(0deg); }
+}
+
+.titlebar-brand:hover { animation: logo-pop 500ms ease-in-out 1; }
+.titlebar-brand:hover .lm-note { animation: logo-note-tilt 660ms ease-in-out 1; }
+.titlebar-brand:hover .lm-leaf-1 { animation: logo-leaf-sway 500ms ease-in-out 0ms 1; }
+.titlebar-brand:hover .lm-leaf-2 { animation: logo-leaf-sway-alt 500ms ease-in-out 40ms 1; }
+.titlebar-brand:hover .lm-leaf-3 { animation: logo-leaf-sway 500ms ease-in-out 80ms 1; }
+.titlebar-brand:hover .lm-leaf-4 { animation: logo-leaf-sway-alt 500ms ease-in-out 120ms 1; }
+.titlebar-brand:hover .lm-leaf-5 { animation: logo-leaf-sway 500ms ease-in-out 160ms 1; }
+
+@media (prefers-reduced-motion: reduce) {
+    .titlebar-brand:hover,
+    .titlebar-brand:hover .lm-note,
+    .titlebar-brand:hover .lm-leaf-group { animation: none; }
 }
 
 .titlebar-history {

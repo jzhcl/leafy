@@ -40,6 +40,7 @@ import Prev from './prev.svg?react'
 import Random from './random.svg?react'
 import Refresh from './refresh.svg?react'
 import Reload from './reload.svg?react'
+import Sidebar from './sidebar.svg?react'
 import Single from './single.svg?react'
 import Trash from './trash.svg?react'
 import Unlock from './unlock.svg?react'
@@ -90,6 +91,7 @@ export const icons = {
     random: Random,
     refresh: Refresh,
     reload: Reload,
+    sidebar: Sidebar,
     single: Single,
     trash: Trash,
     unlock: Unlock,
