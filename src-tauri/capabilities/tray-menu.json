@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tray-menu",
+  "description": "托盘菜单窗：事件订阅（listen）与窗口交互",
+  "windows": ["tray-menu"],
+  "permissions": ["core:default"]
+}

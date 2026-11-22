@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "lyric",
+  "description": "桌面歌词窗：事件订阅（listen）与窗口交互",
+  "windows": ["lyric"],
+  "permissions": ["core:default"]
+}

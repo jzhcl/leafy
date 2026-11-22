@@ -1,0 +1,20 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+src-tauri/target/
+*.tsbuildinfo
+
+# Tauri 生成物
+src-tauri/gen/
+
+# 临时探针与进度状态（本地保留，不入库）
+.verify/
+.workbuddy/
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+*.log
