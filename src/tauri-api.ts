@@ -1,7 +1,7 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { isAllowedChannel, isKnownTopic } from '@shared/topic'
-import { listPlugins, pluginDir as pluginHostDir } from '@renderer/plugin-client'
+import { callPluginHost, listPlugins, pluginDir as pluginHostDir } from '@renderer/plugin-client'
 
 /**
  * Tauri 下的 preload 等价物：把 LightPlayer 的 window.api 七方法契约原样实现一遍，
@@ -93,6 +93,10 @@ async function pluginHostChannel<T>(channel: string, args: unknown[]): Promise<T
             return (await listPlugins()) as T
         case 'plugin:dir':
             return (await pluginHostDir()) as T
+        case 'plugin:contributions':
+            return (await callPluginHost<T>('plugin.contributions')) as T
+        case 'plugin:commandMap':
+            return (await callPluginHost<T>('plugin.commandMap')) as T
         default:
             throw new Error(`插件进程尚未实现 ${channel}（参数 ${args.length} 个）`)
     }

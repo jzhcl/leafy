@@ -94,6 +94,7 @@ async function readPlugin(dir, dirPath, disabled) {
         dirPath,
         // 渲染端契约字段，本阶段只填发现的这部分
         commands: Array.isArray(contributions.commands) ? contributions.commands : [],
+        menus: Array.isArray(contributions.menus) ? contributions.menus : [],
         providers: Array.isArray(contributions.providers) ? contributions.providers : [],
         config: { commands: {}, providers: {} },
     }
@@ -125,11 +126,49 @@ async function discover() {
 
 // ---------------------------------------------------------------- 方法
 
+/**
+ * 聚合 contributions（渲染端要 `{commands,menus,views}` 三组）。
+ * 视图延后：现在不给 views —— 视图要起 HTTP 服务并注入 entryUrl，属于后续设计。
+ */
+async function contributions() {
+    const plugins = await discover()
+    const commands = []
+    const menus = []
+    for (const p of plugins) {
+        if (!p.enabled) continue
+        for (const c of p.commands ?? []) commands.push({ pluginId: p.id, ...c })
+        for (const m of p.menus ?? []) menus.push({ pluginId: p.id, ...m })
+    }
+    return { commands, menus, views: [] }
+}
+
+/** 有效命令映射：`command → [pluginId...]`（渲染端靠它找「谁能搜/谁能取链」） */
+async function commandMap() {
+    const plugins = await discover()
+    const map = {}
+    for (const p of plugins) {
+        if (!p.enabled) continue
+        for (const c of p.commands ?? []) {
+            const command = typeof c === 'string' ? c : c?.command
+            if (!command) continue
+            map[command] ??= []
+            map[command].push(p.id)
+        }
+    }
+    return map
+}
+
 const methods = {
     ping: () => ({ pong: true, protocol: PROTOCOL, pid: process.pid }),
 
     /** 插件列表（每次现扫，宿主与 renderer 都不缓存） */
     'plugin.list': async () => ({ plugins: await discover(), dir: pluginsDir }),
+
+    /** 用到的命令 / 菜单（视图暂空） */
+    'plugin.contributions': contributions,
+
+    /** `command → pluginId[]` */
+    'plugin.commandMap': commandMap,
 
     /** 插件目录（供「打开插件文件夹」用） */
     'plugin.dir': () => pluginsDir,
