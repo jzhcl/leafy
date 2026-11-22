@@ -25,12 +25,42 @@ import {
 const toCommand = (channel: string): string => channel.replace(/[:\-]/g, '_')
 
 /**
+ * 渲染端日志通道。
+ *
+ * 基线是 5 条独立 IPC（`logInfo` / `logWarn` / …），Rust 侧统一收成
+ * `log_forward(level, message)` 一条。**这些通道名不进 COMMAND_PARAMS** ——
+ * 它们不是「通道 → 命令」的直接映射，中间要转一次参数形状。
+ *
+ * 之前漏了这层：`src/lib/log.ts` 照搬基线调 `logInfo`，而 Rust 没有同名命令，
+ * 于是每条日志都是 `Command logInfo not found`，再被 sendLog 的 `.catch(() => {})`
+ * 吞掉 —— 渲染端日志一条都没落地。
+ */
+const LOG_LEVELS: Record<string, string> = {
+    logInfo: 'info',
+    logWarn: 'warn',
+    logError: 'error',
+    logDebug: 'debug',
+    logVerbose: 'verbose',
+}
+
+/** 日志参数 → 单行文本。Error 取 stack（`JSON.stringify(new Error())` 只会得到 `{}`）。 */
+const stringifyLogArg = (value: unknown): string => {
+    if (typeof value === 'string') return value
+    if (value instanceof Error) return value.stack || `${value.name}: ${value.message}`
+    try {
+        return JSON.stringify(value) ?? String(value)
+    } catch {
+        return String(value)
+    }
+}
+
+/**
  * 渲染端位置参数 → Rust 具名参数。未登记通道用 {args:[...]} 透传。
  * 与基线主进程 ipc handler 的签名一一对应（见 src-tauri/src/lib.rs）。
  */
 const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'app:getVersion': [], 'app:getPathMaterial': [], 'app:openExternal': ['url'],
-    'app:allowAssetPaths': ['paths'], 'app:quit': [],
+    'app:allowAssetPaths': ['paths'], 'app:quit': [], 'app:quitNow': [],
     'audio:parseAudioMetadata': ['path'], 'audio:extractCover': ['path', 'dest_dir', 'base_name'],
     'audio:embedTags': ['input'],
     'db:exec': ['sql'], 'db:query': ['sql', 'params'], 'db:execute': ['sql', 'params'],
@@ -140,6 +170,11 @@ async function downloadHostChannel<T>(channel: string, args: unknown[]): Promise
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
     if (channel.startsWith('plugin:')) return pluginHostChannel<T>(channel, args)
     if (channel.startsWith('download:')) return downloadHostChannel<T>(channel, args)
+    const logLevel = LOG_LEVELS[channel]
+    if (logLevel) {
+        await tauriInvoke('log_forward', { level: logLevel, message: args.map(stringifyLogArg).join(' ') })
+        return undefined as T
+    }
     try {
         const value = await tauriInvoke<T>(toCommand(channel), buildPayload(channel, args))
         return channel === 'file:openDirInExplorer' ? ('' as T) : value

@@ -20,6 +20,7 @@ import { restorePlayback } from '@renderer/features/player/player'
 import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
 import { initLocalFileCheck } from '@renderer/lib/localFileCheck'
+import { initQuitGuard } from '@renderer/lib/quitGuard'
 import { invoke, invokeResult } from '@renderer/lib/ipc'
 import { authorizeStartupAssets } from '@renderer/lib/assetScope'
 import { isOk } from '@shared/result'
@@ -122,6 +123,8 @@ async function initBeforeUi(): Promise<void> {
  * 渲染后初始化：不参与首帧的启动任务，全部 fire-and-forget（失败不拦启动）。
  */
 function initAfterUi(): void {
+    // 退出守卫：托盘「退出」与关窗退出都先问这里（有在途下载时确认），确认后才真正 exit。
+    initQuitGuard()
     // asset 协议补授权：本地歌目录 / 缓存封面 / 主题样式（scope 不持久化，每次启动都要放行）。
     void authorizeStartupAssets()
     rlog.debug('[startup] 后台：asset 授权已派发')
