@@ -52,9 +52,9 @@
     color: var(--color-accent);
 }
 
-/* 「本地」是信息标签，不是状态 —— 跟着标签体系走中性 */
+/* 本地文件已就位 = 成功状态，固定绿；不跟品牌走、也不跟中性走 */
 .song-badge--local {
-    color: var(--color-text-tertiary);
+    color: var(--color-success);
 }
 
 .song-singers-sep,
@@ -210,4 +210,13 @@
 .queue-track.is-missing .queue-duration,
 .queue-track.is-missing .queue-index {
     color: var(--color-text-placeholder);
+}
+
+/* ===== 清爽字重（选定）=====
+   歌名与次级文字回到常规，层次靠色阶与留白，不靠加粗 */
+.song-name,
+.song-singer,
+.song-album,
+.song-duration {
+    font-weight: 400;
 }

@@ -5,6 +5,8 @@
 /* 共用：标题与空态 */
 .content-title {
     color: var(--color-text-primary);
+    /* 清爽字重：标题略重即可，不靠加粗撑层次 */
+    font-weight: 650;
 }
 
 .content-meta {
