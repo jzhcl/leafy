@@ -133,19 +133,16 @@ fn mainWindow_hide(app: tauri::AppHandle) -> CmdResult<bool> {
     Ok(true)
 }
 
-/// 渲染端日志：落到 `<app_data>/logs/YYYY-MM-DD.log`，格式与基线一致
-/// （`[HH:mm:ss.ms] [level] [Renderer] message`）。
+/// 全应用统一日志：落到 `<app_data>/logs/YYYY-MM-DD.log`，
+/// 格式 `[HH:mm:ss.ms] [level] [source] message`。渲染端与插件进程共用，
+/// 这样插件日志不会散落在另一个文件里。debug 构建同时打 stderr（终端可见）。
 ///
-/// 打包后的 Windows 是 GUI 子系统，`println!` 根本没有控制台可看 —— 只打 stdout 等于不落日志。
-/// 这里任何一步失败都静默返回：日志不能反过来影响主流程。
-#[tauri::command]
-fn log_forward(app: tauri::AppHandle, level: String, message: String) {
+/// 打包后的 Windows 是 GUI 子系统，没有控制台可看 —— 只打 stdout 等于不落日志。
+/// 任何一步失败都静默返回：日志不能反过来影响主流程。
+pub(crate) fn append_log(app_data: &std::path::Path, level: &str, source: &str, message: &str) {
     use std::io::Write;
 
-    let Ok(dir) = app.path().app_data_dir() else {
-        return;
-    };
-    let dir = dir.join("logs");
+    let dir = app_data.join("logs");
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -153,11 +150,14 @@ fn log_forward(app: tauri::AppHandle, level: String, message: String) {
     let now = chrono::Local::now();
     let file = dir.join(format!("{}.log", now.format("%Y-%m-%d")));
     let line = format!(
-        "[{}] [{}] [Renderer] {}\n",
+        "[{}] [{}] [{}] {}\n",
         now.format("%H:%M:%S%.3f"),
         level,
+        source,
         message
     );
+    #[cfg(debug_assertions)]
+    eprintln!("{}", line.trim_end());
 
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
@@ -165,6 +165,14 @@ fn log_forward(app: tauri::AppHandle, level: String, message: String) {
         .open(&file)
     {
         let _ = f.write_all(line.as_bytes());
+    }
+}
+
+/// 渲染端日志：经 IPC 转给统一日志（source=Renderer）
+#[tauri::command]
+fn log_forward(app: tauri::AppHandle, level: String, message: String) {
+    if let Ok(dir) = app.path().app_data_dir() {
+        append_log(&dir, &level, "Renderer", &message);
     }
 }
 

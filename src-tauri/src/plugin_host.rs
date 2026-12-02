@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
@@ -44,12 +44,18 @@ pub(crate) struct HostProc {
 #[derive(Default)]
 pub struct PluginHostState(pub Mutex<Option<HostProc>>);
 
+/// 启动串行锁：`ensure` 的「查活 → spawn → 写入」必须整体互斥，
+/// 否则两个并发调用会同时看到空槽、各起一个进程，先写入的会沦为孤儿。
+static START_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// 拉起进程所需的三样东西（显式传入，便于单测不依赖 AppHandle）
+#[derive(Clone)]
 pub struct HostPaths {
     pub node: PathBuf,
     pub script: PathBuf,
     pub plugins_dir: PathBuf,
-    pub log_file: PathBuf,
+    /// app_data 目录：日志统一写进其下的 logs/YYYY-MM-DD.log
+    pub app_data: PathBuf,
 }
 
 fn now_ms() -> u64 {
@@ -66,6 +72,42 @@ fn make_token() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("{:x}{:x}", nanos, std::process::id())
+}
+
+/// host 侧日志形如 `[INFO] ...` / `[WARN] ...` / `[ERROR] ...`；
+/// 没有合法前缀的按 INFO 处理，保证任何输出都不丢。
+fn split_level(text: &str) -> (&str, &str) {
+    let Some(rest) = text.strip_prefix('[') else {
+        return ("INFO", text);
+    };
+    let Some(end) = rest.find(']') else {
+        return ("INFO", text);
+    };
+    let level = &rest[..end];
+    if matches!(level, "INFO" | "WARN" | "ERROR" | "DEBUG" | "VERBOSE") {
+        (level, rest[end + 1..].trim_start())
+    } else {
+        ("INFO", text)
+    }
+}
+
+/// 把子进程的一条输出流逐行转进统一日志，直到 EOF。
+fn forward_logs<R: BufRead>(reader: &mut R, app_data: &std::path::Path) {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                let text = line.trim_end();
+                if text.is_empty() {
+                    continue;
+                }
+                let (level, message) = split_level(text);
+                crate::append_log(app_data, level, "PluginHost", message);
+            }
+        }
+    }
 }
 
 /// Node 可执行文件：优先系统 node（版本由 host 侧自检）；没有就报「未找到运行时」，
@@ -108,14 +150,11 @@ impl HostPaths {
             return Err(format!("找不到插件进程脚本：{}", script.display()));
         }
 
-        let log_dir = data.join("logs");
-        let _ = std::fs::create_dir_all(&log_dir);
-
         Ok(Self {
             node,
             script,
             plugins_dir,
-            log_file: log_dir.join("plugin-host.log"),
+            app_data: data,
         })
     }
 }
@@ -145,8 +184,10 @@ fn spawn(paths: &HostPaths) -> CmdResult<HostProc> {
     let stdin = child.stdin.take();
     let stdout = child.stdout.take().ok_or_else(|| "拿不到插件进程 stdout".to_string())?;
     let stderr = child.stderr.take();
+    let stdout_log_dir = paths.app_data.clone();
 
-    // 读握手行：放到线程里，避免 host 启动异常时把调用方永久挂住
+    // 读握手行：放到线程里，避免 host 启动异常时把调用方永久挂住。
+    // 握手之后的 stdout 不再丢弃 —— 插件代码日后往 stdout 打日志也能被看到。
     let (tx, rx) = mpsc::channel::<Result<String, String>>();
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
@@ -156,10 +197,8 @@ fn spawn(paths: &HostPaths) -> CmdResult<HostProc> {
                 let _ = tx.send(Err("插件进程在握手前就退出了".to_string()));
             }
             Ok(_) => {
-                // 握手之后 stdout 只是日志，继续读到 EOF 即可
                 let _ = tx.send(Ok(line));
-                let mut sink = String::new();
-                let _ = reader.read_to_string(&mut sink);
+                forward_logs(&mut reader, &stdout_log_dir);
             }
             Err(e) => {
                 let _ = tx.send(Err(format!("读握手行失败：{e}")));
@@ -186,21 +225,11 @@ fn spawn(paths: &HostPaths) -> CmdResult<HostProc> {
         return Err("握手行缺少 ready/port".to_string());
     }
 
-    // stderr → 日志文件（host 的日志都写 stderr）
+    // host 的日志都走 stderr → 与渲染端共用同一个按天日志文件
     if let Some(err) = stderr {
-        let path = paths.log_file.clone();
+        let app_data = paths.app_data.clone();
         std::thread::spawn(move || {
-            let mut buf = BufReader::new(err);
-            let mut line = String::new();
-            while let Ok(n) = buf.read_line(&mut line) {
-                if n == 0 {
-                    break;
-                }
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                    let _ = writeln!(f, "[{}] {}", now_ms(), line.trim_end());
-                }
-                line.clear();
-            }
+            forward_logs(&mut BufReader::new(err), &app_data);
         });
     }
 
@@ -231,14 +260,12 @@ fn snapshot(proc: &HostProc) -> Value {
 // Tauri 命令
 // ============================================================
 
-/// 确保插件进程在跑（幂等）。`waitMs` 目前只影响调用方等待语义：
-/// 函数本身会在 READY_TIMEOUT 内阻塞到握手完成，失败即返回 Err。
-#[tauri::command]
-#[allow(non_snake_case)]
-pub async fn pluginHost_ensure(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, PluginHostState>,
-) -> CmdResult<Value> {
+/// 确保插件进程在跑（幂等，并发只起一个）。
+/// 查活 / 清槽 / spawn / 写入全程持有 START_LOCK，作为一个不可分割的临界区：
+/// 第二个并发调用会在锁上排队，拿到锁时第一个已经写好槽，直接复用。
+async fn ensure_inner(state: &PluginHostState, paths: &HostPaths) -> CmdResult<Value> {
+    let _start = START_LOCK.lock().await;
+
     // 先查活着的
     {
         let mut guard = state.0.lock().map_err(|e| e.to_string())?;
@@ -251,9 +278,9 @@ pub async fn pluginHost_ensure(
         }
     }
 
-    let paths = HostPaths::for_app(&app)?;
     // 启动是阻塞活，放线程池，别卡 UI
-    let proc = tauri::async_runtime::spawn_blocking(move || spawn(&paths))
+    let spawn_paths = paths.clone();
+    let proc = tauri::async_runtime::spawn_blocking(move || spawn(&spawn_paths))
         .await
         .map_err(|e| format!("启动任务失败：{e}"))??;
 
@@ -261,6 +288,16 @@ pub async fn pluginHost_ensure(
     let snap = snapshot(&proc);
     *guard = Some(proc);
     Ok(snap)
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+pub async fn pluginHost_ensure(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PluginHostState>,
+) -> CmdResult<Value> {
+    let paths = HostPaths::for_app(&app)?;
+    ensure_inner(state.inner(), &paths).await
 }
 
 /// 查状态（不启动）
@@ -329,7 +366,27 @@ mod tests {
             node: PathBuf::from("node"),
             script: Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-host/host.mjs"),
             plugins_dir: plugins,
-            log_file: root.join("host.log"),
+            app_data: root,
+        }
+    }
+
+    #[test]
+    fn concurrent_ensure_starts_only_one_process() {
+        let paths = test_paths("concurrent");
+        let state = PluginHostState::default();
+        std::thread::scope(|scope| {
+            let a = scope.spawn(|| tauri::async_runtime::block_on(ensure_inner(&state, &paths)));
+            let b = scope.spawn(|| tauri::async_runtime::block_on(ensure_inner(&state, &paths)));
+            let ra = a.join().unwrap().expect("第一次 ensure 应成功");
+            let rb = b.join().unwrap().expect("第二次 ensure 应成功");
+            assert_eq!(ra["pid"], rb["pid"], "并发 ensure 必须复用同一个进程");
+            assert_eq!(ra["port"], rb["port"], "端口也应一致");
+        });
+        // 测试进程显式回收（Child::drop 不会 kill）
+        let mut guard = state.0.lock().unwrap();
+        if let Some(mut proc) = guard.take() {
+            let _ = proc.child.kill();
+            let _ = proc.child.wait();
         }
     }
 
@@ -342,6 +399,18 @@ mod tests {
         assert_eq!(proc.ready.protocol, 1);
         assert!(!proc.ready.token.is_empty());
         assert!(alive(&mut proc), "刚拉起的进程应存活");
+
+        // stderr 转发线程是异步的：轮询等它把启动日志写进统一按天日志
+        let daily = paths.app_data.join("logs").join(format!("{}.log", chrono::Local::now().format("%Y-%m-%d")));
+        let mut logged = false;
+        for _ in 0..100 {
+            if std::fs::read_to_string(&daily).map(|s| s.contains("[INFO] [PluginHost] 插件目录")).unwrap_or(false) {
+                logged = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(logged, "host 启动日志应落到统一按天日志：{}", daily.display());
 
         // 停掉之后应判定为不可用
         let _ = proc.child.kill();
@@ -358,5 +427,22 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.contains("启动插件进程失败"), "错误信息应说明启动失败：{err}");
+    }
+
+    #[test]
+    fn host_log_levels_are_parsed() {
+        assert_eq!(split_level("[ERROR] boom"), ("ERROR", "boom"));
+        assert_eq!(split_level("[WARN] careful"), ("WARN", "careful"));
+        assert_eq!(split_level("plain line"), ("INFO", "plain line"));
+        assert_eq!(split_level("[unknown] weird"), ("INFO", "[unknown] weird"));
+    }
+
+    #[test]
+    fn plugin_log_lands_in_the_shared_daily_file() {
+        let root = std::env::temp_dir().join(format!("leafy-log-{}", now_ms()));
+        crate::append_log(&root, "WARN", "PluginHost", "demo warning");
+        let file = root.join("logs").join(format!("{}.log", chrono::Local::now().format("%Y-%m-%d")));
+        let content = std::fs::read_to_string(file).expect("应写出按天日志");
+        assert!(content.contains("[WARN] [PluginHost] demo warning"), "内容：{content}");
     }
 }
