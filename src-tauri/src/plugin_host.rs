@@ -1,10 +1,11 @@
-//! 插件进程管理：只做「拉起进程 / 报告端口 / 停掉」。
+//! 插件进程管家：进程的唯一所有者，也是渲染端到插件进程的透明转发层。
 //!
-//! 边界（与插件进程的分工）：
-//!  - 插件的一切数据与业务都在 Node 进程里；这里**不解析**插件清单、不认识插件字段，
-//!    只把 host 的握手行（stdout 第一行 JSON）转成 {port, token, pid} 交给渲染端。
-//!  - 幂等：`ensure` 在已运行且进程仍活着时直接返回缓存信息，不重复 spawn；
-//!    进程已死则清掉旧记录重新拉起。
+//! 边界（与插件进程 / 渲染端的分工）：
+//!  - 插件的一切数据与业务都在 Node 进程里；这里**不解析**业务载荷，
+//!    只转发 JSON-RPC 信封并区分「传输失败」与「插件返回的业务错误」。
+//!  - 端口 / token 是进程的内部实现细节，只留在本模块，不再交给渲染端；
+//!    渲染端只认 `pluginHost_call`，不感知连接信息与进程生死。
+//!  - 幂等：`ensure_inner` 把「查活 → 清槽 → spawn → 写入」做成临界区，并发只起一个进程。
 //!  - 生命周期：应用退出时停掉；父进程被强杀时，host.mjs 会因为 stdin 关闭而自行退出。
 
 use serde::Serialize;
@@ -12,13 +13,18 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 /// 就绪握手超时：host.mjs 监听成功即打印，正常几毫秒；给足冷启动余量
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
+/// 单次 RPC 超时：插件内部再慢也不该拖住 UI
+const RPC_TIMEOUT: Duration = Duration::from_secs(15);
+/// 连续重连上限：达到后不再拉起，避免坏进程被无限重启
+const MAX_RECONNECTS: u32 = 3;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -41,12 +47,16 @@ pub(crate) struct HostProc {
     started_at: u64,
 }
 
+/// 进程槽 + 连续重连计数（计数按 state 隔离，便于单测并行互不干扰）
 #[derive(Default)]
-pub struct PluginHostState(pub Mutex<Option<HostProc>>);
+pub struct PluginHostState(pub Mutex<Option<HostProc>>, pub AtomicU32);
 
 /// 启动串行锁：`ensure` 的「查活 → spawn → 写入」必须整体互斥，
 /// 否则两个并发调用会同时看到空槽、各起一个进程，先写入的会沦为孤儿。
 static START_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 重连串行锁：并发失败者共享一次重连，先到者重启进程，后到者拿新连接重试。
+static RECONNECT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 拉起进程所需的三样东西（显式传入，便于单测不依赖 AppHandle）
 #[derive(Clone)]
@@ -257,6 +267,149 @@ fn snapshot(proc: &HostProc) -> Value {
 }
 
 // ============================================================
+// 透明转发：渲染端 → 管家 → 插件进程
+// ============================================================
+
+/// 传输失败才值得重连；插件返回的 `error` 是业务结果，不能当成进程死了。
+enum RpcError {
+    Transport(String),
+    Business(String),
+}
+
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(RPC_TIMEOUT)
+            .build()
+            .unwrap_or_else(|e| panic!("构造插件进程 HTTP 客户端失败：{e}"))
+    })
+}
+
+/// 当前连接端口，作为「这一代进程」的标记：判断失败后是否已被别的调用重连过。
+fn current_port(state: &PluginHostState) -> Option<u16> {
+    let guard = state.0.lock().ok()?;
+    guard.as_ref().map(|proc| proc.ready.port)
+}
+
+/// 停掉并清槽。`Child::drop` 不会 kill，必须显式处理，否则会留孤儿进程。
+fn stop_current(state: &PluginHostState) -> CmdResult<()> {
+    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(mut proc) = guard.take() {
+        let _ = proc.child.kill();
+        let _ = proc.child.wait();
+    }
+    Ok(())
+}
+
+/// 单次 RPC：只发请求，不自愈；业务错误与传输错误分开返回。
+async fn rpc_once(
+    info: &Value,
+    method: &str,
+    params: Option<Value>,
+    app_data: &Path,
+) -> Result<Value, RpcError> {
+    let port = info
+        .get("port")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| RpcError::Transport("连接信息缺少 port".to_string()))?;
+    let token = info
+        .get("token")
+        .and_then(Value::as_str)
+        .ok_or_else(|| RpcError::Transport("连接信息缺少 token".to_string()))?;
+    let body = json!({ "id": now_ms(), "method": method, "params": params });
+
+    let response = http_client()
+        .post(format!("http://127.0.0.1:{port}/rpc"))
+        .header("x-leafy-token", token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| RpcError::Transport(e.to_string()))?;
+    let payload: Value = response
+        .json()
+        .await
+        .map_err(|e| RpcError::Transport(e.to_string()))?;
+
+    if let Some(err) = payload.get("error") {
+        let message = err
+            .get("message")
+            .and_then(Value::as_str)
+            .or_else(|| err.get("code").and_then(Value::as_str))
+            .unwrap_or("插件调用失败")
+            .to_string();
+        crate::append_log(app_data, "WARN", "PluginHost", &format!("{method} 返回错误：{message}"));
+        return Err(RpcError::Business(message));
+    }
+    Ok(payload.get("result").cloned().unwrap_or(Value::Null))
+}
+
+/// 业务调用的统一入口：确保进程 → 转发 → 传输失败时共享重连并重试一次。
+/// 业务错误原样上抛，不重启进程、不计入重连上限。
+async fn call_inner(
+    state: &PluginHostState,
+    paths: &HostPaths,
+    method: &str,
+    params: Option<Value>,
+) -> CmdResult<Value> {
+    let info = ensure_inner(state, paths).await?;
+    match rpc_once(&info, method, params.clone(), &paths.app_data).await {
+        Ok(value) => {
+            state.1.store(0, Ordering::SeqCst);
+            Ok(value)
+        }
+        Err(RpcError::Business(msg)) => {
+            state.1.store(0, Ordering::SeqCst);
+            Err(msg)
+        }
+        Err(RpcError::Transport(msg)) => {
+            crate::append_log(
+                &paths.app_data,
+                "WARN",
+                "PluginHost",
+                &format!("{method} 连接失效：{msg}"),
+            );
+            let _reconnect = RECONNECT_LOCK.lock().await;
+
+            // 端口没变说明还没有别人重连过：本调用负责计数并重启这一代进程。
+            // 端口变了则直接复用新连接重试，不重复计数、也不重复拉进程。
+            if current_port(state) == info.get("port").and_then(Value::as_u64).map(|p| p as u16) {
+                let failures = state.1.load(Ordering::SeqCst);
+                if failures >= MAX_RECONNECTS {
+                    let message = format!(
+                        "{method} 连续 {failures} 次重连失败，停止尝试"
+                    );
+                    crate::append_log(&paths.app_data, "ERROR", "PluginHost", &message);
+                    return Err(message);
+                }
+                let failures = failures + 1;
+                state.1.store(failures, Ordering::SeqCst);
+                crate::append_log(
+                    &paths.app_data,
+                    "WARN",
+                    "PluginHost",
+                    &format!("重连插件进程（连续 {failures}/{MAX_RECONNECTS}）"),
+                );
+                stop_current(state)?;
+            }
+
+            let fresh = ensure_inner(state, paths).await?;
+            match rpc_once(&fresh, method, params, &paths.app_data).await {
+                Ok(value) => {
+                    state.1.store(0, Ordering::SeqCst);
+                    Ok(value)
+                }
+                Err(RpcError::Business(msg)) => {
+                    state.1.store(0, Ordering::SeqCst);
+                    Err(msg)
+                }
+                Err(RpcError::Transport(msg)) => Err(format!("{method} 重连后仍失败：{msg}")),
+            }
+        }
+    }
+}
+
+// ============================================================
 // Tauri 命令
 // ============================================================
 
@@ -298,6 +451,19 @@ pub async fn pluginHost_ensure(
 ) -> CmdResult<Value> {
     let paths = HostPaths::for_app(&app)?;
     ensure_inner(state.inner(), &paths).await
+}
+
+/// 插件业务调用：渲染端唯一的插件入口。管家只转发信封，不解析业务数据。
+#[tauri::command]
+#[allow(non_snake_case)]
+pub async fn pluginHost_call(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PluginHostState>,
+    method: String,
+    params: Option<Value>,
+) -> CmdResult<Value> {
+    let paths = HostPaths::for_app(&app)?;
+    call_inner(state.inner(), &paths, &method, params).await
 }
 
 /// 查状态（不启动）
@@ -444,5 +610,83 @@ mod tests {
         let file = root.join("logs").join(format!("{}.log", chrono::Local::now().format("%Y-%m-%d")));
         let content = std::fs::read_to_string(file).expect("应写出按天日志");
         assert!(content.contains("[WARN] [PluginHost] demo warning"), "内容：{content}");
+    }
+
+    #[test]
+    fn transport_failure_restarts_and_retries() {
+        let paths = test_paths("transport");
+        let state = PluginHostState::default();
+        tauri::async_runtime::block_on(async {
+            let before = ensure_inner(&state, &paths).await.expect("首次 ensure 应成功");
+            // 进程仍活着但连接已失效：直接把槽里的端口改坏，走真实传输失败分支
+            state.0.lock().unwrap().as_mut().unwrap().ready.port = 1;
+
+            let result = call_inner(&state, &paths, "ping", None)
+                .await
+                .expect("连接失效后应重连并重试成功");
+            assert_eq!(result["pong"], true, "应拿到插件的真实业务结果");
+            assert_eq!(state.1.load(Ordering::SeqCst), 0, "成功后失败计数应清零");
+            let after = ensure_inner(&state, &paths).await.expect("重连后进程应存活");
+            assert_ne!(after["port"], before["port"], "重连应换新进程 / 新端口");
+            stop_current(&state).ok();
+        });
+    }
+
+    #[test]
+    fn business_error_does_not_restart_the_process() {
+        let paths = test_paths("business");
+        let state = PluginHostState::default();
+        tauri::async_runtime::block_on(async {
+            let before = ensure_inner(&state, &paths).await.expect("首次 ensure 应成功");
+            let err = call_inner(&state, &paths, "unknown.method", None)
+                .await
+                .expect_err("未知方法应返回插件的业务错误");
+            assert!(err.contains("未知方法"), "错误应来自插件：{err}");
+            let after = ensure_inner(&state, &paths).await.expect("进程应仍在");
+            assert_eq!(after["pid"], before["pid"], "业务错误不能重启进程");
+            assert_eq!(state.1.load(Ordering::SeqCst), 0, "业务错误不计入重连上限");
+            stop_current(&state).ok();
+        });
+    }
+
+    /// 假宿主：握手成功但端口没有监听者，用来稳定制造传输失败。
+    fn fake_paths(tag: &str) -> HostPaths {
+        let root = std::env::temp_dir().join(format!("leafy-fake-{tag}-{}", now_ms()));
+        let plugins = root.join("plugins");
+        std::fs::create_dir_all(&plugins).unwrap();
+        let script = root.join("fake-host.mjs");
+        std::fs::write(
+            &script,
+            r#"
+const i = process.argv.indexOf('--token')
+const token = i >= 0 ? process.argv[i + 1] : 'x'
+process.stdout.write(JSON.stringify({ ready: true, protocol: 1, port: 1, token, pid: process.pid }) + '\n')
+process.stdin.resume()
+setInterval(() => {}, 1000)
+"#,
+        )
+        .unwrap();
+        HostPaths {
+            node: PathBuf::from("node"),
+            script,
+            plugins_dir: plugins,
+            app_data: root,
+        }
+    }
+
+    #[test]
+    fn reconnect_stops_after_three_failures() {
+        let paths = fake_paths("limit");
+        let state = PluginHostState::default();
+        for i in 0..3 {
+            let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "ping", None))
+                .expect_err("每次重连后仍应失败");
+            assert!(err.contains("重连后仍失败"), "第 {} 次：{err}", i + 1);
+        }
+        let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "ping", None))
+            .expect_err("第 4 次应停止重连");
+        assert!(err.contains("停止尝试"), "应报告停止重连：{err}");
+        assert_eq!(state.1.load(Ordering::SeqCst), 3, "计数停在 3");
+        stop_current(&state).ok();
     }
 }

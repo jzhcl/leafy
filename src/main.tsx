@@ -15,7 +15,7 @@ import { createPlaylist, trimSongPlayedStats } from '@renderer/lib/db'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { loadAllPlaylists } from '@renderer/features/playlist/playlistService'
 import { initPluginIpc } from '@renderer/features/plugin/pluginIpc'
-import { ensurePluginHost } from '@renderer/plugin-client'
+import { callPluginHost } from '@renderer/plugin-client'
 import { restorePlayback } from '@renderer/features/player/player'
 import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
@@ -134,11 +134,11 @@ function initAfterUi(): void {
     // 启动清理超额播放记录（把历史播放记录控制在上限内）。
     void trimSongPlayedStats()
     rlog.debug('[startup] 后台：播放记录裁剪已派发')
-    // 插件进程：设置开着就并行拉起（不 await、不取数据 —— 建立连接 ≠ 拉数据）。
-    // 关掉时等第一次真正需要插件时再启动，见 plugin-client 的懒连接。
+    // 插件进程：设置开着就发一次普通 ping 预热；何时拉起、怎么重连全由管家决定，
+    // 渲染端不持有连接信息。关掉时第一次真正调用 plugin:* 会由管家按需拉起。
     if (useSettingsStore.getState().settings['plugin.autoStart']) {
-        void ensurePluginHost().catch((err) => rlog.warn(`[plugin] 插件进程启动失败：${String(err)}`))
-        rlog.debug('[startup] 后台：插件进程启动已派发')
+        void callPluginHost('ping').catch((err) => rlog.warn(`[plugin] 插件进程预热失败：${String(err)}`))
+        rlog.debug('[startup] 后台：插件进程预热请求已派发')
     }
     // 本地文件检查：启动时扫一次（节流档位取设置）。
     void initLocalFileCheck(useSettingsStore.getState().settings['localFile.checkInterval'])
