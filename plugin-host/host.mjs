@@ -32,11 +32,17 @@ const token = argOf('token')
 const portArg = Number(argOf('port', '0'))
 
 if (!pluginsDir) {
-    console.error('[host] 缺少 --plugins-dir')
+    console.error('[ERROR] 缺少 --plugins-dir')
     process.exit(2)
 }
 
-const log = (...args) => console.error('[host]', ...args)
+/**
+ * 日志一律走 stderr：stdout 第一行是握手协议，不能被任何日志污染。
+ * `[LEVEL]` 前缀由宿主解析，补上时间戳与 [PluginHost] 标签后写进统一按天日志；
+ * 直接运行 host.mjs 时，这些行也能在终端看到。
+ */
+const logAt = (level, ...args) => console.error(`[${level}]`, ...args)
+const log = (...args) => logAt('INFO', ...args)
 
 // ---------------------------------------------------------------- 发现
 
@@ -193,11 +199,13 @@ const server = createServer((req, res) => {
     }
     // token 不是安全边界，只是防「连到别的进程」：端口是随机的，误连概率极低，仍留一道标识
     if (token && req.headers['x-leafy-token'] !== token) {
+        logAt('WARN', '拒绝请求：token 不匹配')
         res.writeHead(401, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: { code: 'E_TOKEN', message: 'token 不匹配' } }))
         return
     }
 
+    const started = Date.now()
     const chunks = []
     let size = 0
     req.on('data', (c) => {
@@ -214,31 +222,37 @@ const server = createServer((req, res) => {
         try {
             msg = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         } catch (err) {
+            logAt('WARN', `RPC 请求解析失败：${String(err?.message ?? err).replace(/\s+/g, ' ')}`)
             res.writeHead(400, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ id: null, error: { code: 'E_PARSE', message: String(err) } }))
             return
         }
 
         const { id = null, method, params } = msg ?? {}
+        const label = String(method ?? '').slice(0, 120)
         const fn = methods[method]
         if (typeof fn !== 'function') {
+            logAt('WARN', `RPC ${label} 未注册`)
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ id, error: { code: 'E_NO_METHOD', message: `未知方法：${method}` } }))
             return
         }
         try {
             const result = await fn(params)
+            log(`RPC ${label} ${Date.now() - started}ms ok`)
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ id, result }))
         } catch (err) {
+            const detail = String(err?.message ?? err).replace(/\s+/g, ' ').slice(0, 500)
+            logAt('ERROR', `RPC ${label} ${Date.now() - started}ms 失败：${detail}`)
             res.writeHead(200, { 'content-type': 'application/json' })
-            res.end(JSON.stringify({ id, error: { code: 'E_INTERNAL', message: String(err?.message ?? err) } }))
+            res.end(JSON.stringify({ id, error: { code: 'E_INTERNAL', message: detail } }))
         }
     })
 })
 
 server.on('error', (err) => {
-    console.error('[host] 监听失败：', err.message)
+    logAt('ERROR', `监听失败：${err.message}`)
     process.exit(3)
 })
 
@@ -267,4 +281,4 @@ process.stdin.on('end', () => shutdown('stdin 关闭'))
 process.stdin.on('close', () => shutdown('stdin 关闭'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
 process.on('SIGINT', () => shutdown('SIGINT'))
-process.on('unhandledRejection', (err) => log('未处理的 rejection：', err))
+process.on('unhandledRejection', (err) => logAt('ERROR', '未处理的 rejection：', err))
