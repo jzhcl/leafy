@@ -87,6 +87,8 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'settings:get': ['key'], 'settings:set': ['key', 'value'], 'tray:updateState': ['patch'],
     'trayMenuWindow:getState': [], 'trayMenuWindow:hide': [],
     'log:forward': ['level', 'message'], 'update:check': [], 'update:install': [],
+    // 插件业务调用：经管家透明转发，渲染端不接触 port/token（见 plugin_host.rs）
+    'pluginHost:call': ['method', 'params'],
     // 注意：download:* 与 plugin:* 不在这里登记 —— 它们由 downloadHostChannel / pluginHostChannel
     // 在渲染端直接处理（Rust 只给原语，见 download.rs 与 plugin_host.rs）
     // 更新（对齐 LightPlayer ipc/update.ts）
@@ -119,8 +121,8 @@ const buildPayload = (channel: string, args: unknown[]): Record<string, unknown>
 }
 
 /**
- * 插件通道分流：`plugin:*` 不走 Rust —— 插件的一切数据与业务都在 Node 进程里，
- * 这里直接把调用转给插件进程客户端（Rust 只负责进程拉起，见 `plugin_host.rs`）。
+ * 插件通道分流：`plugin:*` 走管家转发 —— 业务仍在 Node 进程里，连接与进程生死归 Rust。
+ * 这里只做通道名到业务 method 的映射，不解析参数、不碰连接信息（见 `plugin_host.rs`）。
  *
  * 尚未由插件进程实现的操作明确抛错（`invokeResult` 会收口成 {success:false,error}），
  * 不要静默返回空值，否则调用方分不清「没有结果」和「功能没做」。

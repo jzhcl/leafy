@@ -211,7 +211,8 @@ pub fn run() {
             app_getPathMaterial,
             app_openExternal,
             app_allowAssetPaths,
-            // 插件只留进程管理三条：插件数据与业务全在 Node 进程里，这里不转发、不解析
+            // 插件业务统一经管家转发（不解析载荷）；另三条只用于进程状态与运维
+            plugin_host::pluginHost_call,
             plugin_host::pluginHost_ensure,
             plugin_host::pluginHost_status,
             plugin_host::pluginHost_stop,
