@@ -1,5 +1,5 @@
 import { probeFileAccess } from '@renderer/lib/file'
-import { pluginInvoke } from '@renderer/lib/plugin'
+import { pluginGetSongLink } from '@renderer/lib/plugin'
 import { validateLink } from '@renderer/lib/utils'
 import { isOk } from '@shared/result'
 import type { FileAccess } from '@shared/types/file'
@@ -150,7 +150,7 @@ export async function requestPluginLink(
     song: LP.Song,
     targetQuality: Quality,
 ): Promise<{ picked: PickedLink | null; error: string | null }> {
-    const r = await pluginInvoke<unknown>(song.pluginId, 'getSongLink', song.meta ?? {}, { quality: targetQuality })
+    const r = await pluginGetSongLink<unknown>(song.pluginId, song.meta ?? {}, targetQuality)
     if (!isOk(r)) return { picked: null, error: `通过插件【${song.pluginId}】获取链接失败：${r.error}` }
     return pickFromPluginValue(r.value, song, targetQuality)
 }

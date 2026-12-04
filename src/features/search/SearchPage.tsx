@@ -48,7 +48,6 @@ import { LP_EVENT } from '@shared/event'
  *   - 从具体插件切到另一插件 / 切回综合再切回：仍以综合基准页码为准（已走过更深的页仍缓存，但显示回退到基准）。
  *   即：每个插件的每一页都缓存（组件内，切走再切回即丢），已请求过的页不再发请求。
  */
-const EMPTY_PLUGINS: string[] = []
 
 interface PageResult {
     songs: LP.Plugin.Song[]
@@ -72,9 +71,17 @@ export function SearchPage() {
     const kw = q.trim()
     const navigateTo = useNavigateTo()
 
-    // 支持 search 命令的插件 id
-    const rawSearchIds = usePluginStore((s) => s.commandMap['search'])
-    const searchPluginIds = rawSearchIds ?? EMPTY_PLUGINS
+    // 支持 search 命令的插件 id：从服务端已按启用状态过滤的 contributions 推导。
+    // 宿主不持有 commandMap，也不自己判断「谁能搜」。
+    const contributions = usePluginStore((s) => s.contributions)
+    const searchPluginIds = useMemo(() => {
+        const ids = new Set<string>()
+        for (const c of contributions.commands ?? []) {
+            const cmd = c as { pluginId?: string; command?: string }
+            if (cmd.command === 'search' && cmd.pluginId) ids.add(cmd.pluginId)
+        }
+        return [...ids]
+    }, [contributions])
     const plugins = usePluginStore((s) => s.plugins)
     const playlists = usePlaylistStore((s) => s.playlists)
 

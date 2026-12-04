@@ -1,7 +1,7 @@
-import { executePluginCommand } from '@renderer/features/plugin/pluginService'
+import { pluginSearchSuggest, pluginHotSearch, type PluginScopedResult } from '@renderer/lib/plugin'
 import { isOk } from '@shared/result'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
-import { usePluginStore, usePlaylistStore } from '@renderer/store'
+import { usePlaylistStore } from '@renderer/store'
 import { getFirstPlaylistIdsBySongIds, getPlayedSongIds, searchSongs } from '@renderer/lib/db'
 
 
@@ -51,28 +51,19 @@ interface PluginSuggestPayload {
 }
 
 /**
- * 聚合调用所有支持该命令的插件，合并 items 并按首次出现顺序去重。
- * 单个插件失败（未注册命令 / 网络异常 / 返回格式异常）静默跳过，不影响其他插件与本地组。
+ * 领域请求：一次调用拿到各插件原始结果（插件进程自行判断启用状态），
+ * 宿主只负责合并 items、按首次出现顺序去重。单个插件失败静默跳过。
  */
 async function aggregatePluginItems(command: SuggestCommand, keyword?: string): Promise<string[]> {
-    const pluginIds = usePluginStore.getState().commandMap[command] ?? []
-    if (pluginIds.length === 0) return []
-
-    const settled = await Promise.allSettled(
-        pluginIds.map((id) =>
-            keyword === undefined
-                ? executePluginCommand<PluginSuggestPayload | string[]>(id, command)
-                : executePluginCommand<PluginSuggestPayload | string[]>(id, command, keyword),
-        ),
-    )
+    const r = command === 'hotSearch'
+        ? await pluginHotSearch<PluginSuggestPayload | string[]>()
+        : await pluginSearchSuggest<PluginSuggestPayload | string[]>('all', keyword ?? '')
+    if (!isOk(r)) return []
 
     const items: string[] = []
-    for (const s of settled) {
-        if (s.status !== 'fulfilled') continue
-        const r = s.value
-        if (!isOk(r)) continue
-        const payload = r.value
-        if (!payload) continue
+    for (const entry of r.value as PluginScopedResult<PluginSuggestPayload | string[]>[]) {
+        if (entry.error || !entry.result) continue
+        const payload = entry.result
         // 契约为 { items }，同时兼容插件直接返回字符串数组的退化写法
         const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.items
         if (!Array.isArray(list)) continue

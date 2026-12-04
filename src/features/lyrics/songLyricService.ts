@@ -1,7 +1,7 @@
 import { createSongLyric, getSongLyricBySongId, updateSongLyric } from '@renderer/lib/db'
 import { parseAudioMetadata, type AudioLyricTag } from '@renderer/lib/audio'
 import { readLyricFile } from '@renderer/lib/lyricFile'
-import { executePluginCommand } from '@renderer/features/plugin/pluginService'
+import { pluginGetSongLyric } from '@renderer/lib/plugin'
 import { ok, isOk } from '@shared/result'
 import { formatDate } from '@shared/format'
 
@@ -107,7 +107,7 @@ async function fetchLocalLyric(song: LP.Song): Promise<Partial<LP.SongLyric> | n
 
 /** 在线歌曲：向来源插件要歌词。插件侧标记失败时返回 null（当作「这首歌没有歌词」）。 */
 async function fetchPluginLyric(song: LP.Song): Promise<Result<Partial<LP.SongLyric> | null>> {
-    const r = await executePluginCommand<PluginLyricPayload>(song.pluginId, 'getSongLyric', song.meta)
+    const r = await pluginGetSongLyric<PluginLyricPayload>(song.pluginId, song.meta ?? {})
     if (!isOk(r)) return r
 
     const payload = r.value

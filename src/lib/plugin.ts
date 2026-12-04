@@ -1,4 +1,4 @@
-import { invoke } from './ipc'
+import { invoke, invokeResult } from './ipc'
 import { ok, fail } from '@shared/result'
 
 
@@ -8,13 +8,10 @@ export const pluginList = (): Promise<PluginInfo[]> => invoke<PluginInfo[]>('plu
 export const pluginDir = (): Promise<string> => invoke<string>('plugin:dir')
 
 export const pluginContributions = (): Promise<{
-    commands: unknown[]
+    commands: Array<{ pluginId: string; command: string; title?: string }>
     menus: unknown[]
     views: unknown[]
 }> => invoke('plugin:contributions')
-
-export const pluginCommandMap = (): Promise<Record<string, string[]>> =>
-    invoke<Record<string, string[]>>('plugin:commandMap')
 
 export const setPluginEnabled = (pluginId: string, enabled: boolean): Promise<void> =>
     invoke<void>('plugin:setEnabled', pluginId, enabled)
@@ -69,12 +66,52 @@ export const notifyPluginHostEvent = (
     payload: unknown,
 ): Promise<void> => invoke<void>('plugin:hostEvent', pluginId, action, payload)
 
+// ---------------------------------------------------------------- 领域方法
+// 语义：宿主是客户端，只发请求；插件进程是服务端，自己判断启用状态、聚合结果、解析 provider 链。
+// 聚合类返回 [{ pluginId, result } | { pluginId, error }]（各插件原始结果），渲染端自己合并渲染。
+// 链解析类返回单值（优先成功的 provider，失败回退到原插件）。
+
+/** 聚合响应的一项：成功带 result，失败带 error */
+export interface PluginScopedResult<T = unknown> {
+    pluginId: string
+    result?: T
+    error?: string
+}
+
+export interface PluginSearchParams {
+    /** 'all' = 所有启用该命令的插件；否则为指定插件 id */
+    scope: string
+    keyword: string
+    page?: number
+    pageSize?: number
+}
+
+/** 聚合搜索：各插件原始结果数组 */
+export const pluginSearch = <T = unknown>(params: PluginSearchParams): Promise<Result<PluginScopedResult<T>[]>> =>
+    invokeResult<PluginScopedResult<T>[]>('plugin:search', params)
+
+/** 聚合搜索建议 / 热搜 */
+export const pluginSearchSuggest = <T = unknown>(scope: string, keyword: string): Promise<Result<PluginScopedResult<T>[]>> =>
+    invokeResult<PluginScopedResult<T>[]>('plugin:searchSuggest', { scope, keyword })
+
+export const pluginHotSearch = <T = unknown>(scope = 'all'): Promise<Result<PluginScopedResult<T>[]>> =>
+    invokeResult<PluginScopedResult<T>[]>('plugin:hotSearch', { scope })
+
+/** 链解析：取播放链接（返回单值） */
+export const pluginGetSongLink = <T = unknown>(
+    pluginId: string,
+    meta: unknown,
+    quality: string,
+): Promise<Result<T>> =>
+    invokeResult<T>('plugin:getSongLink', { pluginId, meta, quality })
+
+/** 链解析：取歌词（返回单值） */
+export const pluginGetSongLyric = <T = unknown>(pluginId: string, meta: unknown): Promise<Result<T>> =>
+    invokeResult<T>('plugin:getSongLyric', { pluginId, meta })
+
 /**
- * 执行插件命令。plugin:invoke 为主进程唯一包装点：handler 已把结果包成 Result<T>
- * （成功 ok(value) / 失败 fail(error)），executeCommand 向上 throw 的异常也在此包成 fail。
- * 本边界统一解包为 Result<T>：success:true 取 value；false 取 error。
- * 同时兼容「主进程返回裸值」的退化情形（直接 ok 包），作防御性兜底。
- * 约定：插件命令不应把 { success: true, ... } 当作业务 payload 返回（与全局 Result<T> 契约一致）。
+ * 旧版通用命令调用已废弃：宿主不再指定「调哪个插件的哪个命令」，
+ * 领域请求由插件进程自行决定调用路径。保留仅为兼容尚未改造的调用点。
  */
 export async function pluginInvoke<T = unknown>(
     pluginId: string,

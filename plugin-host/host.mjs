@@ -1,24 +1,25 @@
 #!/usr/bin/env node
 /**
- * leafy 插件进程（host）—— 目前只做「插件发现」。
+ * leafy 插件进程（host）—— 插件域的「服务端」。
  *
- * 设计前提（与宿主的分工）：
- *  - 插件的一切业务都在这个进程里：发现、加载、执行、依赖安装；叶子的 Rust 侧只负责
- *    把进程拉起来、报告端口、管生命周期，不解析任何插件数据。
- *  - 传输：本地 HTTP + JSON-RPC 风格的一问一答（`POST /rpc`）。零依赖，够用；
- *    后续要服务端推送（视图消息、插件目录变化）时再在这一层加 WS/SSE，不影响调用方契约。
- *  - 启动握手：监听成功后往 stdout 打一行 JSON（host 就绪 + 端口 + token），
- *    宿主读到这一行才算启动完成；stdout 之后的输出一律当日志。
+ * 语义（与宿主的分工）：
+ *  - 宿主（渲染端）是客户端：只发领域请求（search / getSongLink / ...），拿到响应自己渲染。
+ *  - 本进程是服务端：持有插件状态、决定是否调用、聚合结果、解析 provider 增强链。
+ *  - Rust 管家只是传输层：拉起进程、转发请求、连接自愈；不碰业务、不碰插件状态。
+ *
+ * 传输：本地 HTTP + JSON-RPC 风格一问一答（POST /rpc）。零依赖。
+ * 启动握手：监听成功后 stdout 第一行输出 {ready, port, token, pid}；之后 stdout 不写任何东西。
  *
  * 用法：node host.mjs --plugins-dir <dir> --token <t> [--port 0]
  */
 
 import { createServer } from 'node:http'
-import { readFile, readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 
-const PROTOCOL = 1
+const PROTOCOL = 2
 
 // ---------------------------------------------------------------- 参数
 
@@ -27,7 +28,7 @@ function argOf(name, fallback = '') {
     return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback
 }
 
-const pluginsDir = argOf('plugins-dir')
+const pluginsDir = resolve(argOf('plugins-dir'))
 const token = argOf('token')
 const portArg = Number(argOf('port', '0'))
 
@@ -38,45 +39,66 @@ if (!pluginsDir) {
 
 /**
  * 日志一律走 stderr：stdout 第一行是握手协议，不能被任何日志污染。
- * `[LEVEL]` 前缀由宿主解析，补上时间戳与 [PluginHost] 标签后写进统一按天日志；
- * 直接运行 host.mjs 时，这些行也能在终端看到。
+ * `[LEVEL]` 前缀由宿主解析，补上时间戳与 [PluginHost] 标签后写进统一按天日志。
  */
 const logAt = (level, ...args) => console.error(`[${level}]`, ...args)
 const log = (...args) => logAt('INFO', ...args)
 
-// ---------------------------------------------------------------- 发现
+// ---------------------------------------------------------------- 状态
+
+const STATE_FILE = join(pluginsDir, 'plugins.json')
 
 /**
- * 插件状态文件（启用/禁用）。放在插件目录里，由本进程独占读写 —— 宿主不存插件数据。
- * 形状：`{ "disabled": ["plugin-id", ...] }`
+ * 插件状态（每次请求现读，改完立即生效，无需重启插件）：
+ *   {
+ *     "disabled": ["plugin-id", ...],
+ *     "disabledCommands": { "plugin-id": ["command", ...] },
+ *     "disabledProviders": ["providerId:targetId:command", ...]
+ *   }
  */
-async function readDisabled() {
+async function readState() {
     try {
-        const raw = await readFile(join(pluginsDir, 'plugins.json'), 'utf8')
-        const parsed = JSON.parse(raw)
-        return new Set(Array.isArray(parsed?.disabled) ? parsed.disabled : [])
+        const parsed = JSON.parse(await readFile(STATE_FILE, 'utf8'))
+        return {
+            disabled: new Set(Array.isArray(parsed?.disabled) ? parsed.disabled : []),
+            disabledCommands: parsed?.disabledCommands && typeof parsed.disabledCommands === 'object'
+                ? parsed.disabledCommands
+                : {},
+            disabledProviders: new Set(Array.isArray(parsed?.disabledProviders) ? parsed.disabledProviders : []),
+        }
     } catch {
-        return new Set()
+        return { disabled: new Set(), disabledCommands: {}, disabledProviders: new Set() }
     }
 }
 
-/** 读一个插件目录的 plugin.json，拼成渲染端 `PluginInfo` 需要的形状 */
-async function readPlugin(dir, dirPath, disabled) {
+async function writeState(state) {
+    const payload = {
+        disabled: [...state.disabled],
+        disabledCommands: state.disabledCommands,
+        disabledProviders: [...state.disabledProviders],
+    }
+    await writeFile(STATE_FILE, JSON.stringify(payload, null, 2) + '\n', 'utf8')
+}
+
+const providerKey = (providerId, targetId, command) => `${providerId}:${targetId}:${command}`
+
+function isCommandEnabled(state, pluginId, command) {
+    const list = state.disabledCommands[pluginId]
+    return !Array.isArray(list) || !list.includes(command)
+}
+
+// ---------------------------------------------------------------- 清单
+
+async function readPlugin(dir, dirPath, state) {
     const manifestPath = join(dirPath, 'plugin.json')
     let manifest
     try {
         manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
     } catch (err) {
         return {
-            id: dir,
-            name: dir,
-            version: '0.0.0',
-            enabled: false,
-            state: 'error',
-            error: `plugin.json 读取失败：${err.message}`,
-            dirPath,
-            commands: [],
-            providers: [],
+            id: dir, name: dir, version: '0.0.0',
+            enabled: false, state: 'error', error: `plugin.json 读取失败：${err.message}`,
+            dirPath, commands: [], menus: [], providers: [],
             config: { commands: {}, providers: {} },
         }
     }
@@ -86,29 +108,37 @@ async function readPlugin(dir, dirPath, disabled) {
     const error = typeof manifest.main !== 'string' || !manifest.main ? '缺少 main 入口' : undefined
 
     return {
-        id,
-        name: manifest.name ?? id,
-        label: manifest.label,
-        version: manifest.version ?? '0.0.0',
-        description: manifest.description,
-        author: manifest.author,
-        homePage: manifest.homePage,
-        enabled: !disabled.has(id),
-        // 只做发现：还没有「已加载」的概念，声明了 main 就算可用
+        id, name: manifest.name ?? id, label: manifest.label,
+        version: manifest.version ?? '0.0.0', description: manifest.description,
+        author: manifest.author, homePage: manifest.homePage,
+        enabled: !state.disabled.has(id),
         state: error ? 'error' : 'installed',
-        error,
-        dirPath,
-        // 渲染端契约字段，本阶段只填发现的这部分
+        error, dirPath,
         commands: Array.isArray(contributions.commands) ? contributions.commands : [],
         menus: Array.isArray(contributions.menus) ? contributions.menus : [],
         providers: Array.isArray(contributions.providers) ? contributions.providers : [],
-        config: { commands: {}, providers: {} },
+        config: {
+            commands: Object.fromEntries(
+                (contributions.commands ?? []).map((c) => {
+                    const name = typeof c === 'string' ? c : c?.command
+                    return [name, { enabled: isCommandEnabled(state, id, name) }]
+                }).filter(([k]) => k),
+            ),
+            providers: Object.fromEntries(
+                (contributions.providers ?? []).map((p) => {
+                    const key = providerKey(id, p?.targetPlugin ?? p?.targetPluginId, p?.command)
+                    return [key, { enabled: !state.disabledProviders.has(key) }]
+                }).filter(([k]) => !k.includes('undefined')),
+            ),
+        },
+        // 内部用：不返回给渲染端
+        _main: manifest.main,
     }
 }
 
 /** 扫描插件目录：每个含 plugin.json 的一级子目录算一个插件 */
 async function discover() {
-    const disabled = await readDisabled()
+    const state = await readState()
     let entries
     try {
         entries = await readdir(pluginsDir, { withFileTypes: true })
@@ -125,65 +155,223 @@ async function discover() {
         } catch {
             continue
         }
-        out.push(await readPlugin(entry.name, dirPath, disabled))
+        out.push(await readPlugin(entry.name, dirPath, state))
     }
     return out.sort((a, b) => a.id.localeCompare(b.id))
 }
 
-// ---------------------------------------------------------------- 方法
-
-/**
- * 聚合 contributions（渲染端要 `{commands,menus,views}` 三组）。
- * 视图延后：现在不给 views —— 视图要起 HTTP 服务并注入 entryUrl，属于后续设计。
- */
-async function contributions() {
-    const plugins = await discover()
-    const commands = []
-    const menus = []
-    for (const p of plugins) {
-        if (!p.enabled) continue
-        for (const c of p.commands ?? []) commands.push({ pluginId: p.id, ...c })
-        for (const m of p.menus ?? []) menus.push({ pluginId: p.id, ...m })
-    }
-    return { commands, menus, views: [] }
+/** 给渲染端的 PluginInfo：剥掉内部字段 */
+function publicInfo(p) {
+    const { _main, ...rest } = p
+    return rest
 }
 
-/** 有效命令映射：`command → [pluginId...]`（渲染端靠它找「谁能搜/谁能取链」） */
-async function commandMap() {
+// ---------------------------------------------------------------- 加载
+
+/** 已加载模块的导出，按 pluginId 缓存 */
+const loaded = new Map()
+
+/**
+ * 加载插件入口，拿到具名导出。失败返回 null 并记日志。
+ * 不注入 SDK 反向通道（当前没有插件进程 → 渲染端的推送链路）：
+ * 只传给 activate 一个最小句柄，插件侧用可选链调用不会挂。
+ */
+async function loadPlugin(p) {
+    if (loaded.has(p.id)) return loaded.get(p.id)
+    const entry = join(p.dirPath, p._main)
+    try {
+        const mod = await import(pathToFileURL(entry).href)
+        if (typeof mod.activate === 'function') {
+            await mod.activate({})
+        }
+        loaded.set(p.id, mod)
+        log(`插件 ${p.id} 已加载`)
+        return mod
+    } catch (err) {
+        logAt('ERROR', `插件 ${p.id} 加载失败：${String(err?.message ?? err).replace(/\s+/g, ' ')}`)
+        loaded.set(p.id, null)
+        return null
+    }
+}
+
+/** 查插件是否已启用 + 命令是否已启用；禁用时抛错（指定调用语义） */
+async function requirePlugin(pluginId, command) {
+    const state = await readState()
+    if (state.disabled.has(pluginId)) throw new Error(`插件 ${pluginId} 已禁用`)
+    if (command && !isCommandEnabled(state, pluginId, command)) {
+        throw new Error(`插件 ${pluginId} 的 ${command} 命令已禁用`)
+    }
+}
+
+async function findPlugin(pluginId) {
     const plugins = await discover()
-    const map = {}
+    return plugins.find((p) => p.id === pluginId) ?? null
+}
+
+/** 调一个插件的具名命令；未声明 / 未导出 / 加载失败都算该插件的失败 */
+async function callPlugin(p, command, args) {
+    const mod = await loadPlugin(p)
+    if (!mod) throw new Error(`插件 ${p.id} 加载失败`)
+    if (typeof mod[command] !== 'function') throw new Error(`插件 ${p.id} 未导出 ${command}`)
+    return await mod[command](...args)
+}
+
+// ---------------------------------------------------------------- 领域方法
+
+/**
+ * 聚合调用：scope='all' 调所有启用了该命令的插件；scope=pluginId 只调一个。
+ * 返回 [{ pluginId, result } | { pluginId, error }] —— 各插件原始结果，渲染端自己合并。
+ * 指定调用时若插件/命令被禁用，直接抛错（不返回空数组）。
+ */
+async function aggregate(scope, command, args) {
+    const state = await readState()
+    const plugins = await discover()
+
+    let targets
+    if (scope === 'all' || scope === undefined || scope === null) {
+        targets = plugins.filter((p) =>
+            p.enabled &&
+            p.commands?.some((c) => (typeof c === 'string' ? c : c?.command) === command) &&
+            isCommandEnabled(state, p.id, command),
+        )
+    } else {
+        const p = plugins.find((x) => x.id === scope)
+        if (!p) throw new Error(`插件 ${scope} 不存在`)
+        if (state.disabled.has(scope)) throw new Error(`插件 ${scope} 已禁用`)
+        if (!isCommandEnabled(state, scope, command)) {
+            throw new Error(`插件 ${scope} 的 ${command} 命令已禁用`)
+        }
+        targets = [p]
+    }
+
+    return await Promise.all(targets.map(async (p) => {
+        try {
+            return { pluginId: p.id, result: await callPlugin(p, command, args) }
+        } catch (err) {
+            return { pluginId: p.id, error: String(err?.message ?? err).slice(0, 300) }
+        }
+    }))
+}
+
+/**
+ * 链解析：先按 priority 降序试所有启用的 provider（不检查原命令是否禁用），
+ * 第一个成功即返回；provider 全败 → 检查原命令 → 调原插件。
+ * 返回单个结果（不是数组）。
+ */
+async function resolveChain(pluginId, command, args) {
+    const state = await readState()
+    const plugins = await discover()
+    const target = plugins.find((p) => p.id === pluginId)
+    if (!target) throw new Error(`插件 ${pluginId} 不存在`)
+    if (state.disabled.has(pluginId)) throw new Error(`插件 ${pluginId} 已禁用`)
+
+    const providers = []
     for (const p of plugins) {
-        if (!p.enabled) continue
-        for (const c of p.commands ?? []) {
-            const command = typeof c === 'string' ? c : c?.command
-            if (!command) continue
-            map[command] ??= []
-            map[command].push(p.id)
+        if (!p.enabled || state.disabled.has(p.id)) continue
+        for (const contribution of p.providers ?? []) {
+            const t = contribution?.targetPlugin ?? contribution?.targetPluginId
+            if (t !== pluginId || contribution?.command !== command) continue
+            const key = providerKey(p.id, pluginId, command)
+            if (state.disabledProviders.has(key)) continue
+            providers.push({ plugin: p, priority: Number(contribution?.priority ?? 0) })
         }
     }
-    return map
+    providers.sort((a, b) => b.priority - a.priority)
+
+    for (const entry of providers) {
+        try {
+            return await callPlugin(entry.plugin, command, args)
+        } catch (err) {
+            logAt('WARN', `provider ${entry.plugin.id} 处理 ${pluginId}:${command} 失败：${String(err?.message ?? err).slice(0, 300)}`)
+        }
+    }
+
+    if (!isCommandEnabled(state, pluginId, command)) {
+        throw new Error(
+            providers.length > 0
+                ? `所有 provider 均未能处理 ${pluginId}:${command}，且原命令已禁用`
+                : `命令 ${pluginId}:${command} 已禁用且无可用 provider`,
+        )
+    }
+    return await callPlugin(target, command, args)
 }
 
 const methods = {
     ping: () => ({ pong: true, protocol: PROTOCOL, pid: process.pid }),
 
-    /** 插件列表（每次现扫，宿主与 renderer 都不缓存） */
-    'plugin.list': async () => ({ plugins: await discover(), dir: pluginsDir }),
-
-    /** 用到的命令 / 菜单（视图暂空） */
-    'plugin.contributions': contributions,
-
-    /** `command → pluginId[]` */
-    'plugin.commandMap': commandMap,
-
-    /** 插件目录（供「打开插件文件夹」用） */
+    // ---- 发现（设置页展示用） ----
+    'plugin.list': async () => ({ plugins: (await discover()).map(publicInfo), dir: pluginsDir }),
+    'plugin.contributions': async () => {
+        const plugins = await discover()
+        const state = await readState()
+        const commands = []
+        const menus = []
+        for (const p of plugins) {
+            if (!p.enabled) continue
+            for (const c of p.commands ?? []) {
+                const name = typeof c === 'string' ? c : c?.command
+                if (isCommandEnabled(state, p.id, name)) commands.push({ pluginId: p.id, ...c })
+            }
+            for (const m of p.menus ?? []) menus.push({ pluginId: p.id, ...m })
+        }
+        return { commands, menus, views: [] }
+    },
     'plugin.dir': () => pluginsDir,
+
+    // ---- 领域方法（宿主是客户端，只发请求） ----
+    // 聚合类：search / searchSuggest / hotSearch → 各插件原始结果数组
+    search: (params) => aggregate(params?.scope, 'search', [params?.keyword ?? '', {
+        page: params?.page ?? 1,
+        pageSize: params?.pageSize ?? 20,
+    }]),
+    searchSuggest: (params) => aggregate(params?.scope, 'searchSuggest', [params?.keyword ?? '']),
+    hotSearch: (params) => aggregate(params?.scope, 'hotSearch', []),
+
+    // 链解析类：getSongLink / getSongLyric → 单值
+    getSongLink: (params) => resolveChain(params?.pluginId, 'getSongLink', [
+        params?.meta ?? {},
+        { quality: params?.quality ?? 'Standard' },
+    ]),
+    getSongLyric: (params) => resolveChain(params?.pluginId, 'getSongLyric', [params?.meta ?? {}]),
+
+    // ---- 配置（改完立即生效，不重启插件） ----
+    'plugin:setEnabled': async (params) => {
+        const state = await readState()
+        if (params?.enabled) state.disabled.delete(params.pluginId)
+        else state.disabled.add(params.pluginId)
+        await writeState(state)
+        return true
+    },
+    'plugin:setCommandEnabled': async (params) => {
+        const state = await readState()
+        state.disabledCommands[params.pluginId] ??= []
+        const list = state.disabledCommands[params.pluginId]
+        const i = list.indexOf(params.command)
+        if (params.enabled) { if (i >= 0) list.splice(i, 1) }
+        else if (i < 0) list.push(params.command)
+        await writeState(state)
+        return true
+    },
+    'plugin:setProviderEnabled': async (params) => {
+        const state = await readState()
+        const key = providerKey(params.providerPluginId, params.targetPluginId, params.command)
+        if (params.enabled) state.disabledProviders.delete(key)
+        else state.disabledProviders.add(key)
+        await writeState(state)
+        return true
+    },
+    'plugin:uninstall': async (params) => {
+        const state = await readState()
+        state.disabled.add(params.pluginId)
+        await writeState(state)
+        logAt('WARN', `卸载 ${params.pluginId}：已标记禁用，目录需人工清理（本阶段不删文件）`)
+        return { success: true }
+    },
 }
 
 // ---------------------------------------------------------------- HTTP
 
 const server = createServer((req, res) => {
-    // 渲染端来源是 http://127.0.0.1:1420（dev）或 tauri://localhost（正式包），跨源必须放行
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Access-Control-Allow-Headers', 'content-type, x-leafy-token')
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
@@ -197,7 +385,6 @@ const server = createServer((req, res) => {
         res.end(JSON.stringify({ error: { code: 'E_NOT_FOUND', message: '只支持 POST /rpc' } }))
         return
     }
-    // token 不是安全边界，只是防「连到别的进程」：端口是随机的，误连概率极低，仍留一道标识
     if (token && req.headers['x-leafy-token'] !== token) {
         logAt('WARN', '拒绝请求：token 不匹配')
         res.writeHead(401, { 'content-type': 'application/json' })
@@ -210,7 +397,6 @@ const server = createServer((req, res) => {
     let size = 0
     req.on('data', (c) => {
         size += c.length
-        // 单帧上限：搜索类结果可能很大，超过就是调用方写错了
         if (size > 8 * 1024 * 1024) {
             req.destroy(new Error('payload too large'))
             return
@@ -258,7 +444,6 @@ server.on('error', (err) => {
 
 server.listen(portArg, '127.0.0.1', () => {
     const { port } = server.address()
-    // 握手行：宿主读到的第一行 stdout 即判为就绪
     process.stdout.write(
         JSON.stringify({ ready: true, protocol: PROTOCOL, port, token, pid: process.pid }) + '\n',
     )
@@ -267,15 +452,12 @@ server.listen(portArg, '127.0.0.1', () => {
 
 // ---------------------------------------------------------------- 退出
 
-/** 父进程消失（stdin 关闭）或收到信号就退出，避免留下孤儿进程 */
 function shutdown(reason) {
     log(`退出：${reason}`)
     server.close(() => process.exit(0))
-    // 兜底：连接卡住时也别赖着
     setTimeout(() => process.exit(0), 500).unref()
 }
 
-// stdin 必须主动进入 flowing 状态，否则父进程关管道时收不到 'end'（Node 默认不读 stdin）
 process.stdin.resume()
 process.stdin.on('end', () => shutdown('stdin 关闭'))
 process.stdin.on('close', () => shutdown('stdin 关闭'))

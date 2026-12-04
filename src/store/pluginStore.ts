@@ -2,7 +2,8 @@ import { create } from 'zustand'
 
 
 interface PluginContributions {
-    commands: unknown[]
+    /** 服务端按插件/命令启用状态过滤后的命令，带来源 pluginId */
+    commands: Array<{ pluginId: string; command: string; title?: string }>
     menus: unknown[]
     views: unknown[]
 }
@@ -39,14 +40,11 @@ interface PluginStore {
     plugins: PluginInfo[]
     /** 所有活动插件的 contributions */
     contributions: PluginContributions
-    /** 有效命令映射 command → pluginId[] */
-    commandMap: Record<string, string[]>
     /** plugin 层当前打开的视图 */
     activeView: ActiveView | null
 
     setPlugins: (list: PluginInfo[]) => void
     setContributions: (c: PluginContributions) => void
-    setCommandMap: (m: Record<string, string[]>) => void
     upsertPlugin: (p: PluginInfo) => void
     removePlugin: (id: string) => void
     /**
@@ -65,12 +63,10 @@ interface PluginStore {
 export const usePluginStore = create<PluginStore>((set, get) => ({
     plugins: [],
     contributions: { commands: [], menus: [], views: [] },
-    commandMap: {},
     activeView: null,
 
     setPlugins: (list) => set({ plugins: list }),
     setContributions: (c) => set({ contributions: c }),
-    setCommandMap: (m) => set({ commandMap: m }),
     upsertPlugin: (p) =>
         set((s) => {
             const idx = s.plugins.findIndex((x) => x.id === p.id)

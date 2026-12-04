@@ -83,7 +83,7 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'desktopLyricWindow:setMouseThrough': ['through'], 'desktopLyricWindow:setHotZone': ['rects'],
     'desktopLyricWindow:isCursorInWindow': [], 'desktopLyricWindow:startDrag': [],
     'desktopLyricWindow:startResize': ['direction'], 'desktopLyricWindow:stopResize': [],
-    'topic:publish': ['topic', 'channel', 'args'], 'plugin:invoke': ['namespace', 'method', 'params'],
+    'topic:publish': ['topic', 'channel', 'args'],
     'settings:get': ['key'], 'settings:set': ['key', 'value'], 'tray:updateState': ['patch'],
     'trayMenuWindow:getState': [], 'trayMenuWindow:hide': [],
     'log:forward': ['level', 'message'], 'update:check': [], 'update:install': [],
@@ -135,8 +135,19 @@ async function pluginHostChannel<T>(channel: string, args: unknown[]): Promise<T
             return (await pluginHostDir()) as T
         case 'plugin:contributions':
             return (await callPluginHost<T>('plugin.contributions')) as T
-        case 'plugin:commandMap':
-            return (await callPluginHost<T>('plugin.commandMap')) as T
+        // 领域方法：宿主只发请求，聚合 / 状态判断 / provider 链都在插件进程
+        case 'plugin:search':
+        case 'plugin:searchSuggest':
+        case 'plugin:hotSearch':
+        case 'plugin:getSongLink':
+        case 'plugin:getSongLyric':
+            return await callPluginHost<T>(channel.slice('plugin:'.length), args[0] ?? null)
+        // 配置命令：插件进程改完立即生效，宿主不缓存状态（method 带 plugin: 前缀）
+        case 'plugin:setEnabled':
+        case 'plugin:setCommandEnabled':
+        case 'plugin:setProviderEnabled':
+        case 'plugin:uninstall':
+            return await callPluginHost<T>(channel, args[0] ?? null)
         default:
             throw new Error(`插件进程尚未实现 ${channel}（参数 ${args.length} 个）`)
     }

@@ -1,12 +1,10 @@
 import {
     pluginList,
     pluginContributions,
-    pluginCommandMap,
     setPluginEnabled,
     uninstallPlugin,
     setPluginCommandEnabled,
     setPluginProviderEnabled,
-    pluginInvoke,
 } from '@renderer/lib/plugin'
 import { usePluginStore } from '@renderer/store'
 import { ok, fail } from '@shared/result'
@@ -14,28 +12,18 @@ import { rlog } from '@renderer/lib/log'
 
 
 /**
- * 拉取插件列表 / contributions / 有效命令映射，一次性灌入 store，返回插件个数
+ * 拉取插件列表 / contributions 灌入 store（设置页展示用）。
+ * 不再拉 commandMap：宿主不持有「谁能干什么」的插件域信息，由插件进程自行路由。
  */
 export async function loadPlugins(): Promise<number> {
-    const [list, contributions, commandMap] = await Promise.all([
+    const [list, contributions] = await Promise.all([
         pluginList(),
         pluginContributions(),
-        pluginCommandMap(),
     ])
     const store = usePluginStore.getState()
     store.setPlugins(list)
     store.setContributions(contributions)
-    store.setCommandMap(commandMap)
     return list.length
-}
-
-/** 执行插件命令 */
-export function executePluginCommand<T = unknown>(
-    pluginId: string,
-    command: string,
-    ...args: unknown[]
-): Promise<Result<T>> {
-    return pluginInvoke<T>(pluginId, command, ...args)
 }
 
 /** 启用 / 禁用插件，成功后刷新列表。 */

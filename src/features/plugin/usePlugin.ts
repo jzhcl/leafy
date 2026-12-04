@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { usePluginStore } from '@renderer/store'
-import { loadPlugins, executePluginCommand } from './pluginService'
+import { loadPlugins } from './pluginService'
 
 
 /**
@@ -13,5 +13,3 @@ export function usePlugins(): PluginInfo[] {
     }, [])
     return plugins
 }
-
-export { executePluginCommand }
