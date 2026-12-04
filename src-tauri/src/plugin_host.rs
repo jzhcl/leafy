@@ -562,7 +562,8 @@ mod tests {
         let mut proc = spawn(&paths).expect("应能拉起插件进程并读到握手行");
         assert!(proc.ready.ready, "握手行 ready 应为 true");
         assert!(proc.ready.port > 0, "端口应已分配");
-        assert_eq!(proc.ready.protocol, 1);
+        // 协议 2 = 插件进程作为服务端，提供领域方法与状态管理（不再是纯发现）
+        assert_eq!(proc.ready.protocol, 2);
         assert!(!proc.ready.token.is_empty());
         assert!(alive(&mut proc), "刚拉起的进程应存活");
 

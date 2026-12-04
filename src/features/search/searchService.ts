@@ -1,6 +1,5 @@
-import { executePluginCommand } from '@renderer/features/plugin/pluginService'
+import { pluginSearch, type PluginScopedResult } from '@renderer/lib/plugin'
 import { isOk } from '@shared/result'
-import { usePluginStore } from '@renderer/store'
 
 /**
  * 音乐源插件 search 命令返回契约（见插件开发文档）：
@@ -15,6 +14,8 @@ interface PluginSearchPayload {
     isEnd?: boolean
     error?: string
 }
+
+type SearchItem = PluginScopedResult<PluginSearchPayload | LP.Plugin.Song[]>
 
 /** 单页搜索结果（多插件聚合后） */
 interface SearchPageResult {
@@ -40,14 +41,15 @@ function isValidPayload(
     return Array.isArray(payload.songs)
 }
 
-/** 这次请求算不算失败（单插件分支用） */
-function isPluginFailure(payload: PluginSearchPayload | LP.Plugin.Song[] | undefined): boolean {
-    return !isValidPayload(payload)
+/** 把聚合项的结果收敛为 payload；失败项返回 undefined */
+function payloadOf(item: SearchItem): PluginSearchPayload | LP.Plugin.Song[] | undefined {
+    if (item.error || !item.result) return undefined
+    return item.result
 }
 
 /**
  * 把单个插件的 search 返回收敛为 LP.Plugin.Song[]（注入 pluginId、按 songKey 去重）。
- * 返回 { songs, total, isEnd }，供综合 / 单插件两种模式复用。
+ * 返回 { songs, total, isEnd }。
  */
 function normalizePluginResult(
     payload: PluginSearchPayload | LP.Plugin.Song[] | undefined,
@@ -80,12 +82,13 @@ function normalizePluginResult(
 }
 
 /**
- * 聚合调用所有支持 search 命令的插件，取第 page 页结果合并去重（「综合」模式）。
- * 单个插件失败（未注册 / 网络异常 / 返回格式异常）静默跳过，不影响其他插件。
+ * 搜索（宿主=客户端）：一次领域请求，插件进程自己决定调哪些插件、是否启用、
+ * 返回各插件原始结果；这里只负责渲染侧的合并、去重与分页判断。
+ *
  * @param keyword 搜索关键词
  * @param page 页码（从 1 开始）
  * @param pageSize 每页条数
- * @param pluginId 指定时只搜该插件（单插件模式，供具体 Tab 翻页）
+ * @param pluginId 指定时只搜该插件（单插件 Tab），否则综合搜索所有启用的插件
  */
 export async function searchSongsByPlugin(
     keyword: string,
@@ -96,34 +99,15 @@ export async function searchSongsByPlugin(
     const kw = keyword.trim()
     if (!kw) return { songs: [], total: 0, isEnd: true, failed: 0 }
 
-    const allIds = usePluginStore.getState().commandMap['search'] ?? []
-    if (allIds.length === 0) return { songs: [], total: 0, isEnd: true, failed: 0 }
+    const r = await pluginSearch<PluginSearchPayload | LP.Plugin.Song[]>({
+        scope: pluginId ?? 'all',
+        keyword: kw,
+        page,
+        pageSize,
+    })
 
-    // 单插件模式：只搜指定插件
-    if (pluginId) {
-        if (!allIds.includes(pluginId)) return { songs: [], total: 0, isEnd: true, failed: 0 }
-        const r = await executePluginCommand<PluginSearchPayload | LP.Plugin.Song[]>(
-            pluginId,
-            'search',
-            kw,
-            { page, pageSize },
-        )
-        const payload = isOk(r) ? r.value : undefined
-        return {
-            ...normalizePluginResult(payload, pluginId, pageSize),
-            failed: isPluginFailure(payload) ? 1 : 0,
-        }
-    }
-
-    // 综合模式：搜全部插件
-    const settled = await Promise.allSettled(
-        allIds.map((id) =>
-            executePluginCommand<PluginSearchPayload | LP.Plugin.Song[]>(id, 'search', kw, {
-                page,
-                pageSize,
-            }).then((r) => ({ id, r })),
-        ),
-    )
+    // 请求级错误（指定插件被禁用 / 无此插件）：作为一次失败，不抛给 UI
+    if (!isOk(r)) return { songs: [], total: 0, isEnd: true, failed: 1 }
 
     const songs: LP.Plugin.Song[] = []
     const seen = new Set<string>()
@@ -131,43 +115,25 @@ export async function searchSongsByPlugin(
     let allEnd = true
     let failed = 0
 
-    for (const s of settled) {
-        if (s.status !== 'fulfilled') {
-            failed++
-            continue
-        }
-        const { id, r } = s.value
-        const payload = isOk(r) ? r.value : undefined
+    for (const item of r.value) {
+        const payload = payloadOf(item)
         if (!isValidPayload(payload)) {
             failed++
             continue
         }
-
         const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.songs
         if (!Array.isArray(list)) continue
 
-        for (const song of list) {
-            if (!song || typeof song !== 'object') continue
-            if (typeof song.id !== 'string' || typeof song.name !== 'string') continue
-            const pid = song.pluginId || id
+        const normalized = normalizePluginResult(payload, item.pluginId, pageSize)
+        for (const song of normalized.songs) {
+            const pid = song.pluginId || item.pluginId
             const key = `${pid}:${song.id}`
             if (seen.has(key)) continue
             seen.add(key)
-            songs.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
+            songs.push(song)
         }
-
-        if (Array.isArray(payload)) {
-            total += list.length
-            if (list.length >= pageSize) allEnd = false
-        } else {
-            total += payload.total ?? list.length
-            // 插件显式声明 isEnd 时以它为准；
-            // 只有未声明才按「本页是否满页」推断。
-            // ⚠️ 旧口径 `isEnd !== true && list.length >= pageSize` 会忽略显式 false ——
-            // 服务端分页插件返回不满页是常态，会被误判到底而提前截断。
-            const ended = payload.isEnd ?? list.length < pageSize
-            if (!ended) allEnd = false
-        }
+        total += normalized.total
+        if (!normalized.isEnd) allEnd = false
     }
 
     return { songs, total, isEnd: allEnd, failed }
