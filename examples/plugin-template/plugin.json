@@ -1,0 +1,19 @@
+{
+  "id": "template-music",
+  "name": "示例音乐源",
+  "label": "DEMO",
+  "version": "0.1.0",
+  "description": "leafy 插件模板：演示契约命令与 lp SDK 注入",
+  "author": "your-name",
+  "main": "./index.mjs",
+  "activationEvents": ["onStartup"],
+  "contributions": {
+    "commands": [
+      { "command": "search", "title": "搜索歌曲" },
+      { "command": "searchSuggest", "title": "搜索建议" },
+      { "command": "hotSearch", "title": "热门搜索" },
+      { "command": "getSongLink", "title": "获取播放链接" },
+      { "command": "getSongLyric", "title": "获取歌词" }
+    ]
+  }
+}
