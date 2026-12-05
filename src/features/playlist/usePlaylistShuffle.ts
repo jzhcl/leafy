@@ -16,8 +16,8 @@ import { shufflePlaylistSongs } from './playlistService'
 export interface PlaylistShuffleOptions {
     playlistId: string
     /** 最新全量列表（按它把库返回的 id 映射回行数据，不能用渲染期闭包里的旧值） */
-    listRef: RefObject<readonly LP.Song[]>
-    setSongs: Dispatch<SetStateAction<LP.Song[]>>
+    listRef: RefObject<readonly leafy.Song[]>
+    setSongs: Dispatch<SetStateAction<leafy.Song[]>>
     /** 落库失败 / 顺序对不齐 → 回到库里的真实顺序 */
     reload: () => void
 }
@@ -44,7 +44,7 @@ export function usePlaylistShuffle({
             const next = [...r.value]
                 .sort((a, b) => a.position - b.position)
                 .map((row) => byId.get(row.songId))
-                .filter((s): s is LP.Song => s !== undefined)
+                .filter((s): s is leafy.Song => s !== undefined)
             // 行数对不上说明这期间列表被事件回流增删过，残缺的顺序不可用 → 按库重载
             if (next.length !== list.length) {
                 reload()

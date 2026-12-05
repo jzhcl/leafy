@@ -7,11 +7,21 @@
  *  - 请求体是对象，键名 = handler 形参名，默认值在形参上声明。
  *  - 响应 { code: 200, msg, data } / { code: 400, msg } 在本文件构造，rpc 只透传。
  *  - 根 package.json 为 type:module，本文件用 .js 扩展名即 ESM。
+ *
+ * 类型唯一定义：plugin-host/types/index.d.ts（全局 leafy.Plugin.*，靠 tsconfig include 自动发现）。
+ * 本文件只写「每个请求 → data 形状」，不重复字段定义。
+ * 下面的 Scoped<T> 只是签名简写：{ pluginId, result?: T, error?: string }[]（aggregate 的返回）。
+ *
+ * 尚未实现（2026-12-05 真网调研结论，不是当前返回字段，别当契约用）：
+ *  - 分类搜索：song | album | playlist | mv | lyric，各类结果形状不同
+ *  - 展示扩展：subtitle / aliases / original / lyricPreview / variants /
+ *               releaseDate / mvId / isVip / popularity（两个 mapper 目前都没返回）
  */
 import { handle } from './server.mjs'
 import { plugins } from './plugins.mjs'
 import { StateStore } from './StateStore.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
+import { readCatalog } from './catalog.mjs'
 
 const PROVIDER_TIMEOUT = 30_000
 const commandName = (c) => (typeof c === 'string' ? c : c?.command)
@@ -144,34 +154,47 @@ async function contributions() {
 
 // ---------------------------------------------------------------- 业务命令
 
+/** search(keyword, scope?, page?, pageSize?) -> Scoped<leafy.Plugin.SearchResult | leafy.Plugin.Song[]>[] */
 handle('search', async (keyword = '', scope = 'all', page = 1, pageSize = 20) =>
     success(await aggregate(scope, 'search', { keyword, page, pageSize })))
 
+/** searchSuggest(keyword, scope?) -> Scoped<{ items: string[] }>[] */
 handle('searchSuggest', async (keyword = '', scope = 'all') =>
     success(await aggregate(scope, 'searchSuggest', { keyword })))
 
+/** hotSearch(scope?) -> Scoped<{ items: string[] }>[] */
 handle('hotSearch', async (scope = 'all') =>
     success(await aggregate(scope, 'hotSearch', {})))
 
+/** getSongLink(pluginId, meta, quality?) -> leafy.Plugin.SongLink（provider 链优先，失败回退原命令） */
 handle('getSongLink', async (pluginId, meta = {}, quality = 'Standard') =>
     success(await resolveChain(pluginId, 'getSongLink', { meta, quality })))
 
+/** getSongLyric(pluginId, meta) -> leafy.Plugin.SongLyric | { success: false } */
 handle('getSongLyric', async (pluginId, meta = {}) =>
     success(await resolveChain(pluginId, 'getSongLyric', { meta })))
 
 // ---------------------------------------------------------------- 内置命令
 
+/** __ping() -> { pong: true, protocol: 'tauri', pid: number } */
 handle('__ping', () => success({ pong: true, protocol: 'tauri', pid: process.pid }))
 
+/** __list() -> { plugins: leafy.Plugin.PluginInfo[], dir: string } */
 handle('__list', async () => success({
     plugins: (await plugins.discover()).map((p) => plugins.publicInfo(p)),
     dir: plugins.pluginsDir,
 }))
 
+/** __contributions() -> { commands: object[], menus: object[] } */
 handle('__contributions', async () => success(await contributions()))
 
+/** __dir() -> string（插件目录绝对路径） */
 handle('__dir', () => success(plugins.pluginsDir))
 
+/** __catalog() -> { source, version, plugins: {id,name,version,path,dir}[] }（开发期只读本地 leafy-plugin 仓库） */
+handle('__catalog', async () => success(await readCatalog()))
+
+/** __setEnable(pluginId, enable) -> true（改状态后立即 dispose 实例） */
 handle('__setEnable', async (pluginId, enable) => {
     await plugins.state.update((state) => {
         if (enable) state.disabled.delete(pluginId)
@@ -182,6 +205,7 @@ handle('__setEnable', async (pluginId, enable) => {
     return success(true)
 })
 
+/** __setCommandEnable(pluginId, command, enable) -> true */
 handle('__setCommandEnable', async (pluginId, command, enable) => {
     await plugins.state.update((state) => {
         const list = state.disabledCommands[pluginId] ??= []
@@ -195,6 +219,7 @@ handle('__setCommandEnable', async (pluginId, command, enable) => {
     return success(true)
 })
 
+/** __setProviderEnable(providerPluginId, targetPluginId, command, enable) -> true */
 handle('__setProviderEnable', async (providerPluginId, targetPluginId, command, enable) => {
     const key = StateStore.providerKey(providerPluginId, targetPluginId, command)
     await plugins.state.update((state) => {
@@ -204,6 +229,10 @@ handle('__setProviderEnable', async (providerPluginId, targetPluginId, command, 
     return success(true)
 })
 
+/**
+ * __uninstall(pluginId) -> { success: true }
+ * 当前只标记禁用并 dispose，不删插件目录（日志里已注明「目录需人工清理」）。
+ */
 handle('__uninstall', async (pluginId) => {
     await plugins.state.update((state) => state.disabled.add(pluginId))
     await plugins.dispose(pluginId)

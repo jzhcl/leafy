@@ -4,13 +4,13 @@ type PlayerState = {
     state: PlayState
     duration: number
     currentTime: number
-    currentSong: LP.Song | null
+    currentSong: leafy.Song | null
     currentPlaybackQuality: Quality | null
 
     setState: (s: PlayState) => void
     setCurrentTime: (t: number) => void
     setDuration: (d: number) => void
-    setCurrentSong: (s: LP.Song | null) => void
+    setCurrentSong: (s: leafy.Song | null) => void
     resetCurrentSong: () => void
 }
 

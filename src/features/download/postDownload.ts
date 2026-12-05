@@ -25,11 +25,11 @@ import { updateSong } from '@renderer/features/song/songWrite'
  * 把完整歌词数据另存一份（设置项关闭时什么都不做）。
  * 与内嵌独立：音频文件里已有歌词也照样写，因为两者内容不同。
  */
-async function saveLyricFile(filePath: string, song: LP.Song, data: LP.SongLyric): Promise<void> {
+async function saveLyricFile(filePath: string, song: leafy.Song, data: leafy.SongLyric): Promise<void> {
     if (!useSettingsStore.getState().settings['download.saveLyricFile']) return
     if (!data.lyric && !data.tlyric && !data.klyric?.length && !data.rlyric) return
 
-    const payload: LP.LyricFile = {
+    const payload: LyricFile = {
         name: song.name,
         singer: song.singer,
         album: song.album,
@@ -48,7 +48,7 @@ async function saveLyricFile(filePath: string, song: LP.Song, data: LP.SongLyric
  */
 async function refreshSize(
     task: DownloadTask,
-    song: LP.Song,
+    song: leafy.Song,
     quality: Quality | undefined,
     filePath: string,
 ): Promise<void> {

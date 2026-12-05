@@ -10,8 +10,8 @@ import { player } from '@renderer/features/player/player'
 import { invoke, invokeResult } from '@renderer/lib/ipc'
 import { LP_EVENT } from '@shared/event'
 
-type LocalHotkeyAction = keyof LP.RendererSetting['hotkey.local']
-type GlobalHotkeyAction = keyof LP.RendererSetting['hotkey.global']
+type LocalHotkeyAction = keyof leafy.RendererSetting['hotkey.local']
+type GlobalHotkeyAction = keyof leafy.RendererSetting['hotkey.global']
 export type HotkeyAction = LocalHotkeyAction | GlobalHotkeyAction
 
 /**

@@ -2,12 +2,12 @@ import { ok, isOk } from '@shared/result'
 import { dbCreate, dbDelete, dbExecute, dbFind, dbQuery, dbUpdate } from './base'
 
 
-export async function getPlaylistById(playlistId: string): Promise<Result<LP.Playlist | null>> {
-    return dbFind<LP.Playlist>('playlists', { id: playlistId })
+export async function getPlaylistById(playlistId: string): Promise<Result<leafy.Playlist | null>> {
+    return dbFind<leafy.Playlist>('playlists', { id: playlistId })
 }
 
-export async function getAllPlaylists(): Promise<Result<LP.Playlist[]>> {
-    return dbQuery<LP.Playlist>('SELECT * FROM playlists')
+export async function getAllPlaylists(): Promise<Result<leafy.Playlist[]>> {
+    return dbQuery<leafy.Playlist>('SELECT * FROM playlists')
 }
 
 export async function getPlaylistSongs(playlistId: string): Promise<Result<string[]>> {
@@ -161,11 +161,11 @@ export async function shufflePlaylistSongs(
     )
 }
 
-export async function createPlaylist(playlist: Omit<LP.Playlist, 'createdAt' | 'updatedAt'>): Promise<Result<boolean>> {
+export async function createPlaylist(playlist: Omit<leafy.Playlist, 'createdAt' | 'updatedAt'>): Promise<Result<boolean>> {
     return dbCreate('playlists', { ...playlist })
 }
 
-export async function updatePlaylist(playlistId: string, data: Partial<LP.Playlist>): Promise<Result<boolean>> {
+export async function updatePlaylist(playlistId: string, data: Partial<leafy.Playlist>): Promise<Result<boolean>> {
     return dbUpdate('playlists', { id: playlistId }, { ...data })
 }
 

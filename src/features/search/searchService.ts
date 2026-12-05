@@ -2,23 +2,23 @@ import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-clie
 
 /**
  * 音乐源插件 search 命令返回契约（见插件开发文档）：
- *   (query, { page, pageSize }) => { songs: LP.Plugin.Song[], total, isEnd }
+ *   (query, { page, pageSize }) => { songs: leafy.Plugin.Song[], total, isEnd }
  * 兼容两种退化写法：插件直接返回歌曲数组，或返回 { songs } 但不给 total / isEnd
  * （此时按「本页条数 < pageSize」推断已到末页）。
  */
 interface PluginSearchPayload {
     success?: boolean
-    songs?: LP.Plugin.Song[]
+    songs?: leafy.Plugin.Song[]
     total?: number
     isEnd?: boolean
     error?: string
 }
 
-type SearchItem = PluginScopedResult<PluginSearchPayload | LP.Plugin.Song[]>
+type SearchItem = PluginScopedResult<PluginSearchPayload | leafy.Plugin.Song[]>
 
 /** 单页搜索结果（多插件聚合后） */
 interface SearchPageResult {
-    songs: LP.Plugin.Song[]
+    songs: leafy.Plugin.Song[]
     /** 各插件 total 之和（用于「共 N 首」展示） */
     total: number
     /** 所有插件都已到末页时为 true */
@@ -32,8 +32,8 @@ export const SEARCH_PAGE_SIZE = 20
 
 /** 插件返回是否可用：没返回 / 明确 success:false / 结构不对 都算不可用 */
 function isValidPayload(
-    payload: PluginSearchPayload | LP.Plugin.Song[] | undefined,
-): payload is PluginSearchPayload | LP.Plugin.Song[] {
+    payload: PluginSearchPayload | leafy.Plugin.Song[] | undefined,
+): payload is PluginSearchPayload | leafy.Plugin.Song[] {
     if (!payload) return false
     if (Array.isArray(payload)) return true
     if (payload.success === false) return false
@@ -41,25 +41,25 @@ function isValidPayload(
 }
 
 /** 把聚合项的结果收敛为 payload；失败项返回 undefined */
-function payloadOf(item: SearchItem): PluginSearchPayload | LP.Plugin.Song[] | undefined {
+function payloadOf(item: SearchItem): PluginSearchPayload | leafy.Plugin.Song[] | undefined {
     if (item.error || !item.result) return undefined
     return item.result
 }
 
 /**
- * 把单个插件的 search 返回收敛为 LP.Plugin.Song[]（注入 pluginId、按 songKey 去重）。
+ * 把单个插件的 search 返回收敛为 leafy.Plugin.Song[]（注入 pluginId、按 songKey 去重）。
  * 返回 { songs, total, isEnd }。
  */
 function normalizePluginResult(
-    payload: PluginSearchPayload | LP.Plugin.Song[] | undefined,
+    payload: PluginSearchPayload | leafy.Plugin.Song[] | undefined,
     pluginId: string,
     pageSize: number,
-): { songs: LP.Plugin.Song[]; total: number; isEnd: boolean } {
+): { songs: leafy.Plugin.Song[]; total: number; isEnd: boolean } {
     if (!payload) return { songs: [], total: 0, isEnd: true }
     const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.songs
     if (!Array.isArray(list)) return { songs: [], total: 0, isEnd: true }
 
-    const songs: LP.Plugin.Song[] = []
+    const songs: leafy.Plugin.Song[] = []
     const seen = new Set<string>()
     for (const song of list) {
         if (!song || typeof song !== 'object') continue
@@ -97,7 +97,7 @@ export async function searchSongsByPlugin(
     const kw = keyword.trim()
     if (!kw) return { songs: [], total: 0, isEnd: true, failed: 0 }
 
-    type Scoped = PluginScopedResult<PluginSearchPayload | LP.Plugin.Song[]>
+    type Scoped = PluginScopedResult<PluginSearchPayload | leafy.Plugin.Song[]>
     let r: Scoped[]
     try {
         r = await pluginClient.request<Scoped[]>('search', {
@@ -111,7 +111,7 @@ export async function searchSongsByPlugin(
         return { songs: [], total: 0, isEnd: true, failed: 1 }
     }
 
-    const songs: LP.Plugin.Song[] = []
+    const songs: leafy.Plugin.Song[] = []
     const seen = new Set<string>()
     let total = 0
     let allEnd = true

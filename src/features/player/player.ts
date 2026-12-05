@@ -47,7 +47,7 @@ export type { QueueEntry }
  */
 export interface PlayIntent {
     /** 要播的歌：`playSong` 用它定位媒体资源，并把它立为「当前曲」 */
-    song: LP.Song
+    song: leafy.Song
     /**
      * 显式档位：只对这一次取链生效，不写全局设置。
      * 不传 = 按全局首选音质（就近回退）。本地页一行就是一个音质文件 —— 点哪一行就播哪一档。
@@ -128,7 +128,7 @@ async function prefetchCoverAhead(): Promise<void> {
 }
 
 /**
- * 解析当前索引处的队列项为 LP.Song，写入 playerStore.currentSong。
+ * 解析当前索引处的队列项为 leafy.Song，写入 playerStore.currentSong。
  * 插件歌曲则先入库（createSongFromPlugin），并把队列项收敛为轻量身份载体（持久化）。
  * @returns 是否成功解析出可播放歌曲
  */
@@ -586,7 +586,7 @@ function removeFromQueue(s: QueueEntry): void {
 /**
  * 启动恢复：把上次退出时的「当前曲」立为 currentSong，不自动播放；返回恢复到的歌（无可恢复时为 null）
  */
-export async function restorePlayback(): Promise<LP.Song | null> {
+export async function restorePlayback(): Promise<leafy.Song | null> {
     const { queue, currentIndex } = readQueueState()
     if (!queue.length || currentIndex < 0 || currentIndex >= queue.length) return null
     await switchToIndex(currentIndex)
@@ -629,7 +629,7 @@ export const player = {
  * 歌曲「开始播放」时记一次播放历史
  */
 eventBus.on(LP_EVENT['PLAYER.SONG_STARTED'], (...args) => {
-    const song = args[0] as LP.Song | null | undefined
+    const song = args[0] as leafy.Song | null | undefined
     if (song?.id) void recordPlay(song.id)
 })
 
@@ -668,7 +668,7 @@ function failReason(error: unknown): string {
 }
 
 /** 日志与提示里的歌曲身份；解析不出歌时「是哪首」本身就是结论 */
-function songLabel(song: LP.Song | null): string {
+function songLabel(song: leafy.Song | null): string {
     return song ? `${song.name}-${song.singer}` : '当前歌曲'
 }
 
@@ -692,7 +692,7 @@ function isSilentFailure(error: unknown): boolean {
  *  - 媒体错误（`<audio>` 的 `MediaError`）带数字 `code`，映射成可读文案。
  */
 eventBus.on(LP_EVENT['PLAYER.ERROR'], (...args) => {
-    const payload = args[0] as { song?: LP.Song | null; error?: unknown } | undefined
+    const payload = args[0] as { song?: leafy.Song | null; error?: unknown } | undefined
     const error = payload?.error
     const song = payload?.song ?? null
     // 先交给自动切换：它要维护取消令牌与连续失败计数。判「要不要提示」不能改变这个顺序

@@ -71,7 +71,7 @@ function deniedMessage(path: string): string {
 }
 
 export async function resolveSource(
-    song: LP.Song,
+    song: leafy.Song,
     requested: Quality | undefined,
     ctx: ResolveContext,
 ): Promise<ResolveOutcome> {

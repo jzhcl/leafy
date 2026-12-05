@@ -61,7 +61,7 @@ async function localPicToDataUrl(path: string): Promise<string | undefined> {
  * 解析歌曲封面为 MediaSession 可用的 artwork
  * 优先使用在线地址；本地路径则读取文件转成 data URL；无法解析时省略 artwork
  */
-async function resolveArtwork(song: LP.Song): Promise<MediaImage[] | undefined> {
+async function resolveArtwork(song: leafy.Song): Promise<MediaImage[] | undefined> {
     const pic = song.pic ?? ''
     if (!pic) return undefined
 
@@ -79,12 +79,12 @@ async function resolveArtwork(song: LP.Song): Promise<MediaImage[] | undefined> 
 let artworkCache: { key: string; artwork: MediaImage[] | undefined } | null = null
 
 /** 曲目身份：插件曲与本地曲都有 id，缺 id 时退化为「歌名-歌手」 */
-function songKey(song: LP.Song): string {
+function songKey(song: leafy.Song): string {
     return song.id || `${song.name}-${song.singer}`
 }
 
 /** 写一版 metadata */
-function pushMetadata(song: LP.Song, artwork?: MediaImage[]): void {
+function pushMetadata(song: leafy.Song, artwork?: MediaImage[]): void {
     if (!('mediaSession' in navigator)) return
     try {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -100,7 +100,7 @@ function pushMetadata(song: LP.Song, artwork?: MediaImage[]): void {
 
 /** 切歌：先写文字，封面异步补一版 */
 function onSongChanged(raw: unknown): void {
-    const song = raw as LP.Song | null | undefined
+    const song = raw as leafy.Song | null | undefined
     if (!song?.name) return
 
     const key = songKey(song)

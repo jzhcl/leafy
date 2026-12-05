@@ -299,8 +299,8 @@ export function QueuePanel() {
         player.reorderQueue(arrayMove(list.map((row) => row.key), from, to))
     }, [])
 
-    /** 队列项 → 可写库的 LP.Song（未落库的插件项先落库）。菜单里需要 songs.id 的动作都走它 */
-    const resolveSong = useCallback(async (row: QueueRow): Promise<LP.Song | null> => {
+    /** 队列项 → 可写库的 leafy.Song（未落库的插件项先落库）。菜单里需要 songs.id 的动作都走它 */
+    const resolveSong = useCallback(async (row: QueueRow): Promise<leafy.Song | null> => {
         if (isQueueRef(row.entry)) {
             const r = await getSongById(row.entry.id)
             if (!isOk(r)) {

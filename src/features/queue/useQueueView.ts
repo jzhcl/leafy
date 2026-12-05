@@ -5,7 +5,7 @@ import { isQueueRef, queueEntryKey, type QueueEntry } from '@renderer/features/s
 import { songDeleted } from '@renderer/lib/batchedEvents'
 import { getSongsByIds } from '@renderer/lib/db'
 
-/** 队列行的展示数据：已落库的 LP.Song 与未落库的插件歌曲归一后的形状 */
+/** 队列行的展示数据：已落库的 leafy.Song 与未落库的插件歌曲归一后的形状 */
 interface QueueDisplaySong {
     name: string
     singer: string
@@ -26,11 +26,11 @@ export interface QueueRow {
     missing: boolean
 }
 
-function fromSong(song: LP.Song): QueueDisplaySong {
+function fromSong(song: leafy.Song): QueueDisplaySong {
     return { name: song.name, singer: song.singer, duration: song.duration, pic: song.pic }
 }
 
-function fromPluginSong(song: LP.Plugin.Song): QueueDisplaySong {
+function fromPluginSong(song: leafy.Plugin.Song): QueueDisplaySong {
     return {
         name: song.name,
         singer: song.singer?.map((s) => s.name).join(' & ') ?? '',
@@ -50,7 +50,7 @@ function fromPluginSong(song: LP.Plugin.Song): QueueDisplaySong {
  * @param active 是否允许查库。面板关着传 false：行照算，只是不发查询
  */
 export function useQueueView(queue: readonly QueueEntry[], active = true): QueueRow[] {
-    const [cache, setCache] = useState<ReadonlyMap<string, LP.Song>>(() => new Map())
+    const [cache, setCache] = useState<ReadonlyMap<string, leafy.Song>>(() => new Map())
     const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set())
 
     useEffect(() => {
@@ -71,7 +71,7 @@ export function useQueueView(queue: readonly QueueEntry[], active = true): Queue
             const r = await getSongsByIds(pending)
             if (cancelled || !isOk(r)) return
 
-            const found = new Map<string, LP.Song>()
+            const found = new Map<string, leafy.Song>()
             for (const song of r.value) found.set(song.id, song)
             // 查回来的数量对不上（有 id 查不到）→ 这些就是已失效的
             const gone = found.size === pending.length ? [] : pending.filter((id) => !found.has(id))
@@ -101,7 +101,7 @@ export function useQueueView(queue: readonly QueueEntry[], active = true): Queue
         () =>
             songDeleted.subscribe((ids) => {
                 setCache((prev) => {
-                    let next: Map<string, LP.Song> | null = null
+                    let next: Map<string, leafy.Song> | null = null
                     for (const id of ids) {
                         if (!prev.has(id)) continue
                         next ??= new Map(prev)

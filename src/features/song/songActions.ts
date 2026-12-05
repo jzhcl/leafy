@@ -45,13 +45,13 @@ export function importFeedback(
 }
 
 /** 批量添加的目标：我喜欢，或某个具体歌单（只需 id + 名字，用来拼提示语） */
-export type AddTarget = { kind: 'liked' } | { kind: 'playlist'; playlist: Pick<LP.Playlist, 'id' | 'name'> }
+export type AddTarget = { kind: 'liked' } | { kind: 'playlist'; playlist: Pick<leafy.Playlist, 'id' | 'name'> }
 
-export function addSongsTo(items: readonly LP.Song[], target: AddTarget): Promise<void>
+export function addSongsTo(items: readonly leafy.Song[], target: AddTarget): Promise<void>
 export function addSongsTo<T>(
     items: readonly T[],
     target: AddTarget,
-    resolveSong: (item: T) => Promise<Result<LP.Song>>,
+    resolveSong: (item: T) => Promise<Result<leafy.Song>>,
 ): Promise<void>
 
 /**
@@ -65,7 +65,7 @@ export function addSongsTo<T>(
 export async function addSongsTo(
     items: readonly unknown[],
     target: AddTarget,
-    resolveSong?: (item: unknown) => Promise<Result<LP.Song>>,
+    resolveSong?: (item: unknown) => Promise<Result<leafy.Song>>,
 ): Promise<void> {
     let added = 0
     let failed = 0
@@ -74,8 +74,8 @@ export async function addSongsTo(
     // 倒序遍历
     for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i]
-        // 无 resolver 时 items 已声明为 LP.Song[]（见重载），这里的断言由重载保证
-        const songR = resolveSong ? await resolveSong(item) : ok(item as LP.Song)
+        // 无 resolver 时 items 已声明为 leafy.Song[]（见重载），这里的断言由重载保证
+        const songR = resolveSong ? await resolveSong(item) : ok(item as leafy.Song)
         if (!isOk(songR)) {
             failed++
             continue
@@ -162,7 +162,7 @@ export async function applyToSongs<T extends { id: string }>(
  *
  * 失败已在内部提示 → 返回 `null`；成功返回切换后的状态。
  */
-export async function toggleSongLike(song: Pick<LP.Song, 'id' | 'isLiked'>): Promise<boolean | null> {
+export async function toggleSongLike(song: Pick<leafy.Song, 'id' | 'isLiked'>): Promise<boolean | null> {
     const r = song.isLiked ? await unmarkSongLike(song.id) : await markSongLike(song.id)
     if (!isOk(r)) {
         message.error(`${song.isLiked ? '取消喜欢' : '喜欢'}失败：${r.error}`)

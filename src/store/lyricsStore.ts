@@ -10,7 +10,7 @@ export interface ParsedLyric {
     mode: 'none' | 'lrc' | 'krc'
     lrcLines: LyricLine[]
     metadata: LrcMetadata
-    krcLines: LP.KrcLine[]
+    krcLines: KrcLine[]
     /** 与 lrcLines 等长对齐的翻译文本 */
     matchedTranslations: (string | null)[]
     /** 与 lrcLines 等长对齐的罗马音文本 */

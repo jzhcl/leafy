@@ -51,20 +51,20 @@ import { LP_EVENT } from '@shared/event'
  */
 
 interface PageResult {
-    songs: LP.Plugin.Song[]
+    songs: leafy.Plugin.Song[]
     total: number
     isEnd: boolean
 }
 
 interface SearchRow {
-    song: LP.Plugin.Song
+    song: leafy.Plugin.Song
     /** songs 表 id（该曲已入库时才有） */
     id?: string
     isLiked: boolean
 }
 
-/** 搜索结果本身就是队列项（`LP.Plugin.Song` 是 `QueueEntry` 的一支），无需转换 */
-const asQueueEntry = (song: LP.Plugin.Song): QueueEntry => song
+/** 搜索结果本身就是队列项（`leafy.Plugin.Song` 是 `QueueEntry` 的一支），无需转换 */
+const asQueueEntry = (song: leafy.Plugin.Song): QueueEntry => song
 
 export function SearchPage() {
     const [searchParams] = useSearchParams()
@@ -103,7 +103,7 @@ export function SearchPage() {
     }, [contributions])
     const playlists = usePlaylistStore((s) => s.playlists)
 
-    const [songs, setSongs] = useState<LP.Plugin.Song[]>([])
+    const [songs, setSongs] = useState<leafy.Plugin.Song[]>([])
     const [total, setTotal] = useState(0)
     const [isEnd, setIsEnd] = useState(false)
     const [loading, setLoading] = useState(false)
@@ -166,10 +166,10 @@ export function SearchPage() {
         const tab = activeTabRef.current
         const upto = displayPageRef.current
         const cache = cacheRef.current
-        const result: LP.Plugin.Song[] = []
+        const result: leafy.Plugin.Song[] = []
         const seen = new Set<string>()
         for (let p = 1; p <= upto; p++) {
-            let pageSongs: LP.Plugin.Song[] | undefined
+            let pageSongs: leafy.Plugin.Song[] | undefined
             if (tab !== 'all') {
                 const own = cache.get(tab)?.get(p)
                 if (own) pageSongs = own.songs
@@ -216,7 +216,7 @@ export function SearchPage() {
                 if (tab === 'all') {
                     combinedPageRef.current = page
                     // 综合结果按插件拆分写入各自缓存，省去后续过滤
-                    const byPlugin = new Map<string, LP.Plugin.Song[]>()
+                    const byPlugin = new Map<string, leafy.Plugin.Song[]>()
                     for (const s of r.songs) {
                         const pid = s.pluginId ?? ''
                         const arr = byPlugin.get(pid) ?? []
@@ -364,7 +364,7 @@ export function SearchPage() {
      * 走 useStableRows：未变化的行复用旧对象身份，这样列的 memo 才生效 ——
      * 点喜欢只重渲染那 1 行，而不是全表。
      */
-    const rows = useStableRows<LP.Plugin.Song, SearchRow>(
+    const rows = useStableRows<leafy.Plugin.Song, SearchRow>(
         songs,
         (s) => songKey(s.pluginId ?? '', s.id),
         (s) => existingMap.get(songKey(s.pluginId ?? '', s.id)),
@@ -385,7 +385,7 @@ export function SearchPage() {
     // 播放：一律基于当前 Tab 可见列表，工具栏不因选中集变化而重渲染
     const { playAll, playFromRow } = useSongListPlayback({ listRef: songsRef, toEntry: asQueueEntry })
 
-    // 本页的行是 SearchRow（外层包着插件歌曲），与队列元素 `LP.Plugin.Song` 不是同一类型，
+    // 本页的行是 SearchRow（外层包着插件歌曲），与队列元素 `leafy.Plugin.Song` 不是同一类型，
     // 故 `activateRow` 用不了 —— 自己包一层。
     // 搜索结果是「命中集」而非用户编排好的序列：双击只播这一首（插到当前曲之后），
     // 想整份列表播有工具栏的「播放全部」。
@@ -485,9 +485,9 @@ export function SearchPage() {
                 void addSongsTo(targets, target, (r) => ensureSong(r.song, r.id))
             }
 
-            // 搜索结果尚未入库（LP.Plugin.Song），下载前先 ensureSong 落库为 LP.Song。
+            // 搜索结果尚未入库（leafy.Plugin.Song），下载前先 ensureSong 落库为 leafy.Song。
             const handleDownload = async (quality?: Quality) => {
-                const songs: LP.Song[] = []
+                const songs: leafy.Song[] = []
                 for (const r of targets) {
                     const ensured = await ensureSong(r.song)
                     if (isOk(ensured)) songs.push(ensured.value)

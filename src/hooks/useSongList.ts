@@ -21,7 +21,7 @@ export interface SongListSource<T> {
     listRef: RefObject<readonly T[]>
     /**
      * 元素 → 队列项。已落库歌曲传 `toQueueRef`（丢掉 meta / quality，只留身份三元组）；
-     * 搜索结果本身就是 `LP.Plugin.Song`（队列项之一），传恒等即可。
+     * 搜索结果本身就是 `leafy.Plugin.Song`（队列项之一），传恒等即可。
      * 必须引用稳定：内联箭头函数会让 `playAll` / `playFromRow` 每次渲染换身份。
      */
     toEntry: (item: T) => QueueEntry
@@ -136,9 +136,9 @@ export function useSongListSync<T extends { id: string }>({
     )
 
     useEvent(LP_EVENT['SONG.UPDATED'], (payload) => {
-        const p = payload as { id?: string; patch?: Partial<LP.Song> } | undefined
+        const p = payload as { id?: string; patch?: Partial<leafy.Song> } | undefined
         if (!p?.id || !p.patch) return
-        // payload 契约是 `Partial<LP.Song>`（见 songWrite.ts 的 updateSong）
+        // payload 契约是 `Partial<leafy.Song>`（见 songWrite.ts 的 updateSong）
         patchRow(p.id, p.patch as Partial<T>)
     })
     useEffect(() => songDeleted.subscribe((ids) => removeSongs(ids)), [removeSongs])

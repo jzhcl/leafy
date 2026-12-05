@@ -21,8 +21,8 @@ export type MoveMode = 'top' | 'end' | 'up' | 'down'
 export interface PlaylistReorderOptions {
     playlistId: string
     /** 最新全量列表（重排要按它算，不能用渲染期闭包里的旧值） */
-    listRef: RefObject<readonly LP.Song[]>
-    setSongs: Dispatch<SetStateAction<LP.Song[]>>
+    listRef: RefObject<readonly leafy.Song[]>
+    setSongs: Dispatch<SetStateAction<leafy.Song[]>>
     /** 落库失败 → 回到库里的真实顺序 */
     reload: () => void
     /** 当前行数（规模闸门用；传标量而不是数组，避免 sortable 每次渲染换身份） */
@@ -40,7 +40,7 @@ export interface PlaylistReorder {
     /** 闸门的冻结结果（页面用它决定是否显示「拖拽排序不可用」提示） */
     dragEnabled: boolean
     /** 菜单版「调整位置」：把选中项整体摘出来再插到目标位置 */
-    moveSelection: (targets: LP.Song[], mode: MoveMode) => void
+    moveSelection: (targets: leafy.Song[], mode: MoveMode) => void
 }
 
 export function usePlaylistReorder({
@@ -52,7 +52,7 @@ export function usePlaylistReorder({
     loaded,
 }: PlaylistReorderOptions): PlaylistReorder {
     const persistOrder = useCallback(
-        async (list: LP.Song[], range: { from: number; to: number }) => {
+        async (list: leafy.Song[], range: { from: number; to: number }) => {
             const r = await updatePlaylistSongPositions(
                 playlistId,
                 list.map((s) => s.id),
@@ -72,7 +72,7 @@ export function usePlaylistReorder({
             // keys 与列表必须一一对应；对不上说明拖拽期间列表变过，放弃本次
             if (keys.length !== list.length) return
             const byKey = new Map(list.map((s) => [songKey(s.pluginId, s.pluginSongId), s]))
-            const next: LP.Song[] = []
+            const next: leafy.Song[] = []
             for (const key of keys) {
                 const song = byKey.get(key)
                 if (!song) return
@@ -91,11 +91,11 @@ export function usePlaylistReorder({
      * 与手上直觉一致。
      */
     const moveSelection = useCallback(
-        (targets: LP.Song[], mode: MoveMode) => {
+        (targets: leafy.Song[], mode: MoveMode) => {
             const list = listRef.current
             const ids = new Set(targets.map((s) => s.id))
-            const picked: LP.Song[] = []
-            const rest: LP.Song[] = []
+            const picked: leafy.Song[] = []
+            const rest: leafy.Song[] = []
             for (const song of list) {
                 if (ids.has(song.id)) picked.push(song)
                 else rest.push(song)

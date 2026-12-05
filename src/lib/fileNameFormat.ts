@@ -27,7 +27,7 @@ interface ParsedFileName {
 /**
  * 文件名格式的选项值
  */
-export type FileNameFormat = LP.RendererSetting['download.fileNameFormat']
+export type FileNameFormat = leafy.RendererSetting['download.fileNameFormat']
 
 /** 格式定义项 */
 interface FormatDef {

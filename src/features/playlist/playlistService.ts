@@ -21,10 +21,10 @@ import { ok, isOk } from '@shared/result'
 /**
  * 按用户保存的 playlist.order 排序；order 中缺失的新歌单追加到末尾。
  */
-function applyPlaylistOrder(list: LP.Playlist[], order: string[]): LP.Playlist[] {
+function applyPlaylistOrder(list: leafy.Playlist[], order: string[]): leafy.Playlist[] {
     if (!order?.length) return list
     const map = new Map(list.map((p) => [p.id, p]))
-    const ordered: LP.Playlist[] = []
+    const ordered: leafy.Playlist[] = []
     for (const id of order) {
         const p = map.get(id)
         if (p) {
@@ -68,13 +68,13 @@ export async function loadAllPlaylists(): Promise<number> {
  * 新建歌单：写 DB + 更新 store
  */
 export async function createPlaylist(
-    data: Omit<LP.Playlist, 'createdAt' | 'updatedAt'>,
+    data: Omit<leafy.Playlist, 'createdAt' | 'updatedAt'>,
 ): Promise<Result<string>> {
     const r = await dbCreatePlaylist(data)
     if (!isOk(r)) return r
     const created = await getPlaylistById(data.id)
     if (isOk(created) && created.value) usePlaylistStore.getState().upsertPlaylist(created.value)
-    else usePlaylistStore.getState().upsertPlaylist(data as LP.Playlist)
+    else usePlaylistStore.getState().upsertPlaylist(data as leafy.Playlist)
     rlog.info(`[playlist] 创建歌单「${data.name}」(${data.id})`)
     return ok(data.id)
 }
@@ -91,7 +91,7 @@ const fmt = (v: unknown): string => {
 /**
  * 更新歌单：写 DB + 更新 store
  */
-export async function updatePlaylist(playlistId: string, patch: Partial<LP.Playlist>): Promise<Result<true>> {
+export async function updatePlaylist(playlistId: string, patch: Partial<leafy.Playlist>): Promise<Result<true>> {
     const found = usePlaylistStore.getState().playlists.find((p) => p.id === playlistId)
     const before = found ? { ...found } : undefined
     const r = await dbUpdatePlaylist(playlistId, patch)

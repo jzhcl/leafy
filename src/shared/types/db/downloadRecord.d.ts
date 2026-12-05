@@ -1,4 +1,4 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * download_records 表
      */

@@ -1,4 +1,4 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * playlist_songs 表
      */

@@ -14,9 +14,9 @@ import { getSongsByIds, getSongsByPluginSongs } from '@renderer/lib/db'
  * @param resetKey 关键词 + 插件集合；变了就清空（新搜索不继承旧回填）
  */
 export interface ExistingBackfill {
-    map: ReadonlyMap<string, LP.Song>
+    map: ReadonlyMap<string, leafy.Song>
     /** 就地更新一行（点喜欢后 `id` 落定 / `isLiked` 取反）；同时标记「已入库，不必再查」 */
-    patch: (key: string, song: LP.Song) => void
+    patch: (key: string, song: leafy.Song) => void
     /**
      * 按库 id 改喜欢（跨页回流用）：`SONG.LIKED` / `SONG.UNLIKED` 只带库 id，
      * 而本表按「插件 + 插件内 id」的合成键索引。
@@ -29,7 +29,7 @@ export interface ExistingBackfill {
 
 interface BackfillStore {
     key: string
-    map: Map<string, LP.Song>
+    map: Map<string, leafy.Song>
 }
 
 interface SeenBucket {
@@ -38,10 +38,10 @@ interface SeenBucket {
 }
 
 /** 空表常量：避免每次渲染新建 Map，让下游按引用比较时稳定 */
-const EMPTY: ReadonlyMap<string, LP.Song> = new Map()
+const EMPTY: ReadonlyMap<string, leafy.Song> = new Map()
 
 export function useExistingBackfill(
-    songs: readonly LP.Plugin.Song[],
+    songs: readonly leafy.Plugin.Song[],
     resetKey: string,
 ): ExistingBackfill {
     const [store, setStore] = useState<BackfillStore>(() => ({ key: resetKey, map: new Map() }))
@@ -49,7 +49,7 @@ export function useExistingBackfill(
     const resetKeyRef = useRef(resetKey)
     resetKeyRef.current = resetKey
     // 回填表的渲染期快照：按库 id 反查合成键要同步读到最新表，不能等下一次渲染
-    const mapRef = useRef<ReadonlyMap<string, LP.Song>>(EMPTY)
+    const mapRef = useRef<ReadonlyMap<string, leafy.Song>>(EMPTY)
 
     /** 换关键词 / 插件集合后第一次触及 seen 时重建桶 */
     const seenOf = (key: string): Set<string> => {
@@ -57,11 +57,11 @@ export function useExistingBackfill(
         return seenRef.current.ids
     }
 
-    const patch = useCallback((key: string, song: LP.Song) => {
+    const patch = useCallback((key: string, song: leafy.Song) => {
         const resetKeyNow = resetKeyRef.current
         seenOf(resetKeyNow).add(key)
         setStore((prev) => {
-            const base = prev.key === resetKeyNow ? prev.map : new Map<string, LP.Song>()
+            const base = prev.key === resetKeyNow ? prev.map : new Map<string, leafy.Song>()
             const next = new Map(base)
             next.set(key, song)
             return { key: resetKeyNow, map: next }
@@ -105,7 +105,7 @@ export function useExistingBackfill(
                 else byPlugin.set(m.pid, [m.id])
             }
 
-            const found = new Map<string, LP.Song>()
+            const found = new Map<string, leafy.Song>()
             for (const [pid, ids] of byPlugin) {
                 const r = await getSongsByPluginSongs(pid, ids)
                 if (cancelled) return
@@ -119,7 +119,7 @@ export function useExistingBackfill(
             if (found.size === 0) return
 
             setStore((prev) => {
-                const base = prev.key === resetKey ? prev.map : new Map<string, LP.Song>()
+                const base = prev.key === resetKey ? prev.map : new Map<string, leafy.Song>()
                 const next = new Map(base)
                 for (const [k, song] of found) next.set(k, song)
                 return { key: resetKey, map: next }

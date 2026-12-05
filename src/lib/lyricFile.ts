@@ -43,7 +43,7 @@ export function lyricPathFor(audioPath: string): string {
  *
  * 只挑已知字段返回：文件是私有格式，将来手工改坏也不该把脏数据灌进库里。
  */
-export async function readLyricFile(audioPath: string): Promise<Result<LP.LyricFile | null>> {
+export async function readLyricFile(audioPath: string): Promise<Result<LyricFile | null>> {
     const dest = lyricPathFor(audioPath)
     if (!dest) return ok(null)
     if (!(await isFileExists(dest))) return ok(null)
@@ -63,15 +63,15 @@ export async function readLyricFile(audioPath: string): Promise<Result<LP.LyricF
     const src = parsed as Record<string, unknown>
     if (typeof src.lyric !== 'string') return ok(null)
 
-    const out: LP.LyricFile = {
+    const out: LyricFile = {
         lyric: src.lyric,
         ...(typeof src.name === 'string' ? { name: src.name } : {}),
         ...(typeof src.singer === 'string' ? { singer: src.singer } : {}),
         ...(typeof src.album === 'string' ? { album: src.album } : {}),
         ...(typeof src.tlyric === 'string' ? { tlyric: src.tlyric } : {}),
-        ...(Array.isArray(src.klyric) ? { klyric: src.klyric as LP.KrcLine[] } : {}),
+        ...(Array.isArray(src.klyric) ? { klyric: src.klyric as KrcLine[] } : {}),
         ...(typeof src.rlyric === 'string' || Array.isArray(src.rlyric)
-            ? { rlyric: src.rlyric as string | LP.KrcLine[] }
+            ? { rlyric: src.rlyric as string | KrcLine[] }
             : {}),
     }
     return ok(out)
@@ -80,7 +80,7 @@ export async function readLyricFile(audioPath: string): Promise<Result<LP.LyricF
 /** 写歌词文件（不缩进） */
 export async function writeLyricFile(
     audioPath: string,
-    payload: LP.LyricFile,
+    payload: LyricFile,
 ): Promise<Result<boolean>> {
     const dest = lyricPathFor(audioPath)
     if (!dest) return fail('用户目录未就绪，写不了歌词文件')

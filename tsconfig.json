@@ -24,7 +24,8 @@
   },
   "include": [
     "src",
-    "src/shared/types"
+    "src/shared/types",
+    "plugin-host/types"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

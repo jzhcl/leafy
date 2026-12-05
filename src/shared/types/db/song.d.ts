@@ -1,4 +1,4 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * songs 表
      */
@@ -36,8 +36,5 @@ declare namespace LP {
         updatedAt: string
     }
 
-    /**
-     * 队列中「已落库歌曲」的最小身份载体
-     */
-    type QueueRef = Pick<Song, 'id' | 'pluginId' | 'pluginSongId'>
+
 }

@@ -2,17 +2,17 @@ import { create } from 'zustand'
 import { LIKED_PLAYLIST_ID } from '@renderer/lib/constants'
 
 // 「我喜欢」是固定 ID 的特殊歌单，不进入动态歌单列表
-const excludeLiked = (list: LP.Playlist[]) => list.filter((p) => p.id !== LIKED_PLAYLIST_ID)
+const excludeLiked = (list: leafy.Playlist[]) => list.filter((p) => p.id !== LIKED_PLAYLIST_ID)
 
 interface PlaylistStore {
     /** 全部歌单（排除「我喜欢」） */
-    playlists: LP.Playlist[]
+    playlists: leafy.Playlist[]
     /** 整体替换（过滤「我喜欢」） */
-    setPlaylists: (list: LP.Playlist[]) => void
+    setPlaylists: (list: leafy.Playlist[]) => void
     /** 新增或按 id 替换 */
-    upsertPlaylist: (playlist: LP.Playlist) => void
+    upsertPlaylist: (playlist: leafy.Playlist) => void
     /** 按 id 局部更新 */
-    patchPlaylist: (id: string, patch: Partial<LP.Playlist>) => void
+    patchPlaylist: (id: string, patch: Partial<leafy.Playlist>) => void
     /** 按 id 移除 */
     removePlaylist: (id: string) => void
     /** 拖拽结束后的整体重排：按给定 id 顺序重建列表 */
@@ -40,7 +40,7 @@ export const usePlaylistStore = create<PlaylistStore>((set) => ({
     reorderPlaylistsTo: (ids) =>
         set((s) => {
             const map = new Map(s.playlists.map((p) => [p.id, p]))
-            const next: LP.Playlist[] = []
+            const next: leafy.Playlist[] = []
             for (const id of ids) {
                 const p = map.get(id)
                 if (p) {

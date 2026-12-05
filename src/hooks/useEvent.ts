@@ -7,7 +7,7 @@ import { eventBus } from '@renderer/lib/eventBus'
  * 组件卸载时由 useEffect 自动退订。
  *
  * @example
- * useEvent(LP_EVENT['SONG.UPDATED'], ({ id, patch }) => mergeLocal(id, patch as Partial<LP.Song>))
+ * useEvent(LP_EVENT['SONG.UPDATED'], ({ id, patch }) => mergeLocal(id, patch as Partial<leafy.Song>))
  */
 export function useEvent(channel: string, handler: (...args: unknown[]) => void): void {
     const ref = useRef(handler)

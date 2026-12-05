@@ -46,8 +46,8 @@ import { scheduleIdleLoop } from './idle'
  * settingsStore —— 一是避免数据库/设置层把模块拖进循环依赖，二是逻辑探针能直接跑。
  */
 
-/** 扫描间隔档位（与 `LP.RendererSetting['localFile.checkInterval']` 同源） */
-export type LocalFileCheckInterval = LP.RendererSetting['localFile.checkInterval']
+/** 扫描间隔档位（与 `leafy.RendererSetting['localFile.checkInterval']` 同源） */
+export type LocalFileCheckInterval = leafy.RendererSetting['localFile.checkInterval']
 
 /** 真的会扫描的档位 —— `'never'` 不在其中 */
 type ScannedInterval = Exclude<LocalFileCheckInterval, 'never'>

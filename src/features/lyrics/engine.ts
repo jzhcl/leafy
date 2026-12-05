@@ -25,7 +25,7 @@ let loadedSongId: string | null = null
 let prevTime = -1
 let unsubscribe: (() => void) | null = null
 
-async function loadLyric(song: LP.Song | null): Promise<void> {
+async function loadLyric(song: leafy.Song | null): Promise<void> {
     resetKaraokeClock()
     useLyricsStore.getState().reset()
     if (!song) return
