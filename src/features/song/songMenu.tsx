@@ -12,11 +12,11 @@ import { formatSize } from '@shared/format'
  */
 interface AddToSubMenuProps {
     /** 候选歌单 */
-    playlists: LP.Playlist[]
+    playlists: leafy.Playlist[]
     /** 是否提供「我喜欢」项 */
     includeLiked: boolean
     onPickLiked?: () => void
-    onPickPlaylist: (playlist: LP.Playlist) => void
+    onPickPlaylist: (playlist: leafy.Playlist) => void
 }
 
 export function AddToSubMenu({ playlists, includeLiked, onPickLiked, onPickPlaylist }: AddToSubMenuProps) {

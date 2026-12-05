@@ -28,7 +28,7 @@ import { isOk } from '@shared/result'
  *  - 仍存在播放记录（"最近播放"页可访问）
  * 满足任一即“可达”，不可回收。查询失败一律按「查不到」处理。
  */
-async function isSongReachable(song: LP.Song): Promise<boolean> {
+async function isSongReachable(song: leafy.Song): Promise<boolean> {
     // 1. 本地歌曲 或 已下载到本地的歌曲
     if (song.pluginId === 'local') return true
     if (song.downloadQualities?.some((q) => q.path)) return true

@@ -14,7 +14,7 @@ import { isOk } from '@shared/result'
 import { IS_MAC, IS_WINDOWS } from '@renderer/lib/constants'
 
 /** 窗口背景材质取值 */
-type BackgroundMaterial = LP.MainSetting['window.backgroundMaterial']
+type BackgroundMaterial = leafy.MainSetting['window.backgroundMaterial']
 
 type BuiltinScheme = 'light' | 'dark' | 'system'
 

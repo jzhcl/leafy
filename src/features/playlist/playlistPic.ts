@@ -40,7 +40,7 @@ function extOf(path: string): string {
  * `songs.pic` 与 `playlists.pic` 同形（都是可直接渲染的地址字符串），所以这里是纯取值，
  * 不做任何形态转换。
  */
-export function firstSongPic(list: LP.Song[]): string | undefined {
+export function firstSongPic(list: leafy.Song[]): string | undefined {
     for (const s of list) {
         if (s.pic) return s.pic
     }

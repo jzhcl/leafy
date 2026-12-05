@@ -1,4 +1,4 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * 存储于主进程 sqlite main_settings 表
      */

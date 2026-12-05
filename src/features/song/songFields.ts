@@ -4,7 +4,7 @@ import { formatSize } from '@shared/format'
 /**
  * 歌曲字段派生（纯函数，无 IO）。
  *
- * 所有「来源数据 → `LP.Song` 列字段」的推导都收在这里：插件返回的原始数据、
+ * 所有「来源数据 → `leafy.Song` 列字段」的推导都收在这里：插件返回的原始数据、
  * 本地文件名解析的结果。拼音只在写库前算一次，落库后不再重算；因此这里也是
  * 唯一依赖 `pinyin-pro` 的地方。
  */
@@ -15,11 +15,11 @@ function py(text?: string): string | undefined {
 }
 
 /**
- * 把插件歌曲数据映射为 `LP.Song` 的可更新字段。
+ * 把插件歌曲数据映射为 `leafy.Song` 的可更新字段。
  * 仅映射插件侧存在的字段（`undefined` 跳过），创建与更新共用。
  */
-export function buildSongPatch(pluginSong: Partial<LP.Plugin.Song>): Partial<LP.Song> {
-    const patch: Partial<LP.Song> = {}
+export function buildSongPatch(pluginSong: Partial<leafy.Plugin.Song>): Partial<leafy.Song> {
+    const patch: Partial<leafy.Song> = {}
     if (pluginSong.name !== undefined) {
         patch.name = pluginSong.name
         patch.namePinyin = py(pluginSong.name)
@@ -48,7 +48,7 @@ export function buildLocalSongFields(fields: {
     name: string
     singer?: string
     album?: string
-}): Pick<LP.Song, 'name' | 'namePinyin' | 'singer' | 'singerPinyin' | 'album' | 'albumPinyin'> {
+}): Pick<leafy.Song, 'name' | 'namePinyin' | 'singer' | 'singerPinyin' | 'album' | 'albumPinyin'> {
     return {
         name: fields.name,
         namePinyin: py(fields.name),
@@ -65,11 +65,11 @@ export function buildLocalSongFields(fields: {
  * 插件歌存 CDN 地址，本地歌没有地址 → `undefined`，
  * 交给封面管道从文件里抽图（状态说明见 `coverPipeline.ts` 顶部）。
  */
-export function pendingPic(picUrl?: string): LP.Song['pic'] {
+export function pendingPic(picUrl?: string): leafy.Song['pic'] {
     return picUrl || undefined
 }
 
 /** 是否需要更新封面地址：新地址非空且与库里不同。本地歌不带地址，不会被这条覆盖掉已抽出的图 */
-export function shouldRefreshPic(picUrl: string | undefined, current?: LP.Song['pic']): boolean {
+export function shouldRefreshPic(picUrl: string | undefined, current?: leafy.Song['pic']): boolean {
     return !!picUrl && picUrl !== current
 }

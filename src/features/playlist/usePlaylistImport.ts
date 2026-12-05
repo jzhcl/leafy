@@ -22,7 +22,7 @@ export const AUDIO_EXTENSIONS = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'wma
 export interface PlaylistImportOptions {
     playlistId: string
     /** 判重用：已有的歌不重复加 */
-    listRef: RefObject<readonly LP.Song[]>
+    listRef: RefObject<readonly leafy.Song[]>
     /** 批量导入后按 DB 的 position 序列收口（静默重取） */
     silentReload: () => void | Promise<void>
 }
@@ -71,7 +71,7 @@ export function usePlaylistImport({
                 // 放行文件所在目录：导入后封面与播放都要从这条路径读（asset 协议只认显式授权）
                 await allowAssetPaths([path])
 
-                let song: LP.Song
+                let song: leafy.Song
                 try {
                     const r = await createSongFromLocalFile(path)
                     if (!isOk(r)) {

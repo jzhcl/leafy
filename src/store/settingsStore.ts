@@ -19,7 +19,7 @@ const RS_PREFIX = 'rs:'
  * 3. 落盘逐键隔离：某个键写失败（典型是配额）不连累同批其他键，且清掉它的引用记忆
  *    → 下一次任意设置写入都会重新尝试它，而不是静默丢掉。
  */
-function makeSettingsStorage(delay: number): PersistStorage<{ settings: LP.RendererSetting }> {
+function makeSettingsStorage(delay: number): PersistStorage<{ settings: leafy.RendererSetting }> {
     /** 已成功落盘（或 hydrate 时读到）的序列化结果 —— diff 与「要不要写」的判据 */
     const writtenCache: Record<string, string> = {}
     /** 上次过手时的值引用 —— 与当前引用一致即整键跳过（见不变量 2） */
@@ -61,10 +61,10 @@ function makeSettingsStorage(delay: number): PersistStorage<{ settings: LP.Rende
         })
     }
 
-    const write = (settings: LP.RendererSetting) => {
+    const write = (settings: leafy.RendererSetting) => {
         pending = pending ?? {}
         let changed = false
-        for (const key of Object.keys(settings) as (keyof LP.RendererSetting)[]) {
+        for (const key of Object.keys(settings) as (keyof leafy.RendererSetting)[]) {
             const sk = RS_PREFIX + key
             const value = settings[key]
             // 引用未变 → 序列化结果必然与上次相同：整键跳过
@@ -86,9 +86,9 @@ function makeSettingsStorage(delay: number): PersistStorage<{ settings: LP.Rende
     return {
         getItem: () => {
             const defaults = getDefaultRendererSettings()
-            const settings = {} as LP.RendererSetting
+            const settings = {} as leafy.RendererSetting
             const target = settings as unknown as Record<string, unknown>
-            for (const key of Object.keys(defaults) as (keyof LP.RendererSetting)[]) {
+            for (const key of Object.keys(defaults) as (keyof leafy.RendererSetting)[]) {
                 const sk = RS_PREFIX + key
                 const raw = localStorage.getItem(sk)
                 if (raw !== null) {
@@ -143,7 +143,7 @@ function makeSettingsStorage(delay: number): PersistStorage<{ settings: LP.Rende
 /**
  * 渲染端默认设置工厂
  */
-export function getDefaultRendererSettings(): LP.RendererSetting {
+export function getDefaultRendererSettings(): leafy.RendererSetting {
     return {
         'player.audio.volume': 0.7,
         'player.audio.rate': 1,
@@ -153,7 +153,7 @@ export function getDefaultRendererSettings(): LP.RendererSetting {
         'download.preferHigherQuality': false,
         'download.saveLyricFile': false,
         'download.fileNameFormat': 'singer_album-name',
-        // 本地文件检查的扫描间隔（节流窗口）—— 详见 LP.RendererSetting 里该键的注释
+        // 本地文件检查的扫描间隔（节流窗口）—— 详见 leafy.RendererSetting 里该键的注释
         'localFile.checkInterval': '6h',
 
         'theme.current': {
@@ -258,7 +258,7 @@ export const PATH_KEYS = [
  * 由素材拼出四个路径的默认值。
  * 返回的键集合与 `PATH_KEYS` 一致，可直接喂给 `setSettings`。
  */
-function buildDefaultPaths(m: PathMaterial): Pick<LP.RendererSetting, (typeof PATH_KEYS)[number]> {
+function buildDefaultPaths(m: PathMaterial): Pick<leafy.RendererSetting, (typeof PATH_KEYS)[number]> {
     return {
         'path.cacheDir': join(m.userData, 'cache'),
         'path.downloadDir': join(m.downloads),
@@ -278,7 +278,7 @@ export async function initPathSettings(): Promise<void> {
     const material = await invoke<PathMaterial>('app:getPathMaterial').catch(() => null)
     if (!material) return
     const defaults = buildDefaultPaths(material)
-    const patch: Partial<LP.RendererSetting> = {}
+    const patch: Partial<leafy.RendererSetting> = {}
     for (const k of PATH_KEYS) {
         if (!settings[k]) patch[k] = defaults[k] as never
     }
@@ -293,9 +293,9 @@ export async function ensurePathDirs(): Promise<void> {
 }
 
 type SettingsState = {
-    settings: LP.RendererSetting
-    setSetting: <K extends keyof LP.RendererSetting>(k: K, v: LP.RendererSetting[K]) => void
-    setSettings: (patch: Partial<LP.RendererSetting>) => void
+    settings: leafy.RendererSetting
+    setSetting: <K extends keyof leafy.RendererSetting>(k: K, v: leafy.RendererSetting[K]) => void
+    setSettings: (patch: Partial<leafy.RendererSetting>) => void
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -312,7 +312,7 @@ export const useSettingsStore = create<SettingsState>()(
             partialize: (state) => ({ settings: state.settings }),
             merge: (persisted, current) => ({
                 ...current,
-                settings: { ...current.settings, ...(persisted as { settings?: LP.RendererSetting })?.settings },
+                settings: { ...current.settings, ...(persisted as { settings?: leafy.RendererSetting })?.settings },
             }),
         },
     ),

@@ -34,17 +34,17 @@ const NAV_ITEMS = [
 const PLAYLIST_NAME_MAX = 10
 
 interface PlaylistItemProps {
-    playlist: LP.Playlist
+    playlist: leafy.Playlist
     isEditing: boolean
     editValue: string
     pendingDelete: boolean
-    onStartEdit: (playlist: LP.Playlist) => void
-    onCommitName: (playlist: LP.Playlist) => void
+    onStartEdit: (playlist: leafy.Playlist) => void
+    onCommitName: (playlist: leafy.Playlist) => void
     onCancelEdit: () => void
     onEditChange: (value: string) => void
     onRequestDelete: (id: string) => void
     onCancelDelete: () => void
-    renderDeleteConfirm: (playlist: LP.Playlist) => ReactNode
+    renderDeleteConfirm: (playlist: leafy.Playlist) => ReactNode
 }
 
 // 单个用户歌单项：可拖拽排序（仅展开态 / 非编辑态 启用）、双击重命名、悬停出现删除按钮
@@ -217,7 +217,7 @@ export const Navbar = React.memo(function Navbar() {
         [updateAutoScroll],
     )
 
-    const enterEdit = (playlist: LP.Playlist) => {
+    const enterEdit = (playlist: leafy.Playlist) => {
         editingIdRef.current = playlist.id
         setEditValue(playlist.name)
         setEditingId(playlist.id)
@@ -228,7 +228,7 @@ export const Navbar = React.memo(function Navbar() {
         setEditingId(null)
     }
 
-    const commitName = async (playlist: LP.Playlist) => {
+    const commitName = async (playlist: leafy.Playlist) => {
         // 防止 Enter 提交后 blur 重复触发
         if (editingIdRef.current !== playlist.id) return
         editingIdRef.current = null
@@ -259,12 +259,12 @@ export const Navbar = React.memo(function Navbar() {
         const order = useSettingsStore.getState().settings['playlist.order']
         setSetting('playlist.order', [...order, id])
 
-        enterEdit({ ...({ id } as LP.Playlist), name } as LP.Playlist)
+        enterEdit({ ...({ id } as leafy.Playlist), name } as leafy.Playlist)
         navigateTo(`/playlist/${id}`)
     }
 
     // 删除确认卡
-    const renderDeleteConfirm = (playlist: LP.Playlist) => (
+    const renderDeleteConfirm = (playlist: leafy.Playlist) => (
         <div className="popover-confirm">
             <div className="popover-confirm-text">确认删除歌单“{playlist.name}”？</div>
             <div className="popover-confirm-actions">
@@ -287,7 +287,7 @@ export const Navbar = React.memo(function Navbar() {
         </div>
     )
 
-    const doDelete = async (playlist: LP.Playlist) => {
+    const doDelete = async (playlist: leafy.Playlist) => {
         const { id } = playlist
         const r = await deletePlaylist(id)
         if (!isOk(r)) {

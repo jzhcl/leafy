@@ -25,7 +25,7 @@ import { LP_EVENT } from '@shared/event'
 import { formatDate, formatDuration } from '@shared/format'
 
 /** 历史条目 = 歌曲 + 播放统计 */
-type RecentSong = LP.Song & { playedCount: number; lastPlayedAt: string }
+type RecentSong = leafy.Song & { playedCount: number; lastPlayedAt: string }
 
 /** 单次取数上限 */
 const RECENT_LIMIT = 500

@@ -4,7 +4,7 @@
  * 前提：KRC 行的 start >= 对应 LRC 行的 time。返回数组第 i 项为 KRC 第 i 行对应的
  * LRC 行索引，-1 表示没配上（通常是间奏或数据不齐）。
  */
-export function buildKaraToLrcLineMapping(lrcLines: LyricLine[], krcLines: LP.KrcLine[]): number[] {
+export function buildKaraToLrcLineMapping(lrcLines: LyricLine[], krcLines: KrcLine[]): number[] {
     const mapping = new Array<number>(krcLines.length).fill(-1)
     let karaRow = 0
 
@@ -26,7 +26,7 @@ export function buildKaraToLrcLineMapping(lrcLines: LyricLine[], krcLines: LP.Kr
 /** 反向映射：LRC 行 → KRC 行索引，null 表示该行没有对应逐字数据。 */
 export function buildLrcToKaraLineMapping(
     lrcLines: LyricLine[],
-    krcLines: LP.KrcLine[],
+    krcLines: KrcLine[],
 ): (number | null)[] {
     const karaToLrc = buildKaraToLrcLineMapping(lrcLines, krcLines)
     const lrcToKara = new Array<number | null>(lrcLines.length).fill(null)
@@ -47,7 +47,7 @@ export function buildLrcToKaraLineMapping(
  */
 export function buildKaraToLrcWordMapping(
     lrcLines: LyricLine[],
-    krcLines: LP.KrcLine[],
+    krcLines: KrcLine[],
     karaToLrcLine: number[],
 ): number[][] {
     const wordMapping: number[][] = []

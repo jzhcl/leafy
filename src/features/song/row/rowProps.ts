@@ -39,13 +39,13 @@ export function makeSongRowProps<T>(titleOf: (row: T) => string, extraClass?: st
  *  - `pluginId === 'local'`（本机导入）：本地文件没了就直接 `fail`，没有在线源 → 不可播；
  *  - 下载歌曲：本地副本没了会落到插件的在线请求 → 照样能播，灰化等于谎报「这首废了」。
  *
- * - 搜索页结果一律 `LP.Plugin.Song`（插件在线结果，`pluginId` 不可能为 `'local'`）→ 永远判不出缺失，接了就是死代码。
+ * - 搜索页结果一律 `leafy.Plugin.Song`（插件在线结果，`pluginId` 不可能为 `'local'`）→ 永远判不出缺失，接了就是死代码。
  * - 「本地与下载」页：那一页是文件盘点（一行 = 一个文件），两类歌曲都要灰，
  *   口径是 `f.quality.path` 而非「歌曲」，见该页自己的 `rowClassName`。
  */
 
 /** 给一首歌算行容器类名 */
-export function songRowClassName(song: LP.Song, missing: ReadonlySet<string>): string {
+export function songRowClassName(song: leafy.Song, missing: ReadonlySet<string>): string {
     if (song.pluginId !== 'local') return ''
     for (const q of song.downloadQualities ?? []) {
         if (missing.has(normalizePath(q.path))) return 'is-missing'
@@ -59,7 +59,7 @@ export function songRowClassName(song: LP.Song, missing: ReadonlySet<string>): s
  * 返回值随缺失集合变化而换身份 —— 只会让列表重算一遍行外壳，
  * 不会让整个列表重绘（`Row` 仍是 memo，只有类名真变了的行才重画）。
  */
-export function useSongRowClassName(): (song: LP.Song) => string {
+export function useSongRowClassName(): (song: leafy.Song) => string {
     const missing = useMissingPaths()
-    return useCallback((song: LP.Song) => songRowClassName(song, missing), [missing])
+    return useCallback((song: leafy.Song) => songRowClassName(song, missing), [missing])
 }

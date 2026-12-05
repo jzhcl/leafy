@@ -2,15 +2,15 @@ import { ok, isOk } from '@shared/result'
 import { dbCreate, dbCreateMany, dbDelete, dbFind, dbQuery, dbUpdate } from './base'
 
 /** 按歌曲 ID 查询任意一条下载记录 */
-export async function getDownloadRecordBySongId(songId: string): Promise<Result<LP.DownloadRecord | null>> {
-    return dbFind<LP.DownloadRecord>('download_records', { songId })
+export async function getDownloadRecordBySongId(songId: string): Promise<Result<leafy.DownloadRecord | null>> {
+    return dbFind<leafy.DownloadRecord>('download_records', { songId })
 }
 
 /**
  * 查询某歌曲是否存在“未完成 / 进行中”的下载记录
  */
-export async function getUnfinishedDownloadRecordBySongId(songId: string): Promise<Result<LP.DownloadRecord | null>> {
-    const res = await dbQuery<LP.DownloadRecord>(
+export async function getUnfinishedDownloadRecordBySongId(songId: string): Promise<Result<leafy.DownloadRecord | null>> {
+    const res = await dbQuery<leafy.DownloadRecord>(
         `SELECT *
          FROM download_records
          WHERE song_id = ?
@@ -28,8 +28,8 @@ export async function getUnfinishedDownloadRecordBySongId(songId: string): Promi
 export async function getUnfinishedDownloadRecord(
     songId: string,
     quality: Quality,
-): Promise<Result<LP.DownloadRecord | null>> {
-    const res = await dbQuery<LP.DownloadRecord>(
+): Promise<Result<leafy.DownloadRecord | null>> {
+    const res = await dbQuery<leafy.DownloadRecord>(
         `SELECT *
          FROM download_records
          WHERE song_id = ?
@@ -56,22 +56,22 @@ export async function deleteDownloadRecordsBySongId(songId: string): Promise<Res
 }
 
 /** 按 id 查单条下载记录。 */
-export async function getDownloadRecordById(id: string): Promise<Result<LP.DownloadRecord | null>> {
-    return dbFind<LP.DownloadRecord>('download_records', { id })
+export async function getDownloadRecordById(id: string): Promise<Result<leafy.DownloadRecord | null>> {
+    return dbFind<leafy.DownloadRecord>('download_records', { id })
 }
 
 /** 获取全部下载记录 */
-export async function getAllDownloadRecords(): Promise<Result<LP.DownloadRecord[]>> {
-    return dbQuery<LP.DownloadRecord>('SELECT * FROM download_records ORDER BY created_at DESC')
+export async function getAllDownloadRecords(): Promise<Result<leafy.DownloadRecord[]>> {
+    return dbQuery<leafy.DownloadRecord>('SELECT * FROM download_records ORDER BY created_at DESC')
 }
 
 /** 新建一条下载记录（status 由调用方指定，通常为 waiting）。 */
-export async function createDownloadRecord(record: LP.DownloadRecord): Promise<Result<boolean>> {
+export async function createDownloadRecord(record: leafy.DownloadRecord): Promise<Result<boolean>> {
     return dbCreate('download_records', record as unknown as Record<string, unknown>)
 }
 
 /** 批量新建下载记录（单事务），返回插入行数。 */
-export async function createDownloadRecords(records: LP.DownloadRecord[]): Promise<Result<number>> {
+export async function createDownloadRecords(records: leafy.DownloadRecord[]): Promise<Result<number>> {
     return dbCreateMany('download_records', records as unknown as Record<string, unknown>[])
 }
 
@@ -122,8 +122,8 @@ export async function deleteDownloadRecordById(id: string): Promise<Result<numbe
 }
 
 /** 启动清理：取「未成功且未扫过(scanned != 1)」的记录。 */
-export async function getUncleanedInterruptedRecords(): Promise<Result<LP.DownloadRecord[]>> {
-    return dbQuery<LP.DownloadRecord>(
+export async function getUncleanedInterruptedRecords(): Promise<Result<leafy.DownloadRecord[]>> {
+    return dbQuery<leafy.DownloadRecord>(
         `SELECT * FROM download_records WHERE status != 'completed' AND scanned != 1`,
     )
 }

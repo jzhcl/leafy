@@ -5,24 +5,24 @@ import { rlog } from '@renderer/lib/log'
 
 
 /** 按歌曲 ID 查询播放统计 */
-export async function getSongPlayedStatsBySongId(songId: string): Promise<Result<LP.SongPlayedStats | null>> {
-    return dbFind<LP.SongPlayedStats>('song_played_stats', { songId })
+export async function getSongPlayedStatsBySongId(songId: string): Promise<Result<leafy.SongPlayedStats | null>> {
+    return dbFind<leafy.SongPlayedStats>('song_played_stats', { songId })
 }
 
 /** 查询全部播放统计 */
-export async function getAllSongPlayedStats(): Promise<Result<LP.SongPlayedStats[]>> {
-    return dbQuery<LP.SongPlayedStats>('SELECT * FROM song_played_stats')
+export async function getAllSongPlayedStats(): Promise<Result<leafy.SongPlayedStats[]>> {
+    return dbQuery<leafy.SongPlayedStats>('SELECT * FROM song_played_stats')
 }
 
 /** 新建播放统计 */
-export async function createSongPlayedStats(stats: Omit<LP.SongPlayedStats, 'lastPlayedAt'>): Promise<Result<boolean>> {
+export async function createSongPlayedStats(stats: Omit<leafy.SongPlayedStats, 'lastPlayedAt'>): Promise<Result<boolean>> {
     return dbCreate('song_played_stats', { ...stats })
 }
 
 /** 更新播放统计 */
 export async function updateSongPlayedStats(
     songId: string,
-    data: Partial<LP.SongPlayedStats>,
+    data: Partial<leafy.SongPlayedStats>,
 ): Promise<Result<boolean>> {
     return dbUpdate('song_played_stats', { songId }, { ...data })
 }
@@ -47,7 +47,7 @@ export async function incrementPlayedCount(songId: string): Promise<Result<boole
 /** 最近播放的歌曲（含 playedCount / lastPlayedAt），按最后播放时间倒序 */
 export async function getRecentPlayedSongs(
     limit = 100,
-): Promise<Result<(LP.Song & { playedCount: number; lastPlayedAt: string })[]>> {
+): Promise<Result<(leafy.Song & { playedCount: number; lastPlayedAt: string })[]>> {
     const res = await dbQuery(
         `SELECT s.*, sps.played_count, sps.last_played_at
          FROM song_played_stats sps

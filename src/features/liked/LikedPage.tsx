@@ -39,7 +39,7 @@ import { LP_EVENT } from '@shared/event'
  * 我喜欢（liked 歌单）页面
  */
 export function LikedPage() {
-    const [songs, setSongs] = useState<LP.Song[]>([])
+    const [songs, setSongs] = useState<leafy.Song[]>([])
     const [loading, setLoading] = useState(true)
     /** 取数失败 ≠ 列表为空：空态要能说清原因并给重试 */
     const [loadError, setLoadError] = useState(false)
@@ -85,7 +85,7 @@ export function LikedPage() {
     }, [songs.length])
 
     // 新增一首
-    const addSong = useCallback((song: LP.Song) => {
+    const addSong = useCallback((song: leafy.Song) => {
         setSongs((prev) => (prev.some((s) => s.id === song.id) ? prev : [song, ...prev]))
     }, [])
 
@@ -121,8 +121,8 @@ export function LikedPage() {
     )
 
     // 行的渲染身份统一用合成键（与搜索结果、队列里的插件项同一坐标系）；song.id 是存储身份，只用于读写库
-    const getRowKey = useCallback((song: LP.Song) => songKey(song.pluginId, song.pluginSongId), [])
-    const rowProps = useMemo(() => makeSongRowProps<LP.Song>((s) => `${s.name} - ${s.singer}`), [])
+    const getRowKey = useCallback((song: leafy.Song) => songKey(song.pluginId, song.pluginSongId), [])
+    const rowProps = useMemo(() => makeSongRowProps<leafy.Song>((s) => `${s.name} - ${s.singer}`), [])
     // 本地文件已丢失 → 行灰化
     const rowClassName = useSongRowClassName()
 
@@ -140,14 +140,14 @@ export function LikedPage() {
 
     // 喜欢开关
     // 「已移除」这句只在成员型列表里需要 —— 用户看着那行消失，得解释一句
-    const toggleLike = useCallback(async (song: LP.Song) => {
+    const toggleLike = useCallback(async (song: leafy.Song) => {
         await toggleSongLike(song)
     }, [])
 
     /**
      * 批量取消喜欢
      */
-    const unlikeTargets = useCallback(async (targets: LP.Song[]) => {
+    const unlikeTargets = useCallback(async (targets: leafy.Song[]) => {
         const { done, failed } = await applyToSongs(
             targets,
             (song) => unmarkSongLike(song.id),
@@ -162,7 +162,7 @@ export function LikedPage() {
 
     // 行内容
     const renderRow = useCallback(
-        (song: LP.Song, ctx: ListRowContext) => (
+        (song: leafy.Song, ctx: ListRowContext) => (
             <>
                 <IndexColumn
                     pluginId={song.pluginId}
@@ -196,7 +196,7 @@ export function LikedPage() {
      * 右键菜单内容
      */
     const renderMenu = useCallback(
-        ({ selection: sel }: ListMenuArg<LP.Song>): ReactNode => {
+        ({ selection: sel }: ListMenuArg<leafy.Song>): ReactNode => {
             const targets = sel.rows
             const entries = targets.map(toQueueRef)
             // 只要有一首带可下载音质就可用（过滤本地曲）

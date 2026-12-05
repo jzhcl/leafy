@@ -70,7 +70,7 @@ export function App() {
     // 读一次、给 <html> 打 data-bg-material，让 CSS 把画布背景置透明、把系统材质透出来。
     useEffect(() => {
         void (async () => {
-            const r = await invokeResult<LP.MainSetting['window.backgroundMaterial']>(
+            const r = await invokeResult<leafy.MainSetting['window.backgroundMaterial']>(
                 'settings:get',
                 'window.backgroundMaterial',
             )

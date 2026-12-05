@@ -1,5 +1,5 @@
 /** 一个 KRC 词的结束时间：优先用 end，缺失时才退到 start + duration。 */
-export const wordEnd = (w: LP.KrcLine['words'][number]): number => w.end ?? w.start + (w.duration ?? 0)
+export const wordEnd = (w: KrcLine['words'][number]): number => w.end ?? w.start + (w.duration ?? 0)
 
 /**
  * 求「最后一个 time <= tMs」的行索引，早于首行时返回 -1。
@@ -71,7 +71,7 @@ export function isPendingLine(lines: LyricDisplayLine[], lineIndex: number): boo
  */
 export function findLrcLineIndexWithCharIndex(
     lines: LyricLine[],
-    krcLines: LP.KrcLine[],
+    krcLines: KrcLine[],
     lrcToKaraLine: (number | null)[],
     karaToLrcWord: number[][],
     tMs: number,
@@ -112,7 +112,7 @@ export function findLrcLineIndexWithCharIndex(
  * 逐字歌词是自己的一排行：行数、时间、索引空间都可能和 LRC 对不上。
  * 所以逐字模式下要另算一套行索引，别再拿 LRC 的索引去映射。
  */
-export function findKrcLineIndex(krcLines: LP.KrcLine[], tMs: number): number {
+export function findKrcLineIndex(krcLines: KrcLine[], tMs: number): number {
     for (let i = krcLines.length - 1; i >= 0; i--) {
         if (tMs >= krcLines[i].start) return i
     }
@@ -123,7 +123,7 @@ export function findKrcLineIndex(krcLines: LP.KrcLine[], tMs: number): number {
  * 直接在 KRC 行/词结构上算出当前播放位置。
  * KRC 自带逐字时间，不必先映射回 LRC，逐字模式下这条路径更直接。
  */
-export function findKrcState(krcLines: LP.KrcLine[], tMs: number): LyricState {
+export function findKrcState(krcLines: KrcLine[], tMs: number): LyricState {
     const lineIndex = findKrcLineIndex(krcLines, tMs)
     if (lineIndex === -1) return { lineIndex: -1, wordIndex: -1, progress: 0 }
 

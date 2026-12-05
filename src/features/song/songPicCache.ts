@@ -16,7 +16,7 @@ const REBUILD_CONCURRENCY = 5
  *
  * 落盘与写回都复用 `materializeSongCover`（与创建路径同一条物化逻辑）。
  */
-export async function rebuildSongPic(song: LP.Song): Promise<string> {
+export async function rebuildSongPic(song: leafy.Song): Promise<string> {
     const r = await materializeSongCover(song)
     // 临时失败：保留原地址不写库 —— 下次清扫还会把它判成悬空、再试一次
     if (!isOk(r)) return ''
@@ -27,7 +27,7 @@ export async function rebuildSongPic(song: LP.Song): Promise<string> {
 interface SongPicSweepResult {
     deleted: number
     failed: number
-    dangling: LP.Song[]
+    dangling: leafy.Song[]
 }
 
 /**
@@ -93,7 +93,7 @@ export async function sweepSongPics(): Promise<SongPicSweepResult> {
  * 重建指定歌曲的封面缓存（并发 `REBUILD_CONCURRENCY`）。
  * 由「清除缓存」在 `sweepSongPics` 之后调用，且只传它挑出来的 `dangling`。
  */
-export async function rebuildSongPics(songs: LP.Song[]): Promise<void> {
+export async function rebuildSongPics(songs: leafy.Song[]): Promise<void> {
     if (songs.length === 0) return
 
     let empty = 0

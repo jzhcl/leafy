@@ -46,7 +46,7 @@ const probeSink: ProbeSink = (path, access) => {
  * 顺带维护「本地文件缺失」的提示层（`lib/localFileCheck`）：这里是唯一的取链
  * 入口，所以运行期发现的缺失必须在这一层落标记。
  */
-export async function getSongLink(song: LP.Song, requested?: Quality): Promise<Result<ResolvedSongLink>> {
+export async function getSongLink(song: leafy.Song, requested?: Quality): Promise<Result<ResolvedSongLink>> {
     const preferred = readPreferredQuality()
     const outcome = await resolveSource(song, requested, { preferred, onProbe: probeSink })
     if (outcome.kind === 'fail') {

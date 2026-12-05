@@ -50,7 +50,7 @@ const NOTHING: LocalProbe = { picked: null, deniedPath: null }
  * @returns 命中则 `picked`；文件在记录里但读不了 → 回调 `denied` 并给出 `deniedPath`
  */
 export async function probeLocalFile(
-    song: LP.Song,
+    song: leafy.Song,
     targetQuality: Quality,
     onProbe: ProbeSink = NOOP_SINK,
 ): Promise<LocalProbe> {
@@ -68,7 +68,7 @@ export async function probeLocalFile(
  * 只在救场时才用，不参与正常路径。
  */
 export async function probeLocalFallback(
-    song: LP.Song,
+    song: leafy.Song,
     targetQuality: Quality,
     onProbe: ProbeSink = NOOP_SINK,
 ): Promise<LocalProbe> {
@@ -95,7 +95,7 @@ export async function probeLocalFallback(
  */
 async function resolveFromPluginMap(
     map: Record<string, unknown>,
-    song: LP.Song,
+    song: leafy.Song,
     targetQuality: Quality,
 ): Promise<PickedLink | null> {
     const supported = supportedQualities(song)
@@ -122,7 +122,7 @@ async function resolveFromPluginMap(
  */
 async function pickFromPluginValue(
     value: unknown,
-    song: LP.Song,
+    song: leafy.Song,
     targetQuality: Quality,
 ): Promise<{ picked: PickedLink | null; error: string | null }> {
     if (value == null) return { picked: null, error: `插件【${song.pluginId}】未返回链接数据` }
@@ -146,7 +146,7 @@ async function pickFromPluginValue(
  * @returns 命中的链接（`picked`）或给用户看的中文失败原因（`error`）
  */
 export async function requestPluginLink(
-    song: LP.Song,
+    song: leafy.Song,
     targetQuality: Quality,
 ): Promise<{ picked: PickedLink | null; error: string | null }> {
     let value: unknown

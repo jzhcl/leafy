@@ -21,8 +21,8 @@ import { idList, rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
 
 interface RecordRow {
-    record: LP.DownloadRecord
-    song?: LP.Song
+    record: leafy.DownloadRecord
+    song?: leafy.Song
     task?: DownloadTask
 }
 
@@ -35,7 +35,7 @@ interface DownloadRecordsTabProps {
 }
 
 /** 记录集合的内容签名：只含影响渲染的字段 —— 行没有 memo，引用一变就是整表重渲 */
-function recordsSignature(recs: readonly LP.DownloadRecord[]): string {
+function recordsSignature(recs: readonly leafy.DownloadRecord[]): string {
     let s = ''
     for (const r of recs) {
         s += `${r.id}\u0001${r.status}\u0001${r.progress ?? ''}\u0001${r.error ?? ''}\u0001${r.size ?? ''}\u0001${r.fileName ?? ''}\n`
@@ -53,8 +53,8 @@ function tasksSignature(tasks: readonly DownloadTask[]): string {
 }
 
 export function DownloadRecordsTab({ onRecordsChanged }: DownloadRecordsTabProps) {
-    const [records, setRecords] = useState<LP.DownloadRecord[]>([])
-    const [songMap, setSongMap] = useState<Map<string, LP.Song>>(new Map())
+    const [records, setRecords] = useState<leafy.DownloadRecord[]>([])
+    const [songMap, setSongMap] = useState<Map<string, leafy.Song>>(new Map())
     const [tasks, setTasks] = useState<DownloadTask[]>([])
     const [loading, setLoading] = useState(true)
     const [clearOpen, setClearOpen] = useState(false)
@@ -70,7 +70,7 @@ export function DownloadRecordsTab({ onRecordsChanged }: DownloadRecordsTabProps
         }
         const recs = res.value
         const songIds = Array.from(new Set(recs.map((r) => r.songId).filter((x): x is string => !!x)))
-        let map = new Map<string, LP.Song>()
+        let map = new Map<string, leafy.Song>()
         if (songIds.length > 0) {
             const sr = await getSongsByIds(songIds)
             if (isOk(sr)) map = new Map(sr.value.map((s) => [s.id, s]))

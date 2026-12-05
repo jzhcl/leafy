@@ -7,7 +7,7 @@ import { isOk } from '@shared/result'
  *
  * 任何修改歌曲字段的地方都应走这里，
  */
-export async function updateSong(songId: string, patch: Partial<LP.Song>): Promise<Result<boolean>> {
+export async function updateSong(songId: string, patch: Partial<leafy.Song>): Promise<Result<boolean>> {
     const r = await dbUpdateSong(songId, patch)
     if (!isOk(r)) return r
     eventBus.emit(LP_EVENT['SONG.UPDATED'], { id: songId, patch })

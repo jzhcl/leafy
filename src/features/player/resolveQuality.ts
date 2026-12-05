@@ -7,7 +7,7 @@ import { QUALITY_BY_BITRATE } from '@renderer/lib/constants'
  */
 
 /** 歌曲声明支持的档位 */
-export function supportedQualities(song: LP.Song): Quality[] {
+export function supportedQualities(song: leafy.Song): Quality[] {
     return (song.supportQualities ?? []).map((q) => q.type)
 }
 
@@ -33,7 +33,7 @@ export function nearestFirst(target: Quality): Quality[] {
  * @param requested
  * @param preferred 用户偏好的档位
  */
-export function resolveQuality(song: LP.Song, requested: Quality | undefined, preferred: Quality): Result<Quality> {
+export function resolveQuality(song: leafy.Song, requested: Quality | undefined, preferred: Quality): Result<Quality> {
     const supported = supportedQualities(song)
     if (!supported.length) return fail(`歌曲【${song.name}】无可用音质`)
 
@@ -49,7 +49,7 @@ export function resolveQuality(song: LP.Song, requested: Quality | undefined, pr
  *   ③ 没有歌 = 全局首选
  */
 export function displayQuality(
-    song: LP.Song | null | undefined,
+    song: leafy.Song | null | undefined,
     playbackQuality: Quality | null | undefined,
     preferred: Quality,
 ): Quality {
@@ -63,7 +63,7 @@ export function displayQuality(
  * 描述「歌曲提供的档位」与「全局首选档」的差距，供控制栏面板显示；无需提示时返回 null。
  * 措辞按缺失多寡择一：缺失更少 → 「不提供 X、Y」；缺失更多或持平 → 「仅提供 X、Y」。
  */
-export function describeQualityGap(song: LP.Song, preferred: Quality): string | null {
+export function describeQualityGap(song: leafy.Song, preferred: Quality): string | null {
     const supported = supportedQualities(song)
     if (!supported.length) return '当前歌曲未提供音质信息'
     if (supported.includes(preferred)) return null

@@ -1,26 +1,7 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * song_lyrics 表
      */
-
-    /** 卡拉 OK 逐字歌词行（krc 格式） */
-    interface KrcLine {
-        /** 行的起始时间，毫秒 */
-        start: number
-        /** 行的持续时间，毫秒 */
-        duration: number
-        /** 逐字/词数组 */
-        words: {
-            /** 字/词的起始时间，毫秒 */
-            start: number
-            /** 字/词的持续时间，毫秒 */
-            duration?: number
-            /** 字/词的结束时间，毫秒 */
-            end?: number
-            /** 字/词文本 */
-            word: string
-        }[]
-    }
 
     interface SongLyric {
         /** 歌词所属的歌曲 ID */

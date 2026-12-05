@@ -55,8 +55,8 @@ type LocalTab = 'local' | 'downloaded' | 'records'
  * 删除语义也落到具体音质文件上（清 downloadQualities 对应项 + 删下载记录 + 可选删文件）。
  */
 interface LocalSongFile {
-    song: LP.Song
-    quality: NonNullable<LP.Song['downloadQualities']>[number]
+    song: leafy.Song
+    quality: NonNullable<leafy.Song['downloadQualities']>[number]
 }
 
 const fileKey = (f: LocalSongFile): string => `${songKey(f.song.pluginId, f.song.pluginSongId)}:${f.quality.type}`
@@ -70,7 +70,7 @@ const fileKey = (f: LocalSongFile): string => `${songKey(f.song.pluginId, f.song
  *
  * @returns 被摘掉记录的歌曲数
  */
-async function detachDownloadedPath(songs: readonly LP.Song[], path: string): Promise<number> {
+async function detachDownloadedPath(songs: readonly leafy.Song[], path: string): Promise<number> {
     const norm = normalizePath(path)
     if (!norm) return 0
 
@@ -96,7 +96,7 @@ async function detachDownloadedPath(songs: readonly LP.Song[], path: string): Pr
  *  - 下载记录：download_records 表全量记录（含历史）；自定义列表，批量开始/暂停/清除。
  */
 export function LocalDownloadPage() {
-    const [songs, setSongs] = useState<LP.Song[]>([])
+    const [songs, setSongs] = useState<leafy.Song[]>([])
     const [loading, setLoading] = useState(true)
     const [selection, setSelection] = useState<Set<string>>(new Set())
     const [adding, setAdding] = useState(false)
@@ -126,7 +126,7 @@ export function LocalDownloadPage() {
     const [deleting, setDeleting] = useState(false)
 
     // 本地文件丢失（本机导入的歌曲）→ 询问是否从资料库移除
-    const [pendingMissingSong, setPendingMissingSong] = useState<LP.Song | null>(null)
+    const [pendingMissingSong, setPendingMissingSong] = useState<leafy.Song | null>(null)
     const [missingBusy, setMissingBusy] = useState(false)
 
     // 已知缺失的路径集合 —— 行据此灰化
@@ -136,7 +136,7 @@ export function LocalDownloadPage() {
     songsRef.current = songs
 
     // 取数（过滤掉 download_qualities 解析后非数组/空的脏数据）
-    const fetchLocalSongs = useCallback(async (): Promise<LP.Song[]> => {
+    const fetchLocalSongs = useCallback(async (): Promise<leafy.Song[]> => {
         const r = await getLocalSongsAll()
         if (!isOk(r)) {
             return []
@@ -181,7 +181,7 @@ export function LocalDownloadPage() {
 
     // 跨页同步
     useEvent(LP_EVENT['SONG.CREATED'], (payload) => {
-        const song = payload as LP.Song | undefined
+        const song = payload as leafy.Song | undefined
         if (!song?.id) return
         const isLocal = song.pluginId === 'local' || (Array.isArray(song.downloadQualities) && song.downloadQualities.length > 0)
         if (!isLocal) return
@@ -199,7 +199,7 @@ export function LocalDownloadPage() {
     })
 
     // 下载歌曲（按音质展开成文件行）
-    const downloadedSongs = useMemo<LP.Song[]>(
+    const downloadedSongs = useMemo<leafy.Song[]>(
         () => songs.filter((s) => s.pluginId !== 'local' && Array.isArray(s.downloadQualities) && s.downloadQualities.length > 0),
         [songs],
     )
@@ -212,7 +212,7 @@ export function LocalDownloadPage() {
         const norm = (p?: string) => (p ? p.replace(/\\/g, '/').toLowerCase() : '')
         const seen = new Set<string>()
         const out: LocalSongFile[] = []
-        const consider = (song: LP.Song, quality: NonNullable<LP.Song['downloadQualities']>[number]) => {
+        const consider = (song: leafy.Song, quality: NonNullable<leafy.Song['downloadQualities']>[number]) => {
             const np = norm(quality.path)
             if (!np || seen.has(np)) return
             seen.add(np)
@@ -237,9 +237,9 @@ export function LocalDownloadPage() {
     const currentFiles = tab === 'downloaded' ? downloadedFiles : localFiles
 
     // 播放去重：同一首歌多音质只占一个队列位
-    const uniqueSongs = useMemo<LP.Song[]>(() => {
+    const uniqueSongs = useMemo<leafy.Song[]>(() => {
         const seen = new Set<string>()
-        const out: LP.Song[] = []
+        const out: leafy.Song[] = []
         for (const f of currentFiles) {
             if (!seen.has(f.song.id)) {
                 seen.add(f.song.id)
@@ -342,7 +342,7 @@ export function LocalDownloadPage() {
         message[fb.type](fb.text)
     }, [adding])
 
-    const toggleLike = useCallback((song: LP.Song) => void toggleSongLike(song), [])
+    const toggleLike = useCallback((song: leafy.Song) => void toggleSongLike(song), [])
 
 
     const openDelete = useCallback((targets: LocalSongFile[]) => {
@@ -361,7 +361,7 @@ export function LocalDownloadPage() {
         if (!targets || deleting) return
         setDeleting(true)
 
-        const bySong = new Map<string, { song: LP.Song; paths: Set<string>; qualities: Set<Quality> }>()
+        const bySong = new Map<string, { song: leafy.Song; paths: Set<string>; qualities: Set<Quality> }>()
         for (const t of targets) {
             const g = bySong.get(t.song.id) ?? { song: t.song, paths: new Set<string>(), qualities: new Set<Quality>() }
             g.paths.add(t.quality.path)

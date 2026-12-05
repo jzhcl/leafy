@@ -20,12 +20,12 @@ import { enqueueCover } from './coverPipeline'
  */
 
 /**
- * 从插件返回的歌曲数据创建 `LP.Song` 并入库。
+ * 从插件返回的歌曲数据创建 `leafy.Song` 并入库。
  * 已存在同一自然键的歌 → 刷新字段（含 meta 快照）后返回。
  */
 export async function createSongFromPlugin(
-    pluginSong: LP.Plugin.Song,
-): Promise<Result<LP.Song>> {
+    pluginSong: leafy.Plugin.Song,
+): Promise<Result<leafy.Song>> {
     // 插件返回的歌曲按约定不带 pluginId，须由宿主（聚合处）注入；
     // 缺失时直接失败，避免把 NULL 透到 DB 触发 NOT NULL 约束崩溃。
     if (!pluginSong.pluginId) return fail('歌曲缺少来源插件标识（pluginId）')
@@ -46,7 +46,7 @@ export async function createSongFromPlugin(
 
         // meta 是插件原始数据的快照，列字段刷新时必须一并重写快照，
         // 否则 songLinkService 等消费 meta 的能力会一直读到首次落库时的旧数据。
-        const patch: Partial<LP.Song> = {
+        const patch: Partial<leafy.Song> = {
             ...buildSongPatch(pluginSong),
             meta: clone(pluginSong),
         }
@@ -73,9 +73,9 @@ export async function createSongFromPlugin(
         updatedAt: formatDate(),
         ...buildSongPatch(pluginSong),
         pic: pendingPic(pluginSong.pic),
-    } as LP.Song
+    } as leafy.Song
 
-    const r = await createSong(song as Omit<LP.Song, 'createdAt' | 'updatedAt'>)
+    const r = await createSong(song as Omit<leafy.Song, 'createdAt' | 'updatedAt'>)
     if (!isOk(r)) return fail(r.error)
     eventBus.emit(LP_EVENT['SONG.CREATED'], song)
     enqueueCover(song)
@@ -89,7 +89,7 @@ export async function createSongFromPlugin(
  */
 export async function updateSongFromPlugin(
     programSongId: string,
-    patch: Partial<LP.Plugin.Song>,
+    patch: Partial<leafy.Plugin.Song>,
 ): Promise<Result<unknown>> {
     const currentR = await getSongById(programSongId)
     if (!isOk(currentR)) return fail(currentR.error)
@@ -111,14 +111,14 @@ export async function updateSongFromPlugin(
 }
 
 /**
- * 确保歌曲已入库并返回 `LP.Song`。
+ * 确保歌曲已入库并返回 `leafy.Song`。
  * - 已入库 → 直接读库返回；
  * - 未入库 → `createSongFromPlugin` 落库。
  */
 export async function ensureSong(
-    pluginSong: LP.Plugin.Song,
+    pluginSong: leafy.Plugin.Song,
     knownId?: string,
-): Promise<Result<LP.Song>> {
+): Promise<Result<leafy.Song>> {
     if (knownId) {
         const r = await getSongById(knownId)
         if (isOk(r) && r.value) return ok(r.value)
@@ -130,7 +130,7 @@ export async function ensureSong(
  * 从本地音频文件创建歌曲。
  * 本地歌曲标识：`pluginId='local'`，`pluginSongId` = 文件路径（也就是播放路径）。
  */
-export async function createSongFromLocalFile(filePath: string): Promise<Result<LP.Song>> {
+export async function createSongFromLocalFile(filePath: string): Promise<Result<leafy.Song>> {
     // 1. 查重：本地歌曲以 plugin_id='local' + pluginSongId=文件路径 为自然键
     const existing = await dbFind('songs', { pluginId: 'local', pluginSongId: filePath })
     if (!isOk(existing)) return fail(existing.error)
@@ -162,7 +162,7 @@ export async function createSongFromLocalFile(filePath: string): Promise<Result<
     // 4. 封面：这次解析只告诉该歌曲「有几张内嵌图」，图片字节不出主进程。
     //    有图 → 留空（`undefined` = 还没试过），由封面管道抽取落盘；
     //    没图 → `''` 明确「没有封面」，管道不再重试
-    const pic: LP.Song['pic'] = meta.common.pictureCount ? undefined : ''
+    const pic: leafy.Song['pic'] = meta.common.pictureCount ? undefined : ''
 
     // 5. 音质与大小
     const qualityType = formatQuality({
@@ -188,9 +188,9 @@ export async function createSongFromLocalFile(filePath: string): Promise<Result<
         meta: {},
         createdAt: formatDate(),
         updatedAt: formatDate(),
-    } as LP.Song
+    } as leafy.Song
 
-    const r = await createSong(song as Omit<LP.Song, 'createdAt' | 'updatedAt'>)
+    const r = await createSong(song as Omit<leafy.Song, 'createdAt' | 'updatedAt'>)
     if (!isOk(r)) return fail(r.error)
     eventBus.emit(LP_EVENT['SONG.CREATED'], song)
     enqueueCover(song)

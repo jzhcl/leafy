@@ -148,7 +148,7 @@ export function initAutoSkip(deps: { advance: () => Promise<void> }): void {
 /**
  * 一次播放失败。返回调用方该怎么处理提示。
  */
-export function notePlaybackError(song: LP.Song | null, error: unknown): FailureOutcome {
+export function notePlaybackError(song: leafy.Song | null, error: unknown): FailureOutcome {
     // 新的失败顶掉上一次待跳
     clearTimer()
     token = nextToken(token)

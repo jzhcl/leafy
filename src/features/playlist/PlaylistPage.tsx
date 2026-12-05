@@ -65,7 +65,7 @@ export function PlaylistPage() {
 }
 
 /**
- * 歌单内容。数据源是 songs 表记录（LP.Song），因此播放队列用 id 字符串、
+ * 歌单内容。数据源是 songs 表记录（leafy.Song），因此播放队列用 id 字符串、
  * 行数据无需任何映射 —— 与「我喜欢」页同构，差别只在取数来源、菜单项与表头。
  */
 function PlaylistDetail({ playlistId }: { playlistId: string }) {
@@ -73,7 +73,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     // 供「添加到」子菜单：排除当前歌单（自己加自己无意义）
     const playlists = usePlaylistStore((s) => s.playlists)
 
-    const [songs, setSongs] = useState<LP.Song[]>([])
+    const [songs, setSongs] = useState<leafy.Song[]>([])
     const [loading, setLoading] = useState(true)
     /** 取数失败 ≠ 歌单为空：空态要能说清原因并给重试 */
     const [loadError, setLoadError] = useState(false)
@@ -190,8 +190,8 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     }, [playlist?.pic, pendingCover])
 
     // 行的渲染身份统一用合成键（与搜索结果、队列里的插件项同一坐标系）；song.id 是存储身份，只用于读写库
-    const getRowKey = useCallback((song: LP.Song) => songKey(song.pluginId, song.pluginSongId), [])
-    const rowProps = useMemo(() => makeSongRowProps<LP.Song>((s) => `${s.name} - ${s.singer}`), [])
+    const getRowKey = useCallback((song: leafy.Song) => songKey(song.pluginId, song.pluginSongId), [])
+    const rowProps = useMemo(() => makeSongRowProps<leafy.Song>((s) => `${s.name} - ${s.singer}`), [])
     // 本地文件已丢失 → 行灰化
     const rowClassName = useSongRowClassName()
 
@@ -226,13 +226,13 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     })
 
     // 喜欢开关：列表的 isLiked 变化由 SONG.LIKED / SONG.UNLIKED 订阅统一回写，此处只写库
-    const toggleLike = useCallback((song: LP.Song) => void toggleSongLike(song), [])
+    const toggleLike = useCallback((song: leafy.Song) => void toggleSongLike(song), [])
 
     /**
      * 从本歌单移除
      */
     const removeTargets = useCallback(
-        async (targets: LP.Song[]) => {
+        async (targets: leafy.Song[]) => {
             const { done, failed } = await applyToSongs(
                 targets,
                 (song) => removeSongFromPlaylist(playlistId, song.id),
@@ -249,7 +249,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
 
     // 行内容 = 若干列拼起来（行容器自带栅格，故此处直接返回列的 Fragment）
     const renderRow = useCallback(
-        (song: LP.Song, ctx: ListRowContext) => (
+        (song: leafy.Song, ctx: ListRowContext) => (
             <>
                 <IndexColumn
                     pluginId={song.pluginId}
@@ -284,7 +284,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
      * 收敛后的选区由 arg.selection 给出：右键行已在选区则作用于整个选区，否则仅该行。
      */
     const renderMenu = useCallback(
-        ({ selection: sel }: ListMenuArg<LP.Song>): ReactNode => {
+        ({ selection: sel }: ListMenuArg<leafy.Song>): ReactNode => {
             const targets = sel.rows
             const entries = targets.map(toQueueRef)
             // 「添加到」排除本歌单（自己加自己无意义）
@@ -535,7 +535,7 @@ interface EditForm {
 }
 
 /** 由库里的歌单生成草稿 */
-function toEditForm(playlist: LP.Playlist): EditForm {
+function toEditForm(playlist: leafy.Playlist): EditForm {
     return {
         name: playlist.name,
         description: playlist.description ?? '',
@@ -548,7 +548,7 @@ interface PlaylistEditModalProps {
     onOpenChange: (open: boolean) => void
     playlistId: string
     /** 打开瞬间的取值来源 */
-    playlist: LP.Playlist
+    playlist: leafy.Playlist
 }
 
 /**

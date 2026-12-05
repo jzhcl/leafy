@@ -1,4 +1,4 @@
-declare namespace LP {
+declare namespace leafy {
     /**
      * song_played_stats 表
      */

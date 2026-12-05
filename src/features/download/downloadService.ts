@@ -66,7 +66,7 @@ export async function initDownload(): Promise<void> {
  * 对一批「未成功且未扫过」的下载记录做中断处理：删磁盘残留 + 把「没跑完三态」标 failed，
  * 最后把每条置 scanned=1。
  */
-async function cleanupInterruptedRecords(records: LP.DownloadRecord[],): Promise<void> {
+async function cleanupInterruptedRecords(records: leafy.DownloadRecord[],): Promise<void> {
     // ⚠️ 路径被任何 completed 记录占用的一律不碰：记录是保留的，旧记录可能指向
     // 「之后重新下好」的同名文件，按旧记录删会把好文件删掉。拿不到就整体跳过。
     const donePaths = await getCompletedDownloadFilePaths()
@@ -225,7 +225,7 @@ function audioExtFromUrl(url: string): string {
  * 因为会员降级后实际音质可能低于偏好。扩展名从 URL/路径取，取不到回退 mp3。
  * 非法字符替换由 `renderFileName` 内部完成。
  */
-function buildDownloadFilename(song: LP.Song, url: string, quality: Quality): string {
+function buildDownloadFilename(song: leafy.Song, url: string, quality: Quality): string {
     return renderFileName(getCurrentFileNameFormat(), {
         name: song.name || 'song',
         singer: song.singer || '',
@@ -240,7 +240,7 @@ function buildDownloadFilename(song: LP.Song, url: string, quality: Quality): st
  * 不携带真实 URL（拿不到），文件名按模板尽力构造（无 URL 时扩展名回退 mp3）；
  * status 直接置 failed 并写入错误原因，使其在【下载记录】里可见。
  */
-function makeFailedRecord(song: LP.Song, quality: Quality | undefined, error: string): LP.DownloadRecord {
+function makeFailedRecord(song: leafy.Song, quality: Quality | undefined, error: string): leafy.DownloadRecord {
     const filename = buildDownloadFilename(song, '', quality ?? 'Standard')
     return {
         id: generateId('download'),
@@ -263,7 +263,7 @@ function makeFailedRecord(song: LP.Song, quality: Quality | undefined, error: st
  * 优先级：调用方指定（菜单选音质）> 下载全局偏好。
  * 下载偏好关闭时固定 Standard（无则取最低）。
  */
-function resolveDownloadQuality(song: LP.Song, requested?: Quality): Result<Quality> {
+function resolveDownloadQuality(song: leafy.Song, requested?: Quality): Result<Quality> {
     const supported = (song.supportQualities ?? []).map((q) => q.type)
     if (!supported.length) return fail(`歌曲【${song.name}】无可用音质`)
 
@@ -311,12 +311,12 @@ interface DownloadTaskPayload {
 type PrepareResult =
     | { kind: 'skip'; outcome: DownloadOutcome }
     | { kind: 'fail'; error: string }
-    | { kind: 'task'; payload: DownloadTaskPayload; record: LP.DownloadRecord }
+    | { kind: 'task'; payload: DownloadTaskPayload; record: leafy.DownloadRecord }
     // 已触发下载但因「无法继续」而直接落一条 failed 记录（断网取不到链接 / 无可用音质等）；
     // 不提交主进程调度，仅入库让它在【下载记录】里可见。
-    | { kind: 'failed-record'; record: LP.DownloadRecord }
+    | { kind: 'failed-record'; record: leafy.DownloadRecord }
 
-async function prepareOneDownload(song: LP.Song, quality?: Quality): Promise<PrepareResult> {
+async function prepareOneDownload(song: leafy.Song, quality?: Quality): Promise<PrepareResult> {
     // 下载音质走「优先下载音质」偏好，得到本次「目标音质」；实际音质以 getSongLink 返回为准。
     const qR = resolveDownloadQuality(song, quality)
     if (!isOk(qR)) return { kind: 'failed-record', record: makeFailedRecord(song, undefined, qR.error) }
@@ -355,7 +355,7 @@ async function prepareOneDownload(song: LP.Song, quality?: Quality): Promise<Pre
     const filename = buildDownloadFilename(song, url, actualQuality)
     const taskId = generateId('download')
 
-    const record: LP.DownloadRecord = {
+    const record: leafy.DownloadRecord = {
         id: taskId,
         songId: song.id,
         url,
@@ -377,7 +377,7 @@ async function prepareOneDownload(song: LP.Song, quality?: Quality): Promise<Pre
  *
  * @returns 明确结果：新入队 / 已下载 / 进行中 / 失败（失败带中文原因）。
  */
-export async function downloadSong(song: LP.Song, quality?: Quality): Promise<DownloadOutcome> {
+export async function downloadSong(song: leafy.Song, quality?: Quality): Promise<DownloadOutcome> {
     const p = await prepareOneDownload(song, quality)
     if (p.kind === 'task') {
         // 先落记录（status=waiting），再触发事件让页面一次性拉取最新数据，最后入主进程队列。
@@ -412,7 +412,7 @@ export async function downloadSong(song: LP.Song, quality?: Quality): Promise<Do
  * 单首会直接透出具体结果（含失败原因）；多首汇总 入队 / 已存在 / 失败 计数。
  * 单首失败不影响其余；失败时记录已标 failed。
  */
-export async function downloadSongs(songs: LP.Song[], quality?: Quality): Promise<void> {
+export async function downloadSongs(songs: leafy.Song[], quality?: Quality): Promise<void> {
     if (songs.length === 0) return
 
     // 单首：直接把结果（含具体失败原因）透传给用户
@@ -435,8 +435,8 @@ export async function downloadSongs(songs: LP.Song[], quality?: Quality): Promis
     // 多首：先批量准备（解析链接 + 构造记录），收集记录后一次性批量入库，再触发一次事件让页面拉取最新数据，
     // 最后一次性 submit `download:addBatch`。
     const tasks: DownloadTaskPayload[] = []
-    const records: LP.DownloadRecord[] = [] // 待调度（waiting）
-    const failedRecords: LP.DownloadRecord[] = [] // 已触发但失败（离线 / 无可用音质）
+    const records: leafy.DownloadRecord[] = [] // 待调度（waiting）
+    const failedRecords: leafy.DownloadRecord[] = [] // 已触发但失败（离线 / 无可用音质）
     let skipped = 0
     let failed = 0
     const errors: string[] = []

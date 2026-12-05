@@ -28,7 +28,7 @@ export function songPicDir(): string {
  * `fail` = 临时失败（缓存目录没配好、文件读不了），可重试。
  * 这个区别决定调用方是「置终态」还是「留给队列重试」。
  */
-async function extractSongCover(song: LP.Song): Promise<Result<string | null>> {
+async function extractSongCover(song: leafy.Song): Promise<Result<string | null>> {
     const dir = songPicDir()
     if (!dir) return fail('缓存目录未设置')
     // 本地歌的 pluginSongId 就是文件路径
@@ -37,7 +37,7 @@ async function extractSongCover(song: LP.Song): Promise<Result<string | null>> {
 }
 
 /** 物化一首并写回，返回落盘路径（`null` = 确认没有封面，已置终态） */
-export async function materializeSongCover(song: LP.Song): Promise<Result<string | null>> {
+export async function materializeSongCover(song: leafy.Song): Promise<Result<string | null>> {
     if (song.pluginId !== 'local') return fail('只有本地歌需要落盘封面')
     const r = await extractSongCover(song)
     if (!isOk(r)) return r
@@ -69,7 +69,7 @@ const queue = createTaskQueue({
  * 幂等且廉价：插件歌（有远程地址）/ 已抽出 / 已确认没有封面 / 缓存目录未设置
  * 的歌会直接返回，可以在任何地方放心调用。`high` 给「马上要显示大图」的场景（播放）。
  */
-export function enqueueCover(song: LP.Song | null | undefined, priority: Priority = 'normal'): void {
+export function enqueueCover(song: leafy.Song | null | undefined, priority: Priority = 'normal'): void {
     if (!song?.id) return
     if (song.pluginId !== 'local') return
     // 已经是地址字符串（`file://` 抽出图 / `''` 确认没有封面）→ 不用再试
