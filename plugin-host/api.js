@@ -17,11 +17,12 @@
  *  - 展示扩展：subtitle / aliases / original / lyricPreview / variants /
  *               releaseDate / mvId / isVip / popularity（两个 mapper 目前都没返回）
  */
+import { join } from 'node:path'
 import { handle } from './server.mjs'
 import { plugins } from './plugins.mjs'
 import { StateStore } from './StateStore.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
-import { readCatalog } from './catalog.mjs'
+import { readCatalog, refreshCatalog, resolvePlugin } from './catalog.mjs'
 
 const PROVIDER_TIMEOUT = 30_000
 const commandName = (c) => (typeof c === 'string' ? c : c?.command)
@@ -191,8 +192,17 @@ handle('__contributions', async () => success(await contributions()))
 /** __dir() -> string（插件目录绝对路径） */
 handle('__dir', () => success(plugins.pluginsDir))
 
-/** __catalog() -> { source, version, plugins: {id,name,version,path,dir}[] }（开发期只读本地 leafy-plugin 仓库） */
-handle('__catalog', async () => success(await readCatalog()))
+/** __catalog(name?) -> leafy.Plugin.Catalog；传 name 则返回解析到的 leafy.Plugin.CatalogEntry（短名解析） */
+handle('__catalog', async (name = '') => {
+    const { at, ...catalog } = await readCatalog({ cacheFile: join(plugins.dataDir, 'catalog-cache.json') })
+    return success(name ? resolvePlugin(catalog, name) : catalog)
+})
+
+/** __catalogRefresh() -> true（丢掉内存里的索引，下次 __catalog 重新拉取） */
+handle('__catalogRefresh', () => {
+    refreshCatalog()
+    return success(true)
+})
 
 /** __setEnable(pluginId, enable) -> true（改状态后立即 dispose 实例） */
 handle('__setEnable', async (pluginId, enable) => {
