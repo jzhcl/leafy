@@ -260,8 +260,7 @@ export const formatQuality = (option: {
         sr = 0,
         bd = 0,
         codec = '',
-        format = '',
-        metadata = {}
+        format = ''
     } = option;
 
 
