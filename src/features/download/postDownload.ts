@@ -73,8 +73,10 @@ async function enrich(task: DownloadTask): Promise<Result<boolean>> {
     const recR = await getDownloadRecordById(task.id)
     if (!isOk(recR) || !recR.value?.songId) return ok(false)
     const rec = recR.value
+    const songId = rec.songId
+    if (!songId) return ok(false)
 
-    const songR = await getSongById(rec.songId)
+    const songR = await getSongById(songId)
     if (!isOk(songR) || !songR.value) return ok(false)
     const song = songR.value
 
