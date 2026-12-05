@@ -41,8 +41,7 @@ export interface SuggestionGroup {
 type SuggestCommand = 'searchSuggest' | 'hotSearch'
 
 /**
- * 插件命令的业务返回。主进程 plugin:invoke 仅做 Result 包装
- * （ok(插件原始返回) / fail(异常)），故 Result.value 即插件原始返回值。
+ * 插件命令的业务返回由 invokeResult 包成 Result，Result.value 即插件原始返回值。
  */
 interface PluginSuggestPayload {
     success?: boolean

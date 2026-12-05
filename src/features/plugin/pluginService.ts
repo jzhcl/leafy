@@ -13,7 +13,7 @@ import { rlog } from '@renderer/lib/log'
 
 /**
  * 拉取插件列表 / contributions 灌入 store（设置页展示用）。
- * 不再拉 commandMap：宿主不持有「谁能干什么」的插件域信息，由插件进程自行路由。
+ * 宿主不持有「谁能干什么」的插件域信息，由插件进程自行路由。
  */
 export async function loadPlugins(): Promise<number> {
     const [list, contributions] = await Promise.all([

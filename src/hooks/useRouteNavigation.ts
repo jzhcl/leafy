@@ -3,12 +3,11 @@ import { useRouter } from '@renderer/app/useRouter'
 import { useRouteHistoryStore } from '@renderer/store'
 
 /**
- * 栈驱动导航：后退/前进的目标取自自维护栈，而不是 navigate(-1)/(1) 这类浏览器历史 delta。
+ * 栈驱动导航：后退/前进的目标取自自维护栈，不使用浏览器历史 delta。
  *
- * 为什么必须如此：History API 无法删除中间某条历史记录，删除歌单后 /playlist/:id 在真实
- * 历史里仍然存在。改为按栈内目标导航后，被 remove 清掉的记录永远不可达。
- *
- * back/forward 只移动指针并返回目标路径，再由 router 按 path 渲染（replace 不新增历史）。
+ * 约束：History API 无法删除中间某条历史记录，删除歌单后 /playlist/:id 仍可能残留在真实历史里；
+ * 栈内目标已清掉的记录不可达。back/forward 只移动指针并返回目标路径，
+ * 再由 router 按 path 渲染（replace 不新增历史）。
  */
 export function useRouteNavigation() {
     const router = useRouter()

@@ -53,9 +53,8 @@ import { LP_EVENT } from '@shared/event'
 /**
  * 用户歌单详情页（路由 `/playlist/:id`）。
  *
- * 守卫：歌单不在 store（深链进入、或已被删除）→ 重定向 /recent，与旧版
- * PlaylistPlaceholder 的行为一致。命中则用 `key={playlistId}` 重挂载详情，
- * 这样切换歌单时列表、选区、编辑态等本地状态一并重置，无需手写清理。
+ * 守卫：歌单不在 store（深链进入、或已被删除）→ 重定向 /recent。命中则用 `key={playlistId}`
+ * 重挂载详情，这样切换歌单时列表、选区、编辑态等本地状态一并重置，无需手写清理。
  */
 export function PlaylistPage() {
     const { id } = useParams()
@@ -525,11 +524,9 @@ const EMPTY_PIC = ''
 
 /**
  * 草稿形态。封面只有一个字符串字段：在线地址（`http(s)`）与本地副本（`file://`）
- * 由 scheme 自我说明，不再需要 `{ url, path }` 双字段。
+ * 由 scheme 自我说明。
  *
- * 历史的坑：早期用「裸路径」单字符串时，编辑一个只有在线封面的歌单会把地址当成路径，
- * 经 `toFileUrl` 拼成 `file://https://…` 而封面失效。现在库里存的就是完整地址，
- * 只有「用户手选本地文件」这一处需要 `toFileUrl`，不会再踩。
+ * 库里存完整地址；只有「用户手选本地文件」这一处需要 `toFileUrl`。
  */
 interface EditForm {
     name: string

@@ -9,12 +9,12 @@
 |---|---|
 | `plugin.json` | 清单：id / 版本 / `main` 入口 / `contributions.commands` 声明 |
 | `index.mjs` | 入口：具名导出命令函数 + 可选 `activate(sdk)` |
-| `lp.d.ts` | 宿主注入 SDK 的契约草案（仅签名，宿主侧尚未实现） |
+| `lp.d.ts` | 宿主注入 SDK 的签名契约（仅签名与约束） |
 
-## 命令契约（已锁定，渲染端正在消费）
+## 命令契约
 
-`contributions.commands[].command` 必须有 `index.mjs` 的同名具名导出（多出的导出无所谓，
-宿主只按 `commandMap` 找命令）。宿主按 `commands[action]` 调用；缺失的命令直接报错，不静默返回空。
+`contributions.commands[].command` 必须有 `index.mjs` 的同名具名导出。宿主按清单声明调用；
+缺失的命令直接报错，不静默返回空。
 
 | 命令 | 入参 | 返回 |
 |---|---|---|
@@ -29,23 +29,15 @@
 - `search` 的 `isEnd` 可省略，渲染端按「本页条数 < pageSize」推断；服务端不满页的分页插件请显式给 `isEnd`，否则会被误判到底。
 - `success: false` 是渲染端兼容字段，只用于表示「无结果」，不要拿它传业务错误。
 
-## 当前宿主实现状态（重要）
+## 宿主能力边界
 
-插件进程 `plugin-host/host.mjs` **目前只做发现**：读 `plugin.json` 拼 `PluginInfo`、
-聚合 `contributions` 和 `commandMap`。它**还不会**：
-
-1. `import` 插件的 `main` 并执行命令（`plugin:invoke` 为空壳）；
-2. 注入 `lp` SDK（渲染端 handler 已写好，但缺插件进程 → 主进程 → 渲染端的 RPC 桥）；
-3. 提供 `views` 的 `entryUrl`（`contributions()` 当前恒返 `views: []`）。
-
-所以本模板是**契约的参考实现**：结构、字段、返回值都按渲染端真实消费点写好，
-等宿主补上加载层即可运行，不需要改插件侧代码。
+- 宿主只调用 `contributions.commands` 声明的命令，未声明的导出不会被调用。
+- 加载入口后调一次 `activate(sdk)`；SDK 方法可能不可用，插件侧用可选链调用。
+- `contributions.views` 为空时，视图类 SDK 不可用。
 
 ## 设计语义
 
-- **契约命令**（宿主指定调用）而非自由注册的 service：leafy 的 `search` / `hotSearch` 都是
-  宿主拥有流程、插件提供片段，与 magpie 的 `search` hook 同构。
-- **一次性注入上下文**：`activate(sdk)` 在加载时调一次，后续命令从闭包持有 SDK；
-  每次调用只传业务参数，不重复传上下文（同 magpie，区别于 deepseek 的胖 ctx）。
+- **契约命令**：宿主拥有流程，插件提供片段；命令由清单声明，宿主按名调用。
+- **一次性注入上下文**：`activate(sdk)` 在加载时调一次，后续命令从闭包持有 SDK。
 - **无中心化 SDK 包**：`lp` 由宿主注入，插件不 import 任何 leafy 模块；`lp.d.ts`
   只做类型提示，运行期由宿主提供。

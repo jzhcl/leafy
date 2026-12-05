@@ -1,7 +1,7 @@
 declare global {
     interface Window {
         api: {
-            /** 裸值，永远成功（isFileExist/window/log/plugin:invoke 等）。 */
+            /** 裸值调用：不做 Result 包装（isFileExist / window / log 等）。 */
             invoke: <T = unknown>(channel: string, ...args: unknown[]) => Promise<T>
 
             /** Result 包装，可能失败（fileIO/DB/parseAudioMetadata 等）。 */

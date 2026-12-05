@@ -94,8 +94,8 @@ CREATE TABLE IF NOT EXISTS download_records
     `updated_at` TEXT DEFAULT (datetime('now', 'localtime'))  -- 更新时间
 );
 
--- 注意：插件不再有表。插件清单 / 启用状态 / 存储全部由插件进程自己管
--- （<插件目录>/plugin.json 与 plugins.json），宿主不保存任何插件数据。
+-- 插件清单 / 启用状态 / 存储由插件进程持有（<插件目录>/plugin.json 与 plugins.json），
+-- 宿主不保存任何插件数据。
 
 -- ============================================================
 -- 索引

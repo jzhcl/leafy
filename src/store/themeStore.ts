@@ -138,7 +138,7 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => ({
     loading: false,
 
     load: async () => {
-        // 主题目录来自渲染端设置（`path.themesDir`），不再向主进程要完整路径。
+        // 主题目录来自渲染端设置（`path.themesDir`）。
         set({ customDir: useSettingsStore.getState().settings['path.themesDir'] })
         await get().refresh()
     },

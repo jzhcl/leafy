@@ -86,7 +86,7 @@ interface DownloadItemProps {
     disabled: boolean
     /** 单选目标的可选音质；不足两项时不展开子菜单 */
     qualityOptions?: { type: Quality; size?: string | number }[]
-    /** 选中音质（不传＝推荐音质）。当前不接下载实现 */
+    /** 选中音质（不传＝推荐音质）。 */
     onSelect?: (quality?: Quality) => void
 }
 

@@ -4,9 +4,6 @@ import { toMediaUrl } from '@renderer/lib/utils'
 /**
  * 封面地址：一律是可直接渲染的字符串（在线 `http(s)` 地址或本地 `file://` 副本）。
  *
- * 历史上存在过三种形态（歌曲对象 `{url,path}` / 插件裸 URL），如今 `songs.pic` 与
- * `playlists.pic` 都已收敛成字符串，这里只保留一种形状，不再做形态分支与候选回退。
- *
  * 存储格式与渲染格式分离：库里存 `file://`，喂给 `<img>` 之前过一道 `toMediaUrl`
  * 转成 asset 协议 —— Tauri 的 WebView 拒绝从 http 源加载 `file://` 子资源。
  */

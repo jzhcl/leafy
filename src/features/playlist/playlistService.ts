@@ -196,7 +196,7 @@ function playlistLabel(playlistId: string): string {
 /**
  * 打乱歌单内歌曲顺序
  *
- * 不 emit `PLAYLIST.SONG_POSITIONS_UPDATED`：该事件目前没有监听者，打乱也只有一个触发源。
+ * 调用方自行 reload；这里不 emit `PLAYLIST.SONG_POSITIONS_UPDATED`。
  */
 export async function shufflePlaylistSongs(playlistId: string) {
     const r = await dbShufflePlaylistSongs(playlistId)

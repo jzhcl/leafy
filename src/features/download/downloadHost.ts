@@ -7,15 +7,11 @@ import { rlog } from '@renderer/lib/log'
 /**
  * 渲染端的下载队列（宿主只提供「把 URL 写成文件」的原语，见 `src-tauri/src/download.rs`）。
  *
- * 为什么要放在这里：队列、并发、重试、文件名、记录都是业务，按项目的分工不该进 Rust。
- * 基线里这一层在 Electron 主进程，移植时整块搬到了这里 —— 对外仍是 `download:*` 七条通道，
- * 所以 `features/download/*` 与两个页面一行都不用改。
- *
- * 进度不靠事件：渲染端本来就每 250ms 轮询 `download:list`，这里在同一个节拍上向 Rust 取一次
- * 逐任务状态（`download_status`）合并，与基线「主进程不推进度」的行为一致。
+ * 队列、并发、重试、文件名、记录都是业务，留在渲染端；Rust 只做落盘。
+ * 进度靠 250ms 轮询 `download:list` 时顺带取一次 Rust 的逐任务状态（`download_status`）合并。
  */
 
-/** 与基线一致：同时最多 3 个在跑 */
+/** 同时最多 3 个在跑 */
 const MAX_CONCURRENT = 3
 /** 轮询节拍：取 Rust 侧的字节数/阶段 */
 const POLL_MS = 250

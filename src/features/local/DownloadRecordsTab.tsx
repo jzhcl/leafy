@@ -123,7 +123,7 @@ export function DownloadRecordsTab({ onRecordsChanged }: DownloadRecordsTabProps
     useEvent(LP_EVENT['DOWNLOAD.FAILED'], () => void reloadRecords())
     useEvent(LP_EVENT['DOWNLOAD.TASK_ADDED'], () => void reloadRecords())
 
-    // 任务按 id 建索引：原先每条记录 `tasks.find(...)`，记录 × 任务是 O(N×M)
+    // 任务按 id 建索引，避免按记录逐条 find
     const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t] as const)), [tasks])
     const rows = useMemo<RecordRow[]>(
         () =>
