@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "netease-cloud-music",
+      "name": "网易云音乐",
+      "aliases": ["netease", "ncm"],
+      "path": "packages/netease",
+      "version": "0.1.0",
+      "description": "基于 @neteasecloudmusicapienhanced/api 的网易云音源插件",
+      "author": "leafy",
+      "dependencies": {
+        "@neteasecloudmusicapienhanced/api": "4.41.1"
+      }
+    },
+    {
+      "id": "qq-music",
+      "name": "QQ音乐",
+      "aliases": ["qq"],
+      "path": "packages/qq-music",
+      "version": "0.1.0",
+      "description": "QQ 音乐音源：搜索 / 热搜 / 搜索建议 / 取链 / 歌词",
+      "author": "jzhcl",
+      "dependencies": {
+        "axios": "1.9.0"
+      }
+    }
+  ]
+}

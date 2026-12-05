@@ -64,5 +64,31 @@ declare namespace leafy {
                 providers: { [key: string]: { enabled: boolean } }
             }
         }
+
+        /** 索引里的一条插件（尚未安装，供安装列表与安装流程用） */
+        interface CatalogEntry {
+            id: string
+            name: string
+            version: string
+            /** 在插件仓库里的相对目录 */
+            path: string
+            description?: string
+            author?: string
+            /** 除 id / name 外可用来指代该插件的短名 */
+            aliases: string[]
+            /** 安装时要装进插件目录的依赖（包名 → 版本） */
+            dependencies: { [name: string]: string }
+        }
+
+        /** __catalog() 的返回 */
+        interface Catalog {
+            /** 取自哪一层：远端 / 磁盘缓存 / 内嵌快照 */
+            origin: 'remote' | 'cache' | 'builtin'
+            source: string
+            version: number
+            plugins: CatalogEntry[]
+            /** 拿不到新鲜远端索引时的原因；origin 为 remote 时为 null */
+            error: string | null
+        }
     }
 }
