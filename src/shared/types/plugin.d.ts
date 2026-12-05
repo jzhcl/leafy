@@ -20,68 +20,6 @@ interface PluginMenuContribution {
     icon?: string
 }
 
-/**
- * 插件视图贡献点。
- * 所有「插件作者写的 HTML 嵌入宿主」统称 View，由 container 决定渲染位置：
- * - modal：Modal 弹层
- * - settings：设置路由（/settings/plugin-settings/:id?view=<viewId>）
- * entryUrl 为 entry 经插件目录解析后的绝对 file:// URL（运行时注入，渲染端零路径处理）。
- */
-interface PluginViewContribution {
-    /** 视图唯一 ID（插件内全局唯一），建议命名空间：xxx.modal / xxx.settings */
-    id: string
-    /** UI 语义标题（Modal 标题 / 页面标题 / 导航 label） */
-    title?: string
-    /** 入口 HTML 相对插件目录路径 */
-    entry: string
-    /** 渲染位置 */
-    container: 'modal' | 'settings'
-    /** 仅 modal：面板尺寸，缺省 480×360 */
-    size?: { width: number; height: number }
-    /** 仅 modal：是否允许 ESC / 点遮罩关闭，缺省 true */
-    escClose?: boolean
-    /** 运行时注入：归属插件 ID（由 getContributions / getPlugins 聚合时补） */
-    pluginId: string
-    /** 运行时注入：entry 经插件目录解析后的绝对 file:// URL（渲染端零路径处理） */
-    entryUrl: string
-}
-
-/** lp.ui.showView() 运行时选项（仅 modal 生效） */
-interface PluginShowViewOptions {
-    /** 是否允许按 ESC / 点遮罩关闭视图。缺省回退到 manifest 的 views[].escClose，再缺省 true */
-    escClose?: boolean
-    /** 初始载荷：iframe 触发 onLoad 后由宿主随 lp:init 下发给视图（需可结构化克隆） */
-    data?: unknown
-}
-
-/** lp.ui.showView() / lpView.open() 的结果 */
-type ShowViewResult =
-    | { status: 'opened'; reused?: true }
-    | {
-          status: 'rejected'
-          reason: 'occupied' | 'unknown-view'
-          occupant?: { pluginId: string; viewId: string }
-      }
-
-/** lp.ui.closeView() / lpView.close() 的结果 */
-type CloseViewResult =
-    | { status: 'closed' }
-    | { status: 'rejected'; reason: 'not-open' | 'not-closable' }
-
-/** 视图被动关闭的原因（广播给插件后端） */
-type ViewCloseReason = 'user' | 'api' | 'view'
-
-/** 跨边界的统一事件结构（视图 ⇄ 插件后端） */
-interface ViewEvent<P = unknown> {
-    action: string
-    payload: P
-    /** 归属插件 */
-    pluginId: string
-    /** 来源视图（后端侧）/ 目标视图（视图侧） */
-    viewId: string
-    /** 宿主打的戳 */
-    timestamp: number
-}
 
 interface PluginProviderContribution {
     /** 目标插件 ID */
@@ -122,11 +60,10 @@ interface PluginManifest {
         commands?: PluginCommandContribution[]
         providers?: PluginProviderContribution[]
         menus?: PluginMenuContribution[]
-        views?: PluginViewContribution[]
     }
 }
 
-/** 运行时插件信息 = manifest + 数据库持久状态，由 PluginHost.getPlugins() 返回给 renderer */
+/** 运行时插件信息 = manifest + 持久化状态，由插件进程 __list 返回给渲染端 */
 interface PluginInfo {
     id: string
     name: string
@@ -150,8 +87,8 @@ interface PluginInfo {
     commands: PluginCommandContribution[]
     /** 该插件声明的 Provider 列表 */
     providers: PluginProviderContribution[]
-    /** 该插件声明的视图列表（含运行时注入的 entryUrl） */
-    views?: PluginViewContribution[]
+    /** 插件目录下存在 page.html 时，其绝对路径；渲染端转 asset:// 加载 */
+    pagePath?: string
     /** 命令与 Provider 启停配置 */
     config: PluginConfig
 }

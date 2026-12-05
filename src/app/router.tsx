@@ -42,7 +42,7 @@ export const router = createHashRouter([
                     { path: 'hotkey', element: <HotkeySetting /> },
                     { path: 'plugin', element: <PluginSetting /> },
                     { path: 'about', element: <AboutSetting /> },
-                    // 动态插件设置子页：渲染插件 contributions.views 中 container==='settings' 的视图（?view=<viewId> 指定具体视图）。
+                    // 插件设置页：渲染插件目录下的 page.html（一个插件只有一个页面）
                     { path: 'plugin-settings/:id', element: <PluginSettingsView /> },
                 ],
             },

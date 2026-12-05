@@ -1,44 +1,55 @@
 /**
- * leafy 宿主注入给插件的 SDK —— 仅签名与约束，不写实现。
- *
- * 所有方法返回 Promise，失败走 reject，不吞错。SDK 方法可能不可用，插件侧用可选链调用。
+ * 插件进程注入的 ctx / sdk 签名 —— 仅契约，不写实现。
  */
-declare interface LeafyPluginSdk {
-    /** 写一条插件日志 */
-    log(level: 'log' | 'info' | 'warn' | 'error' | 'debug', ...args: string[]): Promise<void>
-    /** 弹一条 UI 消息 */
-    message(type: 'info' | 'success' | 'warn' | 'error', text: string): Promise<void>
 
-    ui: {
-        /**
-         * 打开插件声明的视图。viewId 必须在 manifest.contributions.views 里存在，
-         * 否则返回 rejected。
-         */
-        showView(viewId: string, options?: PluginShowViewOptions): Promise<ShowViewResult>
-        closeView(viewId: string): Promise<CloseViewResult>
-        /** 向视图单向推送；payload 需可结构化克隆 */
-        send(viewId: string, action: string, payload?: unknown): Promise<void>
-        /** 向视图请求数据；视图未挂载时立即 reject，不会干等超时 */
-        request(viewId: string, action: string, payload?: unknown): Promise<unknown>
-    }
+declare interface PluginLogger {
+    info(...args: unknown[]): void
+    warn(...args: unknown[]): void
+    error(...args: unknown[]): void
+    debug(...args: unknown[]): void
+}
 
-    song: {
-        /** 入参形状见 LP.Plugin.Song；pluginId 由宿主按来源注入 */
-        create(song: LP.Plugin.Song): Promise<{ id: string }>
-        update(id: string, patch: Partial<LP.Plugin.Song>): Promise<true>
-        delete(id: string): Promise<void>
-    }
+declare interface PluginStorage {
+    get(key: string): Promise<unknown>
+    set(key: string, value: unknown): Promise<void>
+    delete(key: string): Promise<void>
+    keys(): Promise<string[]>
+}
 
-    lyric: {
-        update(songId: string, lyric: Partial<LP.SongLyric>): Promise<true>
-    }
+declare interface PluginSdk {
+    /** 按插件隔离的本地键值存储，落盘在 ctx.paths.dataDir */
+    storage: PluginStorage
+}
 
-    playlist: {
-        create(playlist: LP.Plugin.Playlist): Promise<{ id: string }>
-        delete(id: string): Promise<true>
-        /** 含内置「我喜欢」（id = 'liked'） */
-        getAll(): Promise<LP.Plugin.PlaylistInfo[]>
-        addSong(playlistId: string, songId: string): Promise<true>
-        removeSong(playlistId: string, songId: string): Promise<true>
+declare interface PluginProviderOptions {
+    /** 越高越优先；缺省 0 */
+    priority?: number
+    /** 与命令 handler 同形：一个 args 对象 */
+    handler: (args: unknown) => unknown
+}
+
+declare interface PluginContext {
+    pluginId: string
+    name: string
+    version: string
+    /** 插件目录（只读资源） */
+    dirPath: string
+    paths: {
+        pluginDir: string
+        /** 插件可写数据目录，storage 落在这里 */
+        dataDir: string
     }
+    /** 已带 pluginId 的 scoped logger，日志进入按天文件 */
+    logger: PluginLogger
+    /**
+     * 注册命令：命令名必须在 plugin.json 的 contributions.commands 中声明，
+     * 重复注册或未声明会抛错，setup 因此失败。
+     */
+    registerCommand(command: string, handler: (args: unknown) => unknown): void
+    /**
+     * 注册 provider：目标与命令必须在 contributions.providers 中声明。
+     * targetPluginId 对应清单里的 targetPlugin 字段。
+     */
+    registerProvider(targetPluginId: string, command: string, options: PluginProviderOptions): void
+    sdk: PluginSdk
 }

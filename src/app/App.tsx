@@ -8,7 +8,6 @@ import { usePlayOverlayStore, useSettingsStore, useRouteHistoryStore } from '@re
 import { NAVBAR_EXPAND_THRESHOLD } from '@renderer/lib/constants'
 import { initMessageHandler } from '@renderer/lib/message'
 import { MessageHost } from '@renderer/components/ui/MessageHost'
-import { ViewHost } from '@renderer/features/plugin/ViewHost'
 import { initLyricEngine } from '@renderer/features/lyrics/engine'
 import { initMediaSession } from '@renderer/features/player/mediaSession'
 import { useLyricSync } from '@renderer/features/desktopLyric/useLyricSync'
@@ -103,7 +102,6 @@ export function App() {
             </div>
 
             <MessageHost/>
-            <ViewHost/>
             <UpdateHost/>
             <LocationSync/>
             {/* 播放页是全屏浮层、不占路由 */}

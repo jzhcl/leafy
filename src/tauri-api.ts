@@ -1,7 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { isAllowedChannel, isKnownTopic } from '@shared/topic'
-import { callPluginHost, listPlugins, pluginDir as pluginHostDir } from '@renderer/plugin-client'
 import { onLocal } from '@renderer/lib/localEvents'
 import {
     hostAdd,
@@ -80,10 +79,7 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'settings:get': ['key'], 'settings:set': ['key', 'value'], 'tray:updateState': ['patch'],
     'trayMenuWindow:getState': [], 'trayMenuWindow:hide': [],
     'log:forward': ['level', 'message'], 'update:check': [], 'update:install': [],
-    // 插件业务调用：经管家透明转发，渲染端不接触 port/token（见 plugin_host.rs）
-    'pluginHost:call': ['method', 'params'],
-    // download:* 与 plugin:* 不在这里登记 —— 它们由 downloadHostChannel / pluginHostChannel
-    // 在渲染端直接处理（Rust 只给原语，见 download.rs 与 plugin_host.rs）
+    // download:* 不在这里登记 —— 由 downloadHostChannel 在渲染端直接处理（Rust 只给原语）
     // 更新
     'update:download': [], 'update:getState': [], 'update:getChangelog': ['fromVersion', 'inclusive'],
     // 托盘歌词位图（仅 macOS）
@@ -113,39 +109,6 @@ const buildPayload = (channel: string, args: unknown[]): Record<string, unknown>
 }
 
 /**
- * 插件通道分流：`plugin:*` 走管家转发 —— 业务仍在 Node 进程里，连接与进程生死归 Rust。
- * 这里只做通道名到业务 method 的映射，不解析参数、不碰连接信息（见 `plugin_host.rs`）。
- *
- * 尚未由插件进程实现的操作明确抛错（`invokeResult` 会收口成 {success:false,error}），
- * 不要静默返回空值，否则调用方分不清「没有结果」和「功能没做」。
- */
-async function pluginHostChannel<T>(channel: string, args: unknown[]): Promise<T> {
-    switch (channel) {
-        case 'plugin:list':
-            return (await listPlugins()) as T
-        case 'plugin:dir':
-            return (await pluginHostDir()) as T
-        case 'plugin:contributions':
-            return (await callPluginHost<T>('plugin.contributions')) as T
-        // 领域方法：宿主只发请求，聚合 / 状态判断 / provider 链都在插件进程
-        case 'plugin:search':
-        case 'plugin:searchSuggest':
-        case 'plugin:hotSearch':
-        case 'plugin:getSongLink':
-        case 'plugin:getSongLyric':
-            return await callPluginHost<T>(channel.slice('plugin:'.length), args[0] ?? null)
-        // 配置命令：插件进程改完立即生效，宿主不缓存状态（method 带 plugin: 前缀）
-        case 'plugin:setEnabled':
-        case 'plugin:setCommandEnabled':
-        case 'plugin:setProviderEnabled':
-        case 'plugin:uninstall':
-            return await callPluginHost<T>(channel, args[0] ?? null)
-        default:
-            throw new Error(`插件进程尚未实现 ${channel}（参数 ${args.length} 个）`)
-    }
-}
-
-/**
  * 下载通道分流：`download:*` 不走 Rust —— 队列与状态机在渲染端（`downloadHost`），
  * Rust 只提供「把 URL 写成文件」的原语（`download_start` / `_control` / `_status` / `_image`）。
  */
@@ -172,7 +135,6 @@ async function downloadHostChannel<T>(channel: string, args: unknown[]): Promise
 
 /** 裸值调用：命令 reject 时按通道契约收口或抛。 */
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
-    if (channel.startsWith('plugin:')) return pluginHostChannel<T>(channel, args)
     if (channel.startsWith('download:')) return downloadHostChannel<T>(channel, args)
     const logLevel = LOG_LEVELS[channel]
     if (logLevel) {

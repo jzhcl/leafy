@@ -2,20 +2,12 @@ import { useEffect, useState } from 'react'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Icon } from '@renderer/components/Icon'
 import { Modal } from '@renderer/components/ui/Modal'
-import { usePlugins } from '@renderer/features/plugin/usePlugin'
 import { PluginIcon } from '@renderer/features/plugin/PluginIcon'
-import {
-    togglePlugin,
-    removePlugin,
-    togglePluginCommand,
-    togglePluginProvider,
-} from '@renderer/features/plugin/pluginService'
-import { pluginDir } from '@renderer/lib/plugin'
+import { pluginClient } from '@renderer/lib/plugin-client'
 import { openDirInExplorer } from '@renderer/lib/file'
 import { getPluginDataStats, type PluginDataStats } from '@renderer/lib/db'
 import { openExternal } from '@renderer/lib/system'
 import { message } from '@renderer/lib/message'
-import { isOk } from '@shared/result'
 
 const STATE_META: Record<PluginState, { label: string; tone: string }> = {
     active: { label: '运行中', tone: 'active' },
@@ -88,7 +80,17 @@ function getDataSummary(stats: PluginDataStats): string {
 }
 
 export function PluginSetting() {
-    const plugins = usePlugins()
+    // 进入页面请求插件清单；开关操作后重新请求以反映服务端状态
+    const [plugins, setPlugins] = useState<PluginInfo[]>([])
+    const refresh = async () => {
+        try {
+            const r = await pluginClient.request<{ plugins: PluginInfo[] }>('__list')
+            setPlugins(r.plugins ?? [])
+        } catch {
+            setPlugins([])
+        }
+    }
+    useEffect(() => { void refresh() }, [])
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [busy, setBusy] = useState(false)
 
@@ -127,7 +129,7 @@ export function PluginSetting() {
 
     /** 打开插件目录 */
     const handleOpenDir = async () => {
-        const dir = await pluginDir()
+        const dir = await pluginClient.request<string>('__dir')
         if (!dir) {
             return
         }
@@ -135,11 +137,13 @@ export function PluginSetting() {
     }
 
     const handleTogglePlugin = async (p: PluginInfo, enabled: boolean) => {
-        await togglePlugin(p.id, enabled)
+        await pluginClient.request('__setEnable', { pluginId: p.id, enable: enabled })
+        await refresh()
     }
 
     const handleToggleCommand = async (p: PluginInfo, command: string, enabled: boolean) => {
-        await togglePluginCommand(p.id, command, enabled)
+        await pluginClient.request('__setCommandEnable', { pluginId: p.id, command, enable: enabled })
+        await refresh()
     }
 
     const handleToggleProvider = async (
@@ -148,7 +152,10 @@ export function PluginSetting() {
         command: string,
         enabled: boolean,
     ) => {
-        await togglePluginProvider(p.id, targetPlugin, command, enabled)
+        await pluginClient.request('__setProviderEnable', {
+            providerPluginId: p.id, targetPluginId: targetPlugin, command, enable: enabled,
+        })
+        await refresh()
     }
 
     const openConfirm = (p: PluginInfo) => {
@@ -158,11 +165,17 @@ export function PluginSetting() {
 
     const handleUninstall = async (p: PluginInfo) => {
         setBusy(true)
-        const r = await removePlugin(p.id)
-        setBusy(false)
-        setConfirmOpen(false)
-        if (isOk(r)) message.success(`已卸载插件「${p.name}」`)
-        else message.error(`卸载插件「${p.name}」失败：${r.error}`)
+        try {
+            await pluginClient.request('__uninstall', { pluginId: p.id })
+            await refresh()
+            message.success(`已卸载插件「${p.name}」`)
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err)
+            message.error(`卸载插件「${p.name}」失败：${reason}`)
+        } finally {
+            setBusy(false)
+            setConfirmOpen(false)
+        }
     }
 
     const handleOpenHome = async (url?: string) => {

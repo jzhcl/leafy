@@ -7,37 +7,53 @@
 
 | 文件 | 作用 |
 |---|---|
-| `plugin.json` | 清单：id / 版本 / `main` 入口 / `contributions.commands` 声明 |
-| `index.mjs` | 入口：具名导出命令函数 + 可选 `activate(sdk)` |
-| `lp.d.ts` | 宿主注入 SDK 的签名契约（仅签名与约束） |
+| `plugin.json` | 清单：id / 版本 / `main` 入口 / `contributions` 声明 |
+| `index.mjs` | 入口：`setup(ctx)` 里注册命令 / provider，返回可选 `dispose()` |
+| `lp.d.ts` | 宿主注入 `ctx` / `sdk` 的签名契约（仅签名，运行期由宿主提供） |
 
 ## 命令契约
 
-`contributions.commands[].command` 必须有 `index.mjs` 的同名具名导出。宿主按清单声明调用；
-缺失的命令直接报错，不静默返回空。
+宿主加载入口后调用一次 `setup(ctx)`；插件通过 `ctx.registerCommand(name, handler)` 注册能力。
+注册名必须在 `plugin.json` 的 `contributions.commands` 中声明，未声明或重复注册会让 `setup` 失败。
 
-| 命令 | 入参 | 返回 |
+**handler 统一收一个 `args` 对象**（不是位置参数），provider handler 同形：
+
+| 命令 | args | 返回 |
 |---|---|---|
-| `search` | `(query, { page, pageSize })` | `{ songs: Song[], total, isEnd }`（或 `Song[]`） |
-| `searchSuggest` | `(keyword)` | `{ items: string[] }` |
-| `hotSearch` | `()` | `{ items: string[] }` |
-| `getSongLink` | `(meta, { quality })` | URL 字符串或 `{ [quality]: url }` |
-| `getSongLyric` | `(meta)` | `{ lyric, tlyric?, klyric?, rlyric? }`；无歌词返回 `{ success: false }` |
+| `search` | `{ keyword, page, pageSize }` | `{ songs: Song[], total, isEnd }`（或 `Song[]`） |
+| `searchSuggest` | `{ keyword }` | `{ items: string[] }` |
+| `hotSearch` | `{}` | `{ items: string[] }` |
+| `getSongLink` | `{ meta, quality }` | URL 字符串或 `{ [quality]: url }` |
+| `getSongLyric` | `{ meta }` | `{ lyric, tlyric?, klyric?, rlyric? }`；无歌词返回 `{ success: false }` |
 
 约束：
-- `Song` 的 `pluginId` **不要自己填**，渲染端按来源插件回填；漏填会导致落库 `plugin_id` 为 NULL。
-- `search` 的 `isEnd` 可省略，渲染端按「本页条数 < pageSize」推断；服务端不满页的分页插件请显式给 `isEnd`，否则会被误判到底。
-- `success: false` 是渲染端兼容字段，只用于表示「无结果」，不要拿它传业务错误。
+- `Song` 的 `pluginId` **不要自己填**，渲染端按来源插件回填。
+- `search` 的 `isEnd` 可省略，渲染端按「本页条数 < pageSize」推断；不满页的分页插件请显式给 `isEnd`。
+- `success: false` 只用于「无结果」，不要拿它传业务错误。
 
-## 宿主能力边界
+## Provider（增强链）
 
-- 宿主只调用 `contributions.commands` 声明的命令，未声明的导出不会被调用。
-- 加载入口后调一次 `activate(sdk)`；SDK 方法可能不可用，插件侧用可选链调用。
-- `contributions.views` 为空时，视图类 SDK 不可用。
+先在 `plugin.json` 的 `contributions.providers` 声明，再在 `setup` 里注册：
 
-## 设计语义
+```js
+ctx.registerProvider('qq-music', 'getSongLink', {
+    priority: 10,
+    handler: ({ meta, quality }) => `https://example.invalid/upstream/${meta.id}`,
+})
+```
 
-- **契约命令**：宿主拥有流程，插件提供片段；命令由清单声明，宿主按名调用。
-- **一次性注入上下文**：`activate(sdk)` 在加载时调一次，后续命令从闭包持有 SDK。
-- **无中心化 SDK 包**：`lp` 由宿主注入，插件不 import 任何 leafy 模块；`lp.d.ts`
-  只做类型提示，运行期由宿主提供。
+清单字段名为 `targetPlugin`，注册参数名为 `targetPluginId`，指同一个东西。
+链解析由插件进程按 `priority` 降序尝试，provider 失败或被禁用后回退到原命令。
+
+## ctx 与 sdk
+
+- `ctx` 提供 `pluginId` / `name` / `version`、`paths.pluginDir`（只读资源）、`paths.dataDir`（可写）、
+  `logger`（scoped，进按天日志）、`registerCommand` / `registerProvider`。
+- `ctx.sdk` 提供 `storage`（按插件隔离的本地键值存储）。
+- `lp.d.ts` 只声明实际提供的 SDK 能力。
+
+## 生命周期
+
+- 插件按需激活；`setup(ctx)` 只调一次，注册结果保存在实例里。
+- 停用插件 / 宿主关闭时会调用 `dispose()`（若提供），有 5 秒上限；出错只记 WARN，不拦停用。
+- `setup` 失败会缓存错误并快速失败；重新启用插件才新建实例。

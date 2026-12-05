@@ -14,8 +14,7 @@ import { initTheme } from '@renderer/hooks/useTheme'
 import { createPlaylist, trimSongPlayedStats } from '@renderer/lib/db'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { loadAllPlaylists } from '@renderer/features/playlist/playlistService'
-import { initPluginIpc } from '@renderer/features/plugin/pluginIpc'
-import { callPluginHost } from '@renderer/plugin-client'
+import { pluginClient } from '@renderer/lib/plugin-client'
 import { restorePlayback } from '@renderer/features/player/player'
 import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
@@ -113,10 +112,6 @@ async function initBeforeUi(): Promise<void> {
     await step('初始化下载', initDownload)
     // 首启可能刚创建「我喜欢」歌单，随后一次性加载全部歌单到 store —— 导航栏/歌单页首帧要读。
     await step('加载歌单', loadAllPlaylists, (n) => `${n} 个（不含「我喜欢」）`)
-    // 插件：只注册推送监听（sdk-invoke / console / panel），不拉列表 ——
-    // 插件数据由插件进程持有，等真正用到（搜索 / 取链 / 歌词 / 打开设置页）才现问。
-    initPluginIpc()
-    rlog.info('[startup] 插件 IPC 已注册')
 }
 
 /**
@@ -134,10 +129,10 @@ function initAfterUi(): void {
     // 启动清理超额播放记录（把历史播放记录控制在上限内）。
     void trimSongPlayedStats()
     rlog.debug('[startup] 后台：播放记录裁剪已派发')
-    // 插件进程：设置开着就发一次普通 ping 预热；何时拉起、怎么重连全由管家决定，
-    // 渲染端不持有连接信息。关掉时第一次真正调用 plugin:* 会由管家按需拉起。
+    // 插件进程预热：设置开启时发一次 __ping；拉起与重连由 Rust 管家决定。
+    // 未开启时，首次插件请求由管家按需拉起。
     if (useSettingsStore.getState().settings['plugin.autoStart']) {
-        void callPluginHost('ping').catch((err) => rlog.warn(`[plugin] 插件进程预热失败：${String(err)}`))
+        void pluginClient.request('__ping').catch((err) => rlog.warn(`[plugin] 插件进程预热失败：${String(err)}`))
         rlog.debug('[startup] 后台：插件进程预热请求已派发')
     }
     // 本地文件检查：启动时扫一次（节流档位取设置）。

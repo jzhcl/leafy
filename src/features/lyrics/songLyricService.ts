@@ -1,8 +1,8 @@
 import { createSongLyric, getSongLyricBySongId, updateSongLyric } from '@renderer/lib/db'
 import { parseAudioMetadata, type AudioLyricTag } from '@renderer/lib/audio'
 import { readLyricFile } from '@renderer/lib/lyricFile'
-import { pluginGetSongLyric } from '@renderer/lib/plugin'
-import { ok, isOk } from '@shared/result'
+import { pluginClient } from '@renderer/lib/plugin-client'
+import { ok, fail, isOk } from '@shared/result'
 import { formatDate } from '@shared/format'
 
 
@@ -44,7 +44,7 @@ export async function saveSongLyric(songId: string, data: Partial<Omit<LP.SongLy
           })
 }
 
-/** 插件返回对象由 invokeResult 包成 Result，Result.value 即插件原始返回值。 */
+/** 插件返回对象即响应数据本身；请求失败收口成 Result 交给上层。 */
 type PluginLyricPayload = LP.Plugin.SongLyric & { success?: boolean }
 
 /**
@@ -107,10 +107,15 @@ async function fetchLocalLyric(song: LP.Song): Promise<Partial<LP.SongLyric> | n
 
 /** 在线歌曲：向来源插件要歌词。插件侧标记失败时返回 null（当作「这首歌没有歌词」）。 */
 async function fetchPluginLyric(song: LP.Song): Promise<Result<Partial<LP.SongLyric> | null>> {
-    const r = await pluginGetSongLyric<PluginLyricPayload>(song.pluginId, song.meta ?? {})
-    if (!isOk(r)) return r
-
-    const payload = r.value
+    let payload: PluginLyricPayload
+    try {
+        payload = await pluginClient.request<PluginLyricPayload>('getSongLyric', {
+            pluginId: song.pluginId,
+            meta: song.meta ?? {},
+        })
+    } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err))
+    }
     if (!payload || payload.success === false) return ok(null)
 
     return ok({
