@@ -120,8 +120,7 @@ fn forward_logs<R: BufRead>(reader: &mut R, app_data: &std::path::Path) {
     }
 }
 
-/// Node 可执行文件：优先系统 node（版本由 host 侧自检）；没有就报「未找到运行时」，
-/// 后续接「按需下载」时在这里补一条下载目录的回退。
+/// Node 可执行文件：优先系统 node（版本由 host 侧自检）；没有就报「未找到运行时」。
 fn resolve_node() -> Option<PathBuf> {
     let probe = Command::new("node")
         .arg("--version")
@@ -197,7 +196,7 @@ fn spawn(paths: &HostPaths) -> CmdResult<HostProc> {
     let stdout_log_dir = paths.app_data.clone();
 
     // 读握手行：放到线程里，避免 host 启动异常时把调用方永久挂住。
-    // 握手之后的 stdout 不再丢弃 —— 插件代码日后往 stdout 打日志也能被看到。
+    // 握手之后的 stdout 继续转发，插件代码往 stdout 打日志也能被看到。
     let (tx, rx) = mpsc::channel::<Result<String, String>>();
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
@@ -562,7 +561,7 @@ mod tests {
         let mut proc = spawn(&paths).expect("应能拉起插件进程并读到握手行");
         assert!(proc.ready.ready, "握手行 ready 应为 true");
         assert!(proc.ready.port > 0, "端口应已分配");
-        // 协议 2 = 插件进程作为服务端，提供领域方法与状态管理（不再是纯发现）
+        // 协议 2 = 插件进程作为服务端，提供领域方法与状态管理
         assert_eq!(proc.ready.protocol, 2);
         assert!(!proc.ready.token.is_empty());
         assert!(alive(&mut proc), "刚拉起的进程应存活");

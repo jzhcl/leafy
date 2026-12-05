@@ -1,20 +1,18 @@
 /**
- * leafy 宿主注入给插件的 SDK —— 契约草案，宿主侧尚未实现。
+ * leafy 宿主注入给插件的 SDK —— 仅签名与约束，不写实现。
  *
- * 这里只声明签名与约束，不写实现；action 名对应渲染端已写好的 handler
- * （src/features/plugin/pluginIpc.ts 的 handleSdkInvoke）。
- * 宿主实现时应保证：所有方法返回 Promise，失败走 reject，不吞错。
+ * 所有方法返回 Promise，失败走 reject，不吞错。SDK 方法可能不可用，插件侧用可选链调用。
  */
 declare interface LeafyPluginSdk {
-    /** 宿主侧已实现：把日志打到渲染端 devtools 与按天日志 */
+    /** 写一条插件日志 */
     log(level: 'log' | 'info' | 'warn' | 'error' | 'debug', ...args: string[]): Promise<void>
-    /** 宿主侧已实现：弹一条 UI 消息 */
+    /** 弹一条 UI 消息 */
     message(type: 'info' | 'success' | 'warn' | 'error', text: string): Promise<void>
 
     ui: {
         /**
          * 打开插件声明的视图。viewId 必须在 manifest.contributions.views 里存在，
-         * 否则返回 rejected（宿主侧已实现）。
+         * 否则返回 rejected。
          */
         showView(viewId: string, options?: PluginShowViewOptions): Promise<ShowViewResult>
         closeView(viewId: string): Promise<CloseViewResult>

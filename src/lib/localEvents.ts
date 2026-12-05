@@ -1,9 +1,7 @@
 /**
  * 渲染端本地事件总线。
  *
- * 基线里 `download:*` 事件由主进程 emit、渲染端 listen 收；现在下载队列搬到了渲染端，
- * 事件也从这里发。`window.api.on/once` 同时挂「Tauri 事件」与「本地总线」，两边都能收到，
- * 业务代码不用区分来源。
+ * `window.api.on/once` 同时挂「Tauri 事件」与「本地总线」，业务代码不区分事件来源。
  */
 
 type Handler = (...args: unknown[]) => void

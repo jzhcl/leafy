@@ -44,7 +44,7 @@ export async function saveSongLyric(songId: string, data: Partial<Omit<LP.SongLy
           })
 }
 
-/** 主进程 `plugin:invoke` 原样透传插件返回对象，故这里额外带上插件侧的 success 标记。 */
+/** 插件返回对象由 invokeResult 包成 Result，Result.value 即插件原始返回值。 */
 type PluginLyricPayload = LP.Plugin.SongLyric & { success?: boolean }
 
 /**

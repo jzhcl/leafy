@@ -193,7 +193,7 @@ async fn run_worker(task: Arc<Task>) -> CmdResult<()> {
     Ok(())
 }
 
-/// 起一个 worker，失败时把错误记进任务（不再是 panic / 静默）
+/// 起一个 worker，失败时把错误记进任务
 fn spawn_worker(task: Arc<Task>) {
     if task.worker.swap(true, Ordering::SeqCst) {
         return;

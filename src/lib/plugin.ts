@@ -1,5 +1,4 @@
 import { invoke, invokeResult } from './ipc'
-import { ok, fail } from '@shared/result'
 
 
 export const pluginList = (): Promise<PluginInfo[]> => invoke<PluginInfo[]>('plugin:list')
@@ -108,20 +107,3 @@ export const pluginGetSongLink = <T = unknown>(
 /** 链解析：取歌词（返回单值） */
 export const pluginGetSongLyric = <T = unknown>(pluginId: string, meta: unknown): Promise<Result<T>> =>
     invokeResult<T>('plugin:getSongLyric', { pluginId, meta })
-
-/**
- * 旧版通用命令调用已废弃：宿主不再指定「调哪个插件的哪个命令」，
- * 领域请求由插件进程自行决定调用路径。保留仅为兼容尚未改造的调用点。
- */
-export async function pluginInvoke<T = unknown>(
-    pluginId: string,
-    action: string,
-    ...args: unknown[]
-): Promise<Result<T>> {
-    const raw = await invoke('plugin:invoke', pluginId, action, ...args)
-    if (raw && typeof raw === 'object' && 'success' in raw) {
-        const r = raw as { success: boolean; value?: T; error?: string }
-        return r.success ? ok(r.value as T) : fail(r.error ?? '插件命令执行失败')
-    }
-    return ok(raw as T)
-}

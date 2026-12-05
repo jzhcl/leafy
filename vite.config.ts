@@ -6,8 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
-// 保留 LightPlayer 原生别名：渲染端 1:1 照搬，业务代码不改一行。
-// 基线 src/renderer/* 已复制到 src/ 根，故 @renderer 指向 src 本身。
+// 渲染端别名：@renderer 指向 src 本身，@shared / @assets 指向 src 下的共享目录。
 const alias = {
     '@renderer': fileURLToPath(new URL('./src', import.meta.url)),
     '@shared': fileURLToPath(new URL('./src/shared', import.meta.url)),

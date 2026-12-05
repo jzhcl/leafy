@@ -255,7 +255,7 @@ export const PATH_KEYS = [
 ] as const
 
 /**
- * 由素材拼出四个路径的默认值（与老项目基线对齐）。
+ * 由素材拼出四个路径的默认值。
  * 返回的键集合与 `PATH_KEYS` 一致，可直接喂给 `setSettings`。
  */
 function buildDefaultPaths(m: PathMaterial): Pick<LP.RendererSetting, (typeof PATH_KEYS)[number]> {

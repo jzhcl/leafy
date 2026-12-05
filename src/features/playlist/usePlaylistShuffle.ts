@@ -11,7 +11,6 @@ import { shufflePlaylistSongs } from './playlistService'
  *
  * 因此也没有乐观更新：要等库返回才落 UI（本地 SQLite 一次几十毫秒），
  * 换来「屏幕上的顺序永远等于库里的顺序」；失败则 `reload()` 兜回真实顺序。
- * 同样不走 `PLAYLIST.SONG_POSITIONS_UPDATED` 事件回流 —— 触发源只有当前页这一个。
  */
 
 export interface PlaylistShuffleOptions {

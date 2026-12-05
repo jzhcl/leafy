@@ -68,11 +68,8 @@ export interface SongListRemovalState<T> {
 
 export interface SongListRemoval {
     /**
-     * 按 DB id 从列表里移除若干首（同时尝试清理选区）。
-     *
-     * ⚠️ 选区那一段目前实际是 no-op：`ids` 是库 id，而选区里存的是合成键
-     * （`pluginId:pluginSongId`，见 `songKey.ts` 的 §key 分层），`dead.has(k)` 永远为 false
-     * ⇒ 走的是「未命中、原样返回」那条路。搬家时按原样保留（不改行为），是否修另议。
+     * 按 DB id 从列表里移除若干首，并清理 id 命中的选区项。
+     * 选区存的是合成键（`pluginId:pluginSongId`，见 `songKey.ts` 的 §key 分层）。
      */
     removeSongs: (ids: string[]) => void
 }

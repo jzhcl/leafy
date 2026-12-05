@@ -1,6 +1,5 @@
 //! SQLite 数据访问层：把渲染端的 9 个通用 db 命令落到 rusqlite。
-//! 键名 snake↔camel 转换、JSON 字段解析、布尔值 0/1 化与基线保持一致，
-//! 使渲染端数据层无需改动。
+//! 键名 snake↔camel 转换、JSON 字段解析、布尔值 0/1 化都在这里完成。
 
 use rusqlite::{params_from_iter, Connection};
 use serde_json::{json, Value};

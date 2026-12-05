@@ -120,7 +120,7 @@ function ensureBuiltinBeforeCustom(): void {
     const custom = document.getElementById(CUSTOM_LINK_ID)
     if (!builtin || !custom) return
     // `a.compareDocumentPosition(b)` 描述的是 b 相对 a 的位置：返回 PRECEDING 说明
-    // custom 排在 builtin 之前（顺序错了）→ 把 builtin 插到 custom 前面掰正。
+    // custom 排在 builtin 之前 → 把 builtin 插到 custom 前面。
     if (builtin.compareDocumentPosition(custom) & Node.DOCUMENT_POSITION_PRECEDING) {
         custom.parentNode?.insertBefore(builtin, custom)
     }

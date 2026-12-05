@@ -8,19 +8,14 @@
  *   getSongLink(meta, { quality })   → string URL | { [quality]: string }
  *   getSongLyric(meta)               → { lyric, tlyric?, klyric?, rlyric? }
  *
- * 导出形态约定（宿主尚未实现加载，按 magpie 的 hook 约定设计）：
- *   每个命令 = 一个具名导出函数；宿主按 `commands[action]` 取，缺失即报错。
- *
- * ⚠️ 当前状态：host.mjs 只做「发现」，不会 import main、不会调用这些函数，
- *    也不会注入 lp。本文件是契约的参考实现，等宿主实现加载层后即可直接运行。
+ * 导出形态约定：每个命令 = 一个具名导出函数；宿主按清单声明取用，缺失即报错。
  */
 
-/** 注入的宿主 SDK（见 lp.d.ts）。宿主未实现前恒为 undefined，故全部可选调用。 */
+/** 注入的宿主 SDK（见 lp.d.ts）。SDK 方法可能不可用，故全部可选调用。 */
 let lp
 
 /**
- * 激活入口（约定）：宿主加载模块后调用一次，传入 SDK。
- * 签名是设计建议，宿主侧未落地；插件不应假设它一定被调用。
+ * 激活入口：宿主加载模块后调用一次，传入 SDK。
  */
 export function activate(sdk) {
     lp = sdk
@@ -94,7 +89,7 @@ export function getSongLyric(meta = {}) {
     return { lyric: '[00:00.00]示例歌词\n[00:03.00]由插件模板提供' }
 }
 
-/** SDK 用法示例（宿主接通后才能用，所以是可选调用） */
+/** SDK 用法示例（方法可能不可用，用可选链调用） */
 export function demoSdkUsage() {
     lp?.ui?.showView?.('template.settings', { data: { from: 'demo' } })
     lp?.message?.('info', '插件模板被加载了')

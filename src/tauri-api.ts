@@ -14,26 +14,19 @@ import {
 } from '@renderer/features/download/downloadHost'
 
 /**
- * Tauri 下的 preload 等价物：把 LightPlayer 的 window.api 七方法契约原样实现一遍，
- * 使渲染端业务代码零改动。对应基线 src/preload/index.ts。
+ * Tauri 下的 window.api 实现：七方法契约供渲染端业务直接使用。
  *
- * 与基线唯一的语义差异：getFilePath 在 WebView 下拿不到真实路径，返回文件名
- * （需要真实路径的消费方走 file:selectFile 等通道）。
+ * getFilePath 在 WebView 下拿不到真实路径，返回文件名；
+ * 需要真实路径的消费方走 `file:selectFile` 等通道。
  */
 
 /** 通道 → Tauri command：冒号与连字符都换成下划线，大小写不变。 */
 const toCommand = (channel: string): string => channel.replace(/[:\-]/g, '_')
 
 /**
- * 渲染端日志通道。
- *
- * 基线是 5 条独立 IPC（`logInfo` / `logWarn` / …），Rust 侧统一收成
- * `log_forward(level, message)` 一条。**这些通道名不进 COMMAND_PARAMS** ——
- * 它们不是「通道 → 命令」的直接映射，中间要转一次参数形状。
- *
- * 之前漏了这层：`src/lib/log.ts` 照搬基线调 `logInfo`，而 Rust 没有同名命令，
- * 于是每条日志都是 `Command logInfo not found`，再被 sendLog 的 `.catch(() => {})`
- * 吞掉 —— 渲染端日志一条都没落地。
+ * 渲染端日志通道：五条通道统一转成 `log_forward(level, message)`。
+ * 这些通道名不进 COMMAND_PARAMS —— 它们不是「通道 → 命令」的直接映射，
+ * 中间要转一次参数形状。
  */
 const LOG_LEVELS: Record<string, string> = {
     logInfo: 'info',
@@ -56,7 +49,7 @@ const stringifyLogArg = (value: unknown): string => {
 
 /**
  * 渲染端位置参数 → Rust 具名参数。未登记通道用 {args:[...]} 透传。
- * 与基线主进程 ipc handler 的签名一一对应（见 src-tauri/src/lib.rs）。
+ * 与 Rust 命令签名一一对应（见 src-tauri/src/lib.rs）。
  */
 const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'app:getVersion': [], 'app:getPathMaterial': [], 'app:openExternal': ['url'],
@@ -89,18 +82,17 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'log:forward': ['level', 'message'], 'update:check': [], 'update:install': [],
     // 插件业务调用：经管家透明转发，渲染端不接触 port/token（见 plugin_host.rs）
     'pluginHost:call': ['method', 'params'],
-    // 注意：download:* 与 plugin:* 不在这里登记 —— 它们由 downloadHostChannel / pluginHostChannel
+    // download:* 与 plugin:* 不在这里登记 —— 它们由 downloadHostChannel / pluginHostChannel
     // 在渲染端直接处理（Rust 只给原语，见 download.rs 与 plugin_host.rs）
-    // 更新（对齐 LightPlayer ipc/update.ts）
+    // 更新
     'update:download': [], 'update:getState': [], 'update:getChangelog': ['fromVersion', 'inclusive'],
     // 托盘歌词位图（仅 macOS）
     'tray:lyricImage': ['dataUrl'],
-    // 桌面歌词窗：LightPlayer 原生通道（Rust 侧别名到 Tauri 拖拽实现）
+    // 桌面歌词窗：Rust 侧别名到 Tauri 拖拽实现
     'desktopLyricWindow:setDraggable': ['enabled'],
     'desktopLyricWindow:startMove': [], 'desktopLyricWindow:stopMove': [],
-    // 主窗隐藏（LightPlayer ipc/window.ts）
+    // 主窗隐藏
     'mainWindow:hide': [],
-    // 注意：plugin:* 不在这里登记 —— 它们由 pluginHostChannel 直接转给插件进程，不经过 Rust
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -154,9 +146,8 @@ async function pluginHostChannel<T>(channel: string, args: unknown[]): Promise<T
 }
 
 /**
- * 下载通道分流：`download:*` 也不走 Rust —— 队列与状态机在渲染端（`downloadHost`），
+ * 下载通道分流：`download:*` 不走 Rust —— 队列与状态机在渲染端（`downloadHost`），
  * Rust 只提供「把 URL 写成文件」的原语（`download_start` / `_control` / `_status` / `_image`）。
- * 这样基线的 `features/download/*` 与两个页面一行都不用改。
  */
 async function downloadHostChannel<T>(channel: string, args: unknown[]): Promise<T> {
     switch (channel) {
@@ -179,7 +170,7 @@ async function downloadHostChannel<T>(channel: string, args: unknown[]): Promise
     }
 }
 
-/** 裸值调用：对齐基线 invoke —— 命令 reject 时按通道契约收口或抛。 */
+/** 裸值调用：命令 reject 时按通道契约收口或抛。 */
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
     if (channel.startsWith('plugin:')) return pluginHostChannel<T>(channel, args)
     if (channel.startsWith('download:')) return downloadHostChannel<T>(channel, args)
@@ -192,7 +183,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
         const value = await tauriInvoke<T>(toCommand(channel), buildPayload(channel, args))
         return channel === 'file:openDirInExplorer' ? ('' as T) : value
     } catch (err) {
-        // 与基线一致：这两个通道的渲染端契约不同
+        // 这两个通道的渲染端契约不同
         if (channel === 'file:getInfo') return null as T
         if (channel === 'file:openDirInExplorer') {
             return (typeof err === 'string' ? err : err instanceof Error ? err.message : String(err)) as T
@@ -210,12 +201,8 @@ async function invokeResult<T>(channel: string, ...args: unknown[]): Promise<Res
     }
 }
 
-/** Tauri 事件监听：回调只取 payload 作为首个参数，对齐 Electron 的 (...args)。 */
 /**
- * 事件监听：同时挂「Tauri 事件」与「渲染端本地总线」。
- *
- * 有的通道（如 `download:*`）的事件源头已经搬到渲染端，业务代码不该区分事件从哪来 ——
- * 两边都订阅，谁发都能收到。
+ * 事件监听：同时挂「Tauri 事件」与「渲染端本地总线」，业务代码不区分事件来源。
  */
 function makeListener(channel: string, cb: (...args: unknown[]) => void, once: boolean): () => void {
     let unlisten: (() => void) | undefined
@@ -262,7 +249,7 @@ export function installTauriApi(): void {
         on: (channel, cb) => makeListener(channel, cb, false),
         once: (channel, cb) => makeListener(channel, cb, true),
         send: (channel, ...args) => {
-            // 基线的 send 只用于日志通道，Tauri 下转 console 即可
+            // send 只用于日志通道，转 console
             if (channel.startsWith('log')) console.log('[send]', channel, ...args)
         },
         publish: (topic, channel, ...args) => {
@@ -298,8 +285,8 @@ export function installTauriApi(): void {
 // 模块顶层即安装：保证业务模块（含顶层读 window.env 的模块）求值前契约已就绪。
 installTauriApi()
 
-// 关掉 WebView2 的原生右键菜单：基线（Electron）默认就没有，右键交互全由应用内的
-// Radix ContextMenu 承担。Radix 自己会 preventDefault，这里兜的是「空白处 / 非菜单区域」右键。
-// 模块级注册一次即可（installTauriApi 会被调用两次）；副作用是输入框在右键菜单里失去
-// 「剪切 / 复制 / 粘贴」项，Ctrl+C/V 不受影响，与基线行为一致。
+// 关掉 WebView2 的原生右键菜单：右键交互全由应用内的 Radix ContextMenu 承担。
+// Radix 自己会 preventDefault，这里兜的是「空白处 / 非菜单区域」右键。
+// 模块级注册一次即可；副作用是输入框在右键菜单里失去「剪切 / 复制 / 粘贴」项，
+// Ctrl+C/V 不受影响。
 window.addEventListener('contextmenu', (event) => event.preventDefault())
