@@ -10,7 +10,8 @@ import { useEvent } from '@renderer/hooks/useEvent'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
-import { usePluginStore, usePlaylistStore } from '@renderer/store'
+import { usePlaylistStore } from '@renderer/store'
+import { pluginClient } from '@renderer/lib/plugin-client'
 import { player } from '@renderer/features/player/player'
 import { songKey, type QueueEntry } from '@renderer/features/song/songKey'
 import { AddToSubMenu, AddToQueueItem, DownloadItem, PlayItem } from '@renderer/features/song/songMenu'
@@ -71,9 +72,27 @@ export function SearchPage() {
     const kw = q.trim()
     const navigateTo = useNavigateTo()
 
-    // 支持 search 命令的插件 id：从服务端已按启用状态过滤的 contributions 推导。
-    // 宿主不持有 commandMap，也不自己判断「谁能搜」。
-    const contributions = usePluginStore((s) => s.contributions)
+    // 支持 search 命令的插件 id：来自插件进程按启用状态过滤后的 contributions。
+    const [contributions, setContributions] = useState<{
+        commands: Array<{ pluginId?: string; command?: string }>
+    }>({ commands: [] })
+    const [plugins, setPlugins] = useState<PluginInfo[]>([])
+    useEffect(() => {
+        let cancelled = false
+        void Promise.all([
+            pluginClient.request<{ commands: Array<{ pluginId?: string; command?: string }> }>('__contributions'),
+            pluginClient.request<{ plugins: PluginInfo[] }>('__list'),
+        ]).then(([c, l]) => {
+            if (cancelled) return
+            setContributions(c)
+            setPlugins(l.plugins ?? [])
+        }).catch(() => {
+            if (cancelled) return
+            setContributions({ commands: [] })
+            setPlugins([])
+        })
+        return () => { cancelled = true }
+    }, [])
     const searchPluginIds = useMemo(() => {
         const ids = new Set<string>()
         for (const c of contributions.commands ?? []) {
@@ -82,7 +101,6 @@ export function SearchPage() {
         }
         return [...ids]
     }, [contributions])
-    const plugins = usePluginStore((s) => s.plugins)
     const playlists = usePlaylistStore((s) => s.playlists)
 
     const [songs, setSongs] = useState<LP.Plugin.Song[]>([])

@@ -1,8 +1,8 @@
-import { Suspense, useMemo } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { AppLink } from '@renderer/components/ui/AppLink'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
-import { usePlugins } from '@renderer/features/plugin/usePlugin'
+import { pluginClient } from '@renderer/lib/plugin-client'
 
 interface NavItem {
     id: string
@@ -23,16 +23,19 @@ const SETTING_SECTIONS: NavItem[] = [
 
 export function Settings() {
     const location = useLocation()
-    const plugins = usePlugins()
+    // 插件设置页导航：进入设置时请求插件清单
+    const [plugins, setPlugins] = useState<PluginInfo[]>([])
+    useEffect(() => {
+        let cancelled = false
+        void pluginClient.request<{ plugins: PluginInfo[] }>('__list')
+            .then((r) => { if (!cancelled) setPlugins(r.plugins ?? []) })
+            .catch(() => { if (!cancelled) setPlugins([]) })
+        return () => { cancelled = true }
+    }, [])
 
-    // 仅「已激活且声明了 container==='settings' 的视图」的插件，标签为插件名
+    // 插件目录下存在 page.html 的插件才有设置页，标签为插件名
     const pluginSettingsItems = useMemo<NavItem[]>(
-        () =>
-            plugins
-                .filter(
-                    (p) =>
-                        p.enabled && (p.views ?? []).some((v) => v.container === 'settings'),
-                )
+        () => plugins.filter((p) => p.enabled && p.pagePath)
                 .map((p) => ({
                     id: `plugin-settings-${p.id}`,
                     name: p.name,

@@ -1,4 +1,4 @@
-import { pluginSearchSuggest, pluginHotSearch, type PluginScopedResult } from '@renderer/lib/plugin'
+import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-client'
 import { isOk } from '@shared/result'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { usePlaylistStore } from '@renderer/store'
@@ -41,7 +41,7 @@ export interface SuggestionGroup {
 type SuggestCommand = 'searchSuggest' | 'hotSearch'
 
 /**
- * 插件命令的业务返回由 invokeResult 包成 Result，Result.value 即插件原始返回值。
+ * 插件命令的业务返回就是响应数据本身；请求失败在这里按「无建议」处理。
  */
 interface PluginSuggestPayload {
     success?: boolean
@@ -54,13 +54,18 @@ interface PluginSuggestPayload {
  * 宿主只负责合并 items、按首次出现顺序去重。单个插件失败静默跳过。
  */
 async function aggregatePluginItems(command: SuggestCommand, keyword?: string): Promise<string[]> {
-    const r = command === 'hotSearch'
-        ? await pluginHotSearch<PluginSuggestPayload | string[]>()
-        : await pluginSearchSuggest<PluginSuggestPayload | string[]>('all', keyword ?? '')
-    if (!isOk(r)) return []
+    type Scoped = PluginScopedResult<PluginSuggestPayload | string[]>
+    let entries: Scoped[]
+    try {
+        entries = command === 'hotSearch'
+            ? await pluginClient.request<Scoped[]>('hotSearch', {})
+            : await pluginClient.request<Scoped[]>('searchSuggest', { keyword: keyword ?? '', scope: 'all' })
+    } catch {
+        return []
+    }
 
     const items: string[] = []
-    for (const entry of r.value as PluginScopedResult<PluginSuggestPayload | string[]>[]) {
+    for (const entry of entries) {
         if (entry.error || !entry.result) continue
         const payload = entry.result
         // 契约为 { items }，同时兼容插件直接返回字符串数组的退化写法

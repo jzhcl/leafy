@@ -3,7 +3,7 @@
 //! 边界（与插件进程 / 渲染端的分工）：
 //!  - 插件的一切数据与业务都在 Node 进程里；这里**不解析**业务载荷，
 //!    只转发 JSON-RPC 信封并区分「传输失败」与「插件返回的业务错误」。
-//!  - 端口 / token 是进程的内部实现细节，只留在本模块，不再交给渲染端；
+//!  - 端口 / token 是进程的内部实现细节，只留在本模块，不交给渲染端；
 //!    渲染端只认 `pluginHost_call`，不感知连接信息与进程生死。
 //!  - 幂等：`ensure_inner` 把「查活 → 清槽 → spawn → 写入」做成临界区，并发只起一个进程。
 //!  - 生命周期：应用退出时停掉；父进程被强杀时，host.mjs 会因为 stdin 关闭而自行退出。
@@ -561,8 +561,8 @@ mod tests {
         let mut proc = spawn(&paths).expect("应能拉起插件进程并读到握手行");
         assert!(proc.ready.ready, "握手行 ready 应为 true");
         assert!(proc.ready.port > 0, "端口应已分配");
-        // 协议 2 = 插件进程作为服务端，提供领域方法与状态管理
-        assert_eq!(proc.ready.protocol, 2);
+        // 协议 3 = setup(ctx) + 运行时注册命令/provider + dispose 生命周期
+        assert_eq!(proc.ready.protocol, 3);
         assert!(!proc.ready.token.is_empty());
         assert!(alive(&mut proc), "刚拉起的进程应存活");
 
@@ -621,10 +621,11 @@ mod tests {
             // 进程仍活着但连接已失效：直接把槽里的端口改坏，走真实传输失败分支
             state.0.lock().unwrap().as_mut().unwrap().ready.port = 1;
 
-            let result = call_inner(&state, &paths, "ping", None)
+            let result = call_inner(&state, &paths, "__ping", None)
                 .await
                 .expect("连接失效后应重连并重试成功");
-            assert_eq!(result["pong"], true, "应拿到插件的真实业务结果");
+            assert_eq!(result["code"], 200, "应拿到结构化成功响应");
+        assert_eq!(result["data"]["pong"], true, "应拿到插件的真实业务结果");
             assert_eq!(state.1.load(Ordering::SeqCst), 0, "成功后失败计数应清零");
             let after = ensure_inner(&state, &paths).await.expect("重连后进程应存活");
             assert_ne!(after["port"], before["port"], "重连应换新进程 / 新端口");
@@ -633,15 +634,18 @@ mod tests {
     }
 
     #[test]
-    fn business_error_does_not_restart_the_process() {
+    fn structured_business_error_does_not_restart_the_process() {
         let paths = test_paths("business");
         let state = PluginHostState::default();
         tauri::async_runtime::block_on(async {
             let before = ensure_inner(&state, &paths).await.expect("首次 ensure 应成功");
-            let err = call_inner(&state, &paths, "unknown.method", None)
+            // 业务失败也走 result（code:400），由渲染端 client 判 code 抛错；
+            // Rust 管家只做透明转发，不解析业务 code。
+            let value = call_inner(&state, &paths, "unknown.method", None)
                 .await
-                .expect_err("未知方法应返回插件的业务错误");
-            assert!(err.contains("未知方法"), "错误应来自插件：{err}");
+                .expect("未知方法应返回结构化业务错误");
+            assert_eq!(value["code"], 400);
+            assert!(value["msg"].as_str().unwrap_or("").contains("未知方法"), "错误应来自插件：{value}");
             let after = ensure_inner(&state, &paths).await.expect("进程应仍在");
             assert_eq!(after["pid"], before["pid"], "业务错误不能重启进程");
             assert_eq!(state.1.load(Ordering::SeqCst), 0, "业务错误不计入重连上限");
@@ -679,11 +683,11 @@ setInterval(() => {}, 1000)
         let paths = fake_paths("limit");
         let state = PluginHostState::default();
         for i in 0..3 {
-            let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "ping", None))
+            let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None))
                 .expect_err("每次重连后仍应失败");
             assert!(err.contains("重连后仍失败"), "第 {} 次：{err}", i + 1);
         }
-        let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "ping", None))
+        let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None))
             .expect_err("第 4 次应停止重连");
         assert!(err.contains("停止尝试"), "应报告停止重连：{err}");
         assert_eq!(state.1.load(Ordering::SeqCst), 3, "计数停在 3");

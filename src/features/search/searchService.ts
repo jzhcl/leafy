@@ -1,5 +1,4 @@
-import { pluginSearch, type PluginScopedResult } from '@renderer/lib/plugin'
-import { isOk } from '@shared/result'
+import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-client'
 
 /**
  * 音乐源插件 search 命令返回契约（见插件开发文档）：
@@ -69,8 +68,7 @@ function normalizePluginResult(
         const key = `${pid}:${song.id}`
         if (seen.has(key)) continue
         seen.add(key)
-        // 宿主职责：插件返回的歌曲不带 pluginId（SDK 约定由宿主注入），必须回填 ——
-        // 否则后续落库 plugin_id 为 NULL、行 key 退化成 "undefined:id"。
+        // 插件返回的歌曲不带 pluginId，宿主在此回填。
         songs.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
     }
 
@@ -99,15 +97,19 @@ export async function searchSongsByPlugin(
     const kw = keyword.trim()
     if (!kw) return { songs: [], total: 0, isEnd: true, failed: 0 }
 
-    const r = await pluginSearch<PluginSearchPayload | LP.Plugin.Song[]>({
-        scope: pluginId ?? 'all',
-        keyword: kw,
-        page,
-        pageSize,
-    })
-
-    // 请求级错误（指定插件被禁用 / 无此插件）：作为一次失败，不抛给 UI
-    if (!isOk(r)) return { songs: [], total: 0, isEnd: true, failed: 1 }
+    type Scoped = PluginScopedResult<PluginSearchPayload | LP.Plugin.Song[]>
+    let r: Scoped[]
+    try {
+        r = await pluginClient.request<Scoped[]>('search', {
+            scope: pluginId ?? 'all',
+            keyword: kw,
+            page,
+            pageSize,
+        })
+    } catch {
+        // 请求级错误（指定插件被禁用 / 无此插件）：作为一次失败，不抛给 UI
+        return { songs: [], total: 0, isEnd: true, failed: 1 }
+    }
 
     const songs: LP.Plugin.Song[] = []
     const seen = new Set<string>()
@@ -115,7 +117,7 @@ export async function searchSongsByPlugin(
     let allEnd = true
     let failed = 0
 
-    for (const item of r.value) {
+    for (const item of r) {
         const payload = payloadOf(item)
         if (!isValidPayload(payload)) {
             failed++

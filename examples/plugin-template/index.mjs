@@ -1,25 +1,15 @@
 /**
  * leafy 插件模板 —— 音乐源插件入口。
  *
- * 契约说明（渲染端真正消费的形状，见 src/features/search/searchService.ts 等）：
- *   search(query, { page, pageSize }) → { songs: LP.Plugin.Song[], total, isEnd }
- *   searchSuggest(keyword)           → { items: string[] }
- *   hotSearch()                      → { items: string[] }
- *   getSongLink(meta, { quality })   → string URL | { [quality]: string }
- *   getSongLyric(meta)               → { lyric, tlyric?, klyric?, rlyric? }
+ * 契约：在 setup(ctx) 里用 ctx.registerCommand 注册命令；宿主按 plugin.json 的声明取用。
+ * 命令 handler 统一收一个 args 对象，provider handler 也是同一个形状。
  *
- * 导出形态约定：每个命令 = 一个具名导出函数；宿主按清单声明取用，缺失即报错。
+ *   search({ keyword, page, pageSize }) → { songs: Song[], total, isEnd }
+ *   searchSuggest({ keyword })          → { items: string[] }
+ *   hotSearch({})                       → { items: string[] }
+ *   getSongLink({ meta, quality })      → string URL | { [quality]: string }
+ *   getSongLyric({ meta })              → { lyric, tlyric?, klyric?, rlyric? }
  */
-
-/** 注入的宿主 SDK（见 lp.d.ts）。SDK 方法可能不可用，故全部可选调用。 */
-let lp
-
-/**
- * 激活入口：宿主加载模块后调用一次，传入 SDK。
- */
-export function activate(sdk) {
-    lp = sdk
-}
 
 /** 示例数据：真实插件在这里请求音源 API。 */
 const CATALOG = [
@@ -42,55 +32,64 @@ const CATALOG = [
 ]
 
 /**
- * 搜索。`pluginId` 不要自己填 —— 渲染端 normalizePluginResult 会按来源插件回填。
- * 返回 { songs, total, isEnd }；也可直接返回数组（渲染端兼容，但分页信息会丢）。
+ * 插件入口：只调一次，能力全部从 ctx 拿。
+ * 返回的对象可提供 dispose()，停用或宿主关闭时调用，用于清理定时器 / 连接。
  */
-export function search(query, { page = 1, pageSize = 20 } = {}) {
-    const kw = String(query ?? '').trim().toLowerCase()
-    const hits = CATALOG.filter(
-        (s) => s.name.toLowerCase().includes(kw) || s.singer[0]?.name.includes(kw),
-    )
-    const start = (page - 1) * pageSize
+export function setup(ctx) {
+    ctx.registerCommand('search', ({ keyword = '', page = 1, pageSize = 20 }) => {
+        const kw = String(keyword).trim().toLowerCase()
+        const hits = CATALOG.filter(
+            (s) => s.name.toLowerCase().includes(kw) || s.singer[0]?.name.includes(kw),
+        )
+        const start = (page - 1) * pageSize
+        return {
+            songs: hits.slice(start, start + pageSize),
+            total: hits.length,
+            isEnd: start + pageSize >= hits.length,
+        }
+    })
+
+    ctx.registerCommand('searchSuggest', ({ keyword = '' }) => {
+        const kw = String(keyword).trim().toLowerCase()
+        return { items: CATALOG.filter((s) => s.name.toLowerCase().includes(kw)).map((s) => s.name) }
+    })
+
+    ctx.registerCommand('hotSearch', () => ({ items: CATALOG.map((s) => s.name) }))
+
+    ctx.registerCommand('getSongLink', ({ meta = {}, quality = 'Standard' }) => {
+        const id = meta.id ?? meta.songId
+        if (!id) return null
+        return `https://example.invalid/audio/${encodeURIComponent(String(id))}?q=${encodeURIComponent(quality)}`
+    })
+
+    ctx.registerCommand('getSongLyric', ({ meta = {} }) => {
+        if (!meta.id) return { success: false }
+        return { lyric: '[00:00.00]示例歌词\n[00:03.00]由插件模板提供' }
+    })
+
+    ctx.logger.info(`插件 ${ctx.pluginId} 已初始化，数据目录 ${ctx.paths.dataDir}`)
+
     return {
-        songs: hits.slice(start, start + pageSize),
-        total: hits.length,
-        isEnd: start + pageSize >= hits.length,
+        dispose() {
+            // 清理资源；没有需要清理的东西时可以省略 dispose。
+        },
     }
 }
 
-/** 搜索建议：只返回纯文本词条，渲染端拿去当搜索关键词。 */
-export function searchSuggest(keyword) {
-    const kw = String(keyword ?? '').trim().toLowerCase()
-    return { items: CATALOG.filter((s) => s.name.toLowerCase().includes(kw)).map((s) => s.name) }
-}
-
-/** 热门搜索：无参数，同样只返回纯文本词条。 */
-export function hotSearch() {
-    return { items: CATALOG.map((s) => s.name) }
-}
-
 /**
- * 取播放链接。参数 `meta` 是歌曲落库时插件自己塞的任意数据（见 LP.Song.meta），
- * 宿主原样传回。`quality` 是用户偏好，插件可降级并如实返回实际音质。
- * 两种返回都被接受：字符串 URL，或 { Standard: url, HQ: url } 映射。
+ * provider 写法示意（需在 plugin.json 的 contributions.providers 里先声明）：
+ *
+ *   ctx.registerProvider('qq-music', 'getSongLink', {
+ *       priority: 10,
+ *       handler: ({ meta, quality }) => `https://example.invalid/upstream/${meta.id}`,
+ *   })
+ *
+ * 链解析由插件进程按 priority 降序尝试，失败或禁用后回退到原插件。
  */
-export function getSongLink(meta = {}, { quality = 'Standard' } = {}) {
-    const id = meta.id ?? meta.songId
-    if (!id) return null
-    return `https://example.invalid/audio/${encodeURIComponent(String(id))}?q=${encodeURIComponent(quality)}`
-}
 
-/**
- * 取歌词。`success: false` 表示「这首歌没有歌词」，渲染端当作无歌词而非失败。
- * 逐字歌词 `klyric` 的形状见 LP.Plugin.SongLyric。
- */
-export function getSongLyric(meta = {}) {
-    if (!meta.id) return { success: false }
-    return { lyric: '[00:00.00]示例歌词\n[00:03.00]由插件模板提供' }
-}
-
-/** SDK 用法示例（方法可能不可用，用可选链调用） */
-export function demoSdkUsage() {
-    lp?.ui?.showView?.('template.settings', { data: { from: 'demo' } })
-    lp?.message?.('info', '插件模板被加载了')
+/** SDK 本地能力示意：storage 按插件隔离，写在 ctx.paths.dataDir 下。 */
+export async function demoStorageUsage(ctx) {
+    const count = Number((await ctx.sdk.storage.get('count')) ?? 0) + 1
+    await ctx.sdk.storage.set('count', count)
+    return count
 }
