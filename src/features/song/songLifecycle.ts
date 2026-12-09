@@ -16,8 +16,9 @@ import { isOk } from '@shared/result'
 /**
  * 歌曲生命周期：删除与「不可达回收」。
  *
- * 一首歌被删时要连带清掉的东西都收在这里，顺序：歌单引用 → 播放记录 →
- * 下载记录 → 歌词 → 播放态 → 歌曲行 → `SONG.DELETED`。
+ * 一首歌被删时要连带清掉的东西都收在这里。附属数据（歌单引用 / 播放记录 / 下载记录 /
+ * 歌词）之间互不依赖，并发清理；之后再重置播放态、删歌曲行、发 `SONG.DELETED`
+ * —— 这三步必须等附属数据清完。
  */
 
 /**
@@ -48,7 +49,7 @@ async function isSongReachable(song: leafy.Song): Promise<boolean> {
 
 /**
  * 删除歌曲及其全部附属数据：
- * 歌单引用 → 播放记录 → 下载记录 → 歌词 → 重置当前播放 → 删除歌曲 → 触发 SONG.DELETED。
+ * 并发清附属数据 → 重置当前播放 → 删除歌曲 → 触发 SONG.DELETED。
  */
 async function removeSong(songId: string): Promise<void> {
     // 1-4. 并发清理可能存在的歌单引用、播放记录、下载记录和歌词
