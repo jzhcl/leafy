@@ -116,18 +116,11 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
 }
 
 /**
- * 模拟 Node.js 的 path.join() 函数
- * - 支持可变参数：join('a', 'b', 'c')
- * - 拼接并规范化路径
- * - 支持 ./ 和 ../
- * - 自动处理多余斜杠
- * - 过滤空字符串路径片段
- * - 不将后续片段里的 '/xxx' 或 'C:\' 当作绝对路径重置（与 path.join 行为一致）
- * - 但保留第一段的根（'/'、'//'、'C:/'）：绝对路径拼完仍是绝对路径
- * - 返回使用 '/' 分隔的路径（跨平台通用）
+ * 拼接并规范化路径片段，行为对齐 Node.js 的 path.join()。
  *
- * @param paths 可变数量的路径片段
- * @returns 拼接并规范化后的路径字符串
+ * 后续片段里的 '/xxx' 或 'C:\' 不当作绝对路径重置（与 path.join 一致），
+ * 但保留第一段的根（'/'、'//'、'C:/'）—— 绝对路径拼完仍是绝对路径。
+ * 返回值统一用 '/' 分隔（跨平台通用）。
  *
  * @example
  * join('a', 'b', 'c')           // 'a/b/c'
@@ -136,45 +129,36 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
  * join('a', '/not/ignored')     // 'a/not/ignored'
  * join('/Users', 'me', 'Music') // '/Users/me/Music'
  * join()                        // ''
- * join('a')                     // 'a'
  */
 export function join(...paths: string[]): string {
-    // 1. 过滤掉空字符串或全是空格的路径片段
     const filtered = paths
         .map(p => p.trim().replace(/\\+/g, '/'))
         .filter(p => p.trim() !== '');
 
     if (filtered.length === 0) return '';
 
-    // 2. 拼接所有路径片段，用 '/' 连接
     let joined = filtered.join('/');
 
-    // 3. 摘出根前缀再拆分：POSIX 的 '/'、UNC 的 '//'、Windows 盘符 'C:/'。
-    //    根必须保留 —— 只按片段重建会把 '/Users/x/Downloads' 变成相对路径。
+    // 摘出根前缀再拆分：POSIX 的 '/'、UNC 的 '//'、Windows 盘符 'C:/'。
+    // 根必须保留 —— 只按片段重建会把 '/Users/x/Downloads' 变成相对路径。
     const root = joined.match(/^(\/\/|[A-Za-z]:\/|\/)/)?.[1] ?? '';
     if (root) joined = joined.slice(root.length);
 
-    // 4. 拆分成片段，过滤掉空（由 // 或开头/结尾导致）
+    // 拆分成片段，过滤掉空（由 // 或开头/结尾导致）
     const parts = joined.split('/').filter(Boolean);
 
     const stack: string[] = [];
 
     for (const part of parts) {
         if (part === '.') {
-            // 当前目录，无操作
-
+            // 当前目录，无操作 —— 留空分支是为了让 '.' 与 '..' 的处理成对可读
         } else if (part === '..') {
-            // 上一级目录：弹出栈顶元素（模拟返回上级）
-            if (stack.length > 0) {
-                stack.pop();
-            }
+            if (stack.length > 0) stack.pop()
         } else {
-            // 普通路径部分，入栈
             stack.push(part);
         }
     }
 
-    // 5. 重新组合为规范化路径（根 + 片段）
     return formatPath(root + stack.join('/'));
 }
 
