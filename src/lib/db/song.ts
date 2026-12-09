@@ -59,7 +59,7 @@ export async function getLocalSongs(): Promise<Result<leafy.Song[]>> {
 
 /**
  * 本地歌曲超集：
- * 原生导入(plugin_id = 'local') + 由 LightPlayer 下载到本地(download_qualities 非空)。
+ * 原生导入(plugin_id = 'local') + 由 Leafy 下载到本地(download_qualities 非空)。
  */
 export async function getLocalSongsAll(): Promise<Result<leafy.Song[]>> {
     const res = await dbQuery(
