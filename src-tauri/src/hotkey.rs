@@ -15,7 +15,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 /// 与渲染端 `LP_EVENT.HOTKEY_TRIGGERED` 一致的推送事件名。
 const TRIGGERED_EVENT: &str = "hotkeyTriggered";
 
-/// 媒体键 → 动作。键名沿用 Electron 写法，注册前统一过一次归一化。
+/// 媒体键 → 动作。键名是渲染端设置里的写法（`MediaPlayPause` 等），注册前统一过一次归一化。
 const MEDIA_KEYS: [(&str, &str); 3] = [
     ("MediaPlayPause", "togglePlay"),
     ("MediaNextTrack", "next"),
