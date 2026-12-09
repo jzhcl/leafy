@@ -24,9 +24,10 @@ async function getOrCreateSongLyric(songId: string): Promise<Result<leafy.SongLy
     if (!isOk(existing)) return existing
     if (existing.value) return ok(existing.value)
 
-    const created = await createSongLyric(emptyLyric(songId))
+    const fresh = emptyLyric(songId)
+    const created = await createSongLyric(fresh)
     if (!isOk(created)) return created
-    return ok(emptyLyric(songId))
+    return ok(fresh)
 }
 
 /** 插件返回对象即响应数据本身；请求失败收口成 Result 交给上层。 */
@@ -149,7 +150,8 @@ export async function getSongLyric(song: leafy.Song): Promise<Result<leafy.SongL
     let fetched: Result<Partial<leafy.SongLyric> | null>
     if (song.pluginId === 'local') {
         // 先看下载时落下的完整歌词（含逐字 / 翻译 / 罗马音），没有再退回音频文件内嵌的 LRC
-        fetched = ok((await fetchStoredLyric(song)) ?? (await fetchLocalLyric(song)))
+        const stored = await fetchStoredLyric(song)
+        fetched = ok(stored ?? (await fetchLocalLyric(song)))
     } else {
         const r = await fetchPluginLyric(song)
         if (isOk(r) && r.value) {

@@ -49,9 +49,9 @@ function buildFromKrc(src: DisplayLineSource): LyricDisplayLine[] {
     return src.krcLines.map((line, i) => {
         // 翻译 / 罗马音都是按 LRC 行对齐的，KRC 行要经映射反查
         const lrcIndex = src.karaToLrcLine[i]
-        const matched = lrcIndex === undefined || lrcIndex < 0
-        const translation = matched ? null : src.matchedTranslations[lrcIndex] ?? null
-        const roma = matched ? null : src.matchedRoma[lrcIndex] ?? null
+        const hasLrcLine = lrcIndex !== undefined && lrcIndex >= 0
+        const translation = hasLrcLine ? src.matchedTranslations[lrcIndex] ?? null : null
+        const roma = hasLrcLine ? src.matchedRoma[lrcIndex] ?? null : null
 
         const rawWords = line.words ?? []
         // 纯空白行（间奏）：保留占位行参与滚动，但不逐字
