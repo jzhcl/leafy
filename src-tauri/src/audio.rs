@@ -239,37 +239,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 真实文件验证：在用户音乐库找第一个带内嵌封面的音频，抽出并断言。
-    /// 依赖本机文件，默认忽略；用 `cargo test -- --ignored` 显式运行。
+    /// 真实文件验证：从 `LEAFY_TEST_AUDIO_DIR` 指定的目录里找第一个带内嵌封面的音频，抽出并断言。
+    /// 默认忽略；`LEAFY_TEST_AUDIO_DIR=<目录> cargo test -- --ignored` 显式运行。
     #[test]
     #[ignore]
     fn extract_some_for_real_audio_with_cover() {
-        let roots = [r"C:\Users\kun\Music\LightPlayer", r"C:\Users\kun\Music"];
+        let Ok(root) = std::env::var("LEAFY_TEST_AUDIO_DIR") else {
+            eprintln!("跳过：未设置 LEAFY_TEST_AUDIO_DIR");
+            return;
+        };
         let mut source: Option<PathBuf> = None;
-        'outer: for root in roots {
-            let Ok(entries) = std::fs::read_dir(root) else {
+        for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
+            if !matches!(ext.as_deref(), Some("mp3") | Some("flac") | Some("m4a") | Some("ogg")) {
                 continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.to_ascii_lowercase());
-                if !matches!(ext.as_deref(), Some("mp3") | Some("flac") | Some("m4a") | Some("ogg")) {
-                    continue;
-                }
-                if let Ok(tagged) = read_from_path(&path) {
-                    if pick_cover_picture(&tagged).is_some() {
-                        source = Some(path);
-                        break 'outer;
-                    }
+            }
+            if let Ok(tagged) = read_from_path(&path) {
+                if pick_cover_picture(&tagged).is_some() {
+                    source = Some(path);
+                    break;
                 }
             }
         }
 
         let Some(source) = source else {
-            panic!("未在音乐库中找到带内嵌封面的音频文件");
+            panic!("{root} 中没有带内嵌封面的音频文件");
         };
 
         let expected_ext = {

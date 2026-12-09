@@ -185,12 +185,12 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
 #[allow(non_snake_case)]
 pub async fn update_download(app: AppHandle) -> Result<(), String> {
     let update = with_inner(&app, |inner| {
+        // 两种拒绝原因要分开报，否则并发调用会被误导成「没检查过更新」
         if inner.status == "downloading" {
-            return None;
+            return Err("更新正在下载中，请稍候".to_string());
         }
-        inner.update.clone()
-    })
-    .ok_or_else(|| "没有可下载的更新，请先检查更新".to_string())?;
+        inner.update.clone().ok_or_else(|| "没有可下载的更新，请先检查更新".to_string())
+    })?;
 
     with_inner(&app, |inner| {
         inner.status = "downloading";
@@ -260,11 +260,7 @@ pub async fn update_download(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 #[allow(non_snake_case)]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
-    let (update, bytes) = {
-        let state = app.state::<UpdaterState>();
-        let guard = state.inner.lock().unwrap_or_else(|e| e.into_inner());
-        (guard.update.clone(), guard.bytes.clone())
-    };
+    let (update, bytes) = with_inner(&app, |inner| (inner.update.clone(), inner.bytes.clone()));
     let update = update.ok_or_else(|| "没有可安装的更新，请先检查更新".to_string())?;
     let bytes = bytes.ok_or_else(|| "更新包尚未下载完成".to_string())?;
 

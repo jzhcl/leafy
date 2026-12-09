@@ -426,7 +426,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("a.bin");
 
-        let task = Arc::new(Task::new("t1".into(), url, dest.clone(), false));
+        let task = Arc::new(Task::new("t1".into(), url, dest.clone()));
         runtime().block_on(run_worker(task.clone())).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body);
         assert!(!task.part_path().exists(), "完成后 .part 应被 rename 掉");
@@ -442,7 +442,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("b.bin");
 
-        let task = Arc::new(Task::new("t2".into(), url, dest.clone(), false));
+        let task = Arc::new(Task::new("t2".into(), url, dest.clone()));
         // 预置前半段，模拟「上次暂停留下的 .part」
         std::fs::write(task.part_path(), &body[..10 * 1024]).unwrap();
 
@@ -459,7 +459,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("c.bin");
 
-        let task = Arc::new(Task::new("t3".into(), url, dest.clone(), false));
+        let task = Arc::new(Task::new("t3".into(), url, dest.clone()));
         let t = task.clone();
         let handle = std::thread::spawn(move || runtime().block_on(run_worker(t)));
         std::thread::sleep(Duration::from_millis(60));

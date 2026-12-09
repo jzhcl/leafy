@@ -1,17 +1,14 @@
 import { fail, isOk, ok } from '@shared/result'
 import { join } from '@shared/utils'
-import { formatSize } from '@shared/format'
 import { rlog } from '@renderer/lib/log'
 import { createTaskQueue } from '@renderer/lib/taskQueue'
 import { embedTags } from '@renderer/lib/audio'
 import { writeLyricFile } from '@renderer/lib/lyricFile'
 import { isNetworkUrl } from '@renderer/lib/utils'
-import { getFileInfo } from '@renderer/lib/file'
-import { getDownloadRecordById, markDownloadRecordCompleted } from '@renderer/lib/db/downloadRecord'
+import { getDownloadRecordById } from '@renderer/lib/db/downloadRecord'
 import { getSongById } from '@renderer/lib/db/song'
 import { getSongLyric } from '@renderer/features/lyrics/songLyricService'
 import { useSettingsStore } from '@renderer/store'
-import { updateSong } from '@renderer/features/song/songWrite'
 
 /**
  * 下载收尾：一次取歌词，两处落地。
@@ -43,31 +40,11 @@ async function saveLyricFile(filePath: string, song: leafy.Song, data: leafy.Son
 }
 
 /**
- * 写完标签后文件变大，把记录与歌曲里记的大小改成实际值。
- * 两边都只是展示用，任一失败都不影响下载结果，故静默。
- */
-async function refreshSize(
-    task: DownloadTask,
-    song: leafy.Song,
-    quality: Quality | undefined,
-    filePath: string,
-): Promise<void> {
-    const info = await getFileInfo(filePath)
-    if (!info || info.type !== 'file') return
-    const size = formatSize(info.size)
-    await markDownloadRecordCompleted(task.id, filePath, size)
-    if (!quality) return
-    const cur = song.downloadQualities ?? []
-    if (!cur.some((q) => q.type === quality)) return
-    await updateSong(song.id, {
-        downloadQualities: cur.map((q) => (q.type === quality ? { ...q, size } : q)),
-    })
-}
-
-/**
  * 单首：取歌词 → 落歌词文件 → 内嵌封面与 LRC。
  *
  * 返回 ok(false) 表示「音频文件没动」（歌曲记录已不存在 / 没歌词也没封面 / 文件里本来就有）。
+ *
+ * 记录与歌曲里的大小由 `DOWNLOAD.COMPLETED` 事件用实际文件大小写入，这里不重复刷。
  */
 async function enrich(task: DownloadTask): Promise<Result<boolean>> {
     const recR = await getDownloadRecordById(task.id)
@@ -102,7 +79,6 @@ async function enrich(task: DownloadTask): Promise<Result<boolean>> {
     if (wrote.length === 0) return ok(false)
 
     rlog.info(`[download] ${task.filename} 已写入 ${wrote.join(' + ')}`)
-    await refreshSize(task, song, rec.quality, filePath)
     return ok(true)
 }
 
