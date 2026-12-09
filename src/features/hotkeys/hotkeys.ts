@@ -16,7 +16,7 @@ export type HotkeyAction = LocalHotkeyAction | GlobalHotkeyAction
 
 /**
  * 单一动作分发。所有快捷键最终都汇到这里。
- * forward/rewind 已下沉到 player 层（默认 3 秒、自带夹取），直接调即可。
+ * forward/rewind 由 player 层提供（默认 3 秒、自带夹取），直接调即可。
  */
 function dispatchHotkeyAction(action: HotkeyAction): void {
     const settings = useSettingsStore.getState().settings

@@ -32,73 +32,42 @@ export const formatDuration = (seconds: number): string => {
 }
 
 /**
- * 格式化字节大小为可读字符串，或原样返回已经是格式化后的字符串
- * @param {number | string} size 输入的字节大小（数字）或已经格式化的字符串（如 "3.13 MB"）
- * @param {number} [decimalPlaces = 2] 保留的小数位数，默认为 2
- * @returns {string} 格式化后的字符串，如 "1.23 MB"；如果输入已经是格式化字符串，则原样返回
+ * 格式化字节大小为可读字符串；传入字符串时视为已格式化、原样返回。
+ *
+ * @param size 字节数，或已格式化的字符串（如 "3.13 MB"）
+ * @param [decimalPlaces = 2] 保留的小数位数
+ * @returns 如 "1.23 MB"；字符串输入原样返回
  *
  * @example
- * sizeFormat(1024); // "1.00 KB"
- * sizeFormat(1024 * 1024 * 2.5); // "2.50 MB"
- * sizeFormat("3.13 MB"); // "3.13 MB" （原样返回）
- * sizeFormat(1099511627776); // "1.00 TB"
- * sizeFormat(1500, 0); // "1.00 KB" 或根据参数为 "1 KB"
+ * formatSize(1024) // "1.00 KB"
+ * formatSize(1024 * 1024 * 2.5) // "2.50 MB"
+ * formatSize("3.13 MB") // "3.13 MB"
+ * formatSize(1500, 0) // "1 KB"
  */
 export const formatSize = (size: number | string, decimalPlaces: number = 2): string => {
-    // 如果输入是字符串，尝试判断它是不是已经格式化好的（如 "3.13 MB"）
-    if (typeof size === 'string') {
-        // 简单启发式判断：是否包含空格且后一部分是常见单位
-        const spaceIndex = size.lastIndexOf(' ');
-        if (spaceIndex > 0) {
-            const numPart = size.slice(0, spaceIndex).trim();
-            const unitPart = size.slice(spaceIndex + 1).trim();
+    // 字符串输入视为「已格式化」，原样返回（调用方常把这里的输出再喂回来）
+    if (typeof size !== 'number') return size
+    if (size < 0) return '0 B'
 
-            // 判断数字部分是否为合法数字，单位部分是否为已知单位
-            const numValid = !isNaN(Number(numPart)) && !isNaN(parseFloat(numPart));
-            const shortUnits = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-            const longUnits = ['Byte', 'Bytes', 'Kilobyte', 'Megabyte', 'Gigabyte', 'Terabyte', 'Petabyte'];
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+    let bytes = size
+    let unitIndex = 0
 
-            const unit = unitPart.toUpperCase(); // 统一转大写比较
-            const isShortUnitValid = shortUnits.includes(unit as any);
-            const isLongUnitValid = longUnits.some(u => u.toLowerCase() === unitPart.toLowerCase());
-
-            // 如果数字合法，且单位是已知单位之一，我们认为这已经是格式化好的字符串
-            if (numValid && (isShortUnitValid || isLongUnitValid)) {
-                return size; // 原样返回，不做二次格式化
-            }
-        }
-
-        // 其他情况，无法判定为格式化字符串，尝试按数字解析（不推荐，但为了健壮性可后续扩展）
+    while (bytes >= 1024 && unitIndex < units.length - 1) {
+        bytes /= 1024
+        unitIndex++
     }
 
-    // 如果是数字，则进行格式化
-    if (typeof size === 'number') {
-        if (size < 0) return '0 B'; // 不支持负数
-
-        const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-        let bytes = size;
-        let unitIndex = 0;
-
-        while (bytes >= 1024 && unitIndex < units.length - 1) {
-            bytes /= 1024;
-            unitIndex++;
-        }
-
-        const formattedNumber = bytes.toFixed(decimalPlaces);
-        // 可选：去掉末尾无意义的 .00，比如 1.00 KB -> 1 KB（可选功能，当前保留 decimalPlaces）
-        return `${formattedNumber} ${units[unitIndex]}`;
-    }
-
-    // 兜底：如果输入既不是数字也不是可识别的格式化字符串，返回原始值或默认值
-    return size;
+    return `${bytes.toFixed(decimalPlaces)} ${units[unitIndex]}`
 }
 
 /**
- * 格式化日期时间字符串
+ * 格式化日期时间字符串。
  *
- * @param {number | string | Date} [value = Date.now()] 待格式化的日期时间值，支持数字、字符串和 Date 类型，默认为当前时间戳
- * @param {string} [format = 'YYYY-MM-DD HH:mm:ss'] 格式化字符串，默认为'YYYY-MM-DD HH:mm:ss'，支持格式化参数：YY：年，M：月，D：日，H：时，m：分钟，s：秒，SSS：毫秒
- * @returns {string} 返回格式化后的日期时间字符串
+ * @param [value = Date.now()] 日期时间值，支持数字、字符串和 Date
+ * @param [format = 'YYYY-MM-DD HH:mm:ss'] 格式串，占位符：YYYY/YY 年、MM/M 月、DD/D 日、
+ *   HH/H 时、mm/m 分、ss/s 秒、SSS 毫秒；未识别的字符原样保留
+ * @returns 格式化后的字符串；`value` 无法解析为日期时返回空串
  */
 export const formatDate = (value: number | string | Date = Date.now(), format: string = 'YYYY-MM-DD HH:mm:ss'): string => {
     try {
@@ -112,7 +81,6 @@ export const formatDate = (value: number | string | Date = Date.now(), format: s
             date = value
         }
         const padZero = (value: number, len: number = 2): string => {
-            // 左侧补零函数
             return String(value).padStart(len, '0')
         }
         const replacement = (match: string) => {
@@ -161,9 +129,9 @@ export const formatDate = (value: number | string | Date = Date.now(), format: s
  * 3. 移除末尾的斜杠（可选）
  * 4. 处理相对路径（如 ./ 和 ../）
  *
- * @param {string} path 待格式化的路径
- * @param {boolean} [removeTrailingSlash = true] 是否移除末尾斜杠，默认为 true
- * @returns {string} 格式化后的路径
+ * @param path 待格式化的路径
+ * @param [removeTrailingSlash = true] 是否移除末尾斜杠，默认为 true
+ * @returns 格式化后的路径
  *
  * @example
  * formatPath('C:\\Users\\test\\file.txt') // 'C:/Users/test/file.txt'
@@ -234,14 +202,14 @@ export const formatPath = (path: string, removeTrailingSlash: boolean = true): s
  * 根据音频的技术参数（比特率、采样率、位深度、编码格式等）判断并返回对应的音质等级
  * 质量等级优先级：Master > Hi-Res > SQ > HQ > Standard
  *
- * @param {Object} option 音频参数对象
- * @param {number} [option.br=0] 比特率（bitrate），单位：bps
- * @param {number} [option.sr=0] 采样率（sample rate），单位：Hz
- * @param {number} [option.bd=0] 位深度（bit depth），单位：bit
- * @param {string} [option.codec=''] 编码格式（如 'MP3', 'FLAC', 'E-AC-3' 等）
- * @param {string} [option.format=''] 音频格式（如 'MP3', 'FLAC', 'WAV' 等）
- * @param {any} [option.metadata={}] 音频元数据，用于高级音质检测
- * @returns {Quality} 音质等级字符串
+ * @param option 音频参数对象
+ * @param [option.br=0] 比特率（bitrate），单位：bps
+ * @param [option.sr=0] 采样率（sample rate），单位：Hz
+ * @param [option.bd=0] 位深度（bit depth），单位：bit
+ * @param [option.codec=''] 编码格式（如 'MP3', 'FLAC', 'E-AC-3' 等）
+ * @param [option.format=''] 音频格式（如 'MP3', 'FLAC', 'WAV' 等）
+ * @param [option.metadata={}] 音频元数据，用于高级音质检测
+ * @returns 音质等级字符串
  *
  * @example
  * formatQuality({ br: 320000, sr: 44100, format: 'MP3' }) // 'HQ'

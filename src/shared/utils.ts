@@ -1,16 +1,9 @@
 import { formatPath } from './format'
 
 /**
- * 生成唯一ID
- *
- * 结合时间戳、随机数和前缀生成一个高概率唯一的ID
- *
- * @param {string} [prefix = 'id'] ID前缀
- * @param {number} [length = 6] 随机字符串长度
- * @returns {string} 生成的唯一ID
+ * 生成高概率唯一的 ID：36 进制时间戳 + 指定长度的随机串，前缀非空时前置。
  */
 export function generateId(prefix: string = '', length: number = 6): string {
-    // 生成指定长度的随机字母数字字符串
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let randomStr = '';
 
@@ -19,8 +12,7 @@ export function generateId(prefix: string = '', length: number = 6): string {
         randomStr += chars[randomIndex];
     }
 
-    // 时间戳确保唯一性，随机字符串降低碰撞概率
-    const timestamp = Date.now().toString(36); // 使用36进制缩短时间戳长度
+    const timestamp = Date.now().toString(36);
 
     if (prefix === '') {
         return `${timestamp}_${randomStr}`;
@@ -33,9 +25,9 @@ export function generateId(prefix: string = '', length: number = 6): string {
  * 支持各种数据类型的深拷贝，包括循环引用、Date、RegExp、ArrayBuffer、Map、Set等
  *
  * @template T
- * @param {T} value 要拷贝的值
- * @param {WeakMap<object, any>} [map = new WeakMap()] 用于处理循环引用的 WeakMap
- * @returns {T} 深拷贝后的值
+ * @param value 要拷贝的值
+ * @param [map = new WeakMap()] 用于处理循环引用的 WeakMap
+ * @returns 深拷贝后的值
  */
 export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
     // 处理基本类型和 null / undefined
@@ -141,7 +133,7 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
  * - 返回使用 '/' 分隔的路径（跨平台通用）
  *
  * @param paths 可变数量的路径片段
- * @returns {string} 拼接并规范化后的路径字符串
+ * @returns 拼接并规范化后的路径字符串
  *
  * @example
  * join('a', 'b', 'c')           // 'a/b/c'
@@ -196,7 +188,7 @@ export function join(...paths: string[]): string {
  * 归一化文件路径：反斜杠 → 正斜杠 + 全部小写。
  *
  * @param path 原始路径（可为空）
- * @returns {string} 归一化后的路径；空值返回空串
+ * @returns 归一化后的路径；空值返回空串
  *
  * @example
  * normalizePath('C:\\Foo\\Bar.MP3')   // 'c:/foo/bar.mp3'
