@@ -1,8 +1,8 @@
 [package]
 name = "leafy"
 version = "0.1.1"
-description = "Leafy 音乐播放器"
-authors = ["Leafy"]
+description = "leafy 音乐播放器"
+authors = ["leafy"]
 edition = "2021"
 
 [lib]

@@ -227,7 +227,7 @@ export function AboutSetting() {
 
             <section className="settings-group">
                 <header className="settings-group-header">
-                    <h2 className="settings-group-title">关于 Leafy</h2>
+                    <h2 className="settings-group-title">关于 leafy</h2>
                 </header>
                 <div className="settings-group-body">
                     <div className="about-lines">

@@ -159,7 +159,7 @@ export function UpdateHost() {
                 }
             >
                 <p className="update-modal-text">
-                    Leafy v{latestVersion ?? ''} 已下载完成，重启后即可使用新版本。
+                    leafy v{latestVersion ?? ''} 已下载完成，重启后即可使用新版本。
                 </p>
                 <p className="update-modal-hint">
                     立即重启会关闭当前窗口，安装完成后自动启动；选择「稍后」则继续使用当前版本，

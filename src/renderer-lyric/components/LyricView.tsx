@@ -50,7 +50,7 @@ export function LyricView({ lines, lineIndex, isPlaying, songName }: LyricViewPr
 
     // 整首都没有可显示的行 → 只留一句兜底
     if (!visible.length) {
-        return <div className="lyric-line is-current">{songName || 'Leafy'}</div>
+        return <div className="lyric-line is-current">{songName || 'leafy'}</div>
     }
 
     const current = shown >= 0 ? lines[shown] : undefined
@@ -79,7 +79,7 @@ export function LyricView({ lines, lineIndex, isPlaying, songName }: LyricViewPr
                         /* follow：溢出时让正在唱的词停在视口中心 —— 桌面歌词窗特有的口径 */
                         <KaraokeLine words={current.words} isPlaying={isPlaying} follow/>
                     ) : (
-                        (hasCurrent ? current?.text : '') || songName || 'Leafy'
+                        (hasCurrent ? current?.text : '') || songName || 'leafy'
                     )}
                 </div>
                 {hasCurrent && secondaryOf(current) ? (

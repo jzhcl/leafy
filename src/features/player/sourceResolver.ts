@@ -65,7 +65,7 @@ export function isLocalDeniedFailure(message: string): boolean {
  */
 function deniedMessage(path: string): string {
     const how = window.env.platform === 'darwin'
-        ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 Leafy 访问后重试'
+        ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 leafy 访问后重试'
         : '请检查该文件的权限后重试'
     return `${LOCAL_DENIED_PREFIX}：${path}。${how}`
 }
