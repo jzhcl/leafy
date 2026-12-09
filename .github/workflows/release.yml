@@ -60,3 +60,50 @@ jobs:
           releaseBody: '在下方资产中下载安装包。'
           releaseDraft: true
           prerelease: false
+
+      # 资产名规范化：bundler 把 MSI 文件名硬编码成 {productName}_{version}_{arch}_{language}.msi
+      # （tauri-bundler src/bundle/windows/msi/mod.rs 的 app_installer_output_path），配置里没有
+      # 覆盖项，所以只能在上传后改名。这里改的是 asset name，asset id 不变 ——
+      # latest.json 里指向资产的 api URL 因此仍然有效，updater 不受影响。
+      - name: 规范化资产名并上传 latest 别名
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          REL_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name==\"$GITHUB_REF_NAME\") | .id" | head -1)
+          echo "release id=$REL_ID version=$VERSION"
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" \
+            --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets.txt"
+          while read -r ID NAME; do
+            case "$NAME" in
+              *.msi|*.msi.sig) ;;
+              *) continue ;;
+            esac
+            ARCH=$(printf '%s' "$NAME" | sed -n 's/.*_\(x64\|x86\|arm64\)_.*/\1/p')
+            [ -n "$ARCH" ] || ARCH=x64
+            NEW="leafy_${VERSION}_${ARCH}.msi"
+            case "$NAME" in *.sig) NEW="${NEW}.sig" ;; esac
+            if [ "$NAME" != "$NEW" ]; then
+              echo "重命名 $NAME -> $NEW"
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$ID" \
+                -f name="$NEW" --silent
+            fi
+          done < "$RUNNER_TEMP/assets.txt"
+
+          # latest 别名：固定名副本。配合 releases/latest/download/leafy_latest_x64.msi
+          # 就是一条恒指向「最新已发布版本」的下载链接（draft 不会被 latest 命中）。
+          MSI=$(ls src-tauri/target/release/bundle/msi/*.msi | head -1)
+          cp "$MSI" "$RUNNER_TEMP/leafy_latest_x64.msi"
+          EXIST=$(gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" \
+            --jq '.[] | select(.name=="leafy_latest_x64.msi") | .id' | head -1)
+          if [ -n "$EXIST" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$EXIST" --silent
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=leafy_latest_x64.msi" \
+            -H "Content-Type: application/octet-stream" \
+            --input "$RUNNER_TEMP/leafy_latest_x64.msi" --silent
+          echo "已上传 latest 别名"
