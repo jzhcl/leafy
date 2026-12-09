@@ -103,7 +103,8 @@ jobs:
           if [ -n "$EXIST" ]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$EXIST" --silent
           fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=leafy_latest_x64.msi" \
+          # 注意：资产上传必须走 uploads.github.com，POST 到 api.github.com 会 404
+          gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=leafy_latest_x64.msi" \
             -H "Content-Type: application/octet-stream" \
             --input "$RUNNER_TEMP/leafy_latest_x64.msi" --silent
           echo "已上传 latest 别名"
