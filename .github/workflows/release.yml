@@ -56,16 +56,14 @@ jobs:
         with:
           # 用实际推上来的 tag，而不是让 action 按版本号反推 —— 版本不一致已在上面拦住
           tagName: ${{ github.ref_name }}
-          releaseName: 'Leafy ${{ github.ref_name }}'
+          releaseName: 'leafy ${{ github.ref_name }}'
           releaseBody: '在下方资产中下载安装包。'
           releaseDraft: true
           prerelease: false
+          # 安装器是 NSIS，让 latest.json 用 windows-x86_64-nsis 作为主 key
+          updaterJsonPreferNsis: true
 
-      # 资产名规范化：bundler 把 MSI 文件名硬编码成 {productName}_{version}_{arch}_{language}.msi
-      # （tauri-bundler src/bundle/windows/msi/mod.rs 的 app_installer_output_path），配置里没有
-      # 覆盖项，所以只能在上传后改名。这里改的是 asset name，asset id 不变 ——
-      # latest.json 里指向资产的 api URL 因此仍然有效，updater 不受影响。
-      - name: 规范化资产名并上传 latest 别名
+      - name: 补 MSI 兼容 key 并上传 latest 别名
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -76,35 +74,47 @@ jobs:
             --jq ".[] | select(.tag_name==\"$GITHUB_REF_NAME\") | .id" | head -1)
           echo "release id=$REL_ID version=$VERSION"
 
-          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" \
-            --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets.txt"
-          while read -r ID NAME; do
-            case "$NAME" in
-              *.msi|*.msi.sig) ;;
-              *) continue ;;
-            esac
-            ARCH=$(printf '%s' "$NAME" | sed -n 's/.*_\(x64\|x86\|arm64\)_.*/\1/p')
-            [ -n "$ARCH" ] || ARCH=x64
-            NEW="leafy_${VERSION}_${ARCH}.msi"
-            case "$NAME" in *.sig) NEW="${NEW}.sig" ;; esac
-            if [ "$NAME" != "$NEW" ]; then
-              echo "重命名 $NAME -> $NEW"
-              gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$ID" \
-                -f name="$NEW" --silent
-            fi
-          done < "$RUNNER_TEMP/assets.txt"
-
-          # latest 别名：固定名副本。配合 releases/latest/download/leafy_latest_x64.msi
-          # 就是一条恒指向「最新已发布版本」的下载链接（draft 不会被 latest 命中）。
-          MSI=$(ls src-tauri/target/release/bundle/msi/*.msi | head -1)
-          cp "$MSI" "$RUNNER_TEMP/leafy_latest_x64.msi"
+          # 1) latest 别名：固定名副本。配合 releases/latest/download/leafy_latest_x64-setup.exe
+          #    就是一条恒指向「最新已发布版本」的下载链接（draft 不会被 latest 命中）。
+          #    产物名用 bundler 原生的 {productName}_{version}_{arch}-setup.exe —— productName
+          #    已是小写、NSIS 产物名本来就没有语言标识，所以不需要上传后再改名。
+          EXE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          cp "$EXE" "$RUNNER_TEMP/leafy_latest_x64-setup.exe"
           EXIST=$(gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" \
-            --jq '.[] | select(.name=="leafy_latest_x64.msi") | .id' | head -1)
+            --jq '.[] | select(.name=="leafy_latest_x64-setup.exe") | .id' | head -1)
           if [ -n "$EXIST" ]; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$EXIST" --silent
           fi
           # 注意：资产上传必须走 uploads.github.com，POST 到 api.github.com 会 404
-          gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=leafy_latest_x64.msi" \
+          gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=leafy_latest_x64-setup.exe" \
             -H "Content-Type: application/octet-stream" \
-            --input "$RUNNER_TEMP/leafy_latest_x64.msi" --silent
+            --input "$RUNNER_TEMP/leafy_latest_x64-setup.exe" --silent
           echo "已上传 latest 别名"
+
+          # 3) latest.json 补一个 windows-x86_64-msi key，指向同一个 NSIS 安装包。
+          #    0.1.0 / 0.1.1 是 MSI 装机，updater 运行时按「当前安装方式」拼 target
+          #    （windows-x86_64-msi），清单里没有这个 key 就直接 TargetNotFound，升级链断掉。
+          #    指向 NSIS exe 是安全的：tauri-plugin-updater 的 install 按**下载字节的类型**
+          #    分派（infer 认出 PE → 走 NSIS 安装器），与当前安装方式无关。
+          LATEST_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" \
+            --jq '.[] | select(.name=="latest.json") | .id' | head -1)
+          gh api -H "Accept: application/octet-stream" \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$LATEST_ID" > "$RUNNER_TEMP/latest.json"
+          node -e '
+            const fs = require("fs");
+            const p = process.argv[1];
+            const j = JSON.parse(fs.readFileSync(p, "utf8"));
+            const nsis = j.platforms["windows-x86_64-nsis"] ?? j.platforms["windows-x86_64"];
+            if (!nsis) { console.error("latest.json 里没有 NSIS 平台条目"); process.exit(1); }
+            j.platforms["windows-x86_64-nsis"] = nsis;
+            j.platforms["windows-x86_64-msi"] = nsis;
+            fs.writeFileSync(p, JSON.stringify(j, null, 2));
+            console.log("platforms:", Object.keys(j.platforms).join(", "));
+          ' "$RUNNER_TEMP/latest.json"
+          # 删旧再传新（资产内容不能原地改）。latest.json 内部的 url 指向安装包资产，
+          # 那些 asset id 不变，所以重建 latest.json 自身不影响它们。
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$LATEST_ID" --silent
+          gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=latest.json" \
+            -H "Content-Type: application/json" \
+            --input "$RUNNER_TEMP/latest.json" --silent
+          echo "latest.json 已补 windows-x86_64-msi 兼容 key"

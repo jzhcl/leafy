@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Leafy",
+  "productName": "leafy",
   "version": "../package.json",
   "identifier": "leafy",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Leafy",
+        "title": "leafy",
         "width": 1200,
         "height": 760,
         "minWidth": 900,
@@ -35,7 +35,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["msi"],
+    "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "resources": {
       "../plugin-host": "plugin-host"
