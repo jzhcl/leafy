@@ -17,7 +17,7 @@ import { Modal } from '@renderer/components/ui/Modal'
  *
  * ⚠️ 决策放渲染端而不是主进程：`update.autoDownload` 存在 localStorage，主进程读不到。
  *
- * ⚠️ macOS 没有下载链路（见 main/updater.ts 的 CHECK_ONLY），这里只提示去 Release 页面。
+ * ⚠️ macOS 只提示去 Release 页面、不在应用内下载（原因见 `CAN_INSTALL_IN_APP`）。
  */
 
 const UPGRADE_CHANGELOG_DELAY_MS = 1500

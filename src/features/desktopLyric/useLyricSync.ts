@@ -11,7 +11,7 @@ import type { DesktopLyricSettings, LyricSyncPayload } from './types'
  * 门控：只在歌词窗「存在」时才推，
  * 开 / 关的唯一真相在主进程，这里只跟随 `DESKTOP_LYRIC.STATE` 广播。
  *
- * 首帧快照只有一条路：握手。 歌词窗关闭即销毁（见 main/windows.ts 的 openLyricWindow），
+ * 首帧快照只有一条路：握手。 歌词窗关闭即销毁（见 `lyric_window.rs` 的 `create_lyric_window`），
  * 每次打开都是全新页面，页面 mount 后自己发 `message:lyricReady`；
  * 这里收到就清掉全部去重位、回灌整包。
  *

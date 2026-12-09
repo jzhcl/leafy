@@ -18,7 +18,7 @@ const RESIZE_DIRECTIONS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
  * 歌词数据全部来自主窗推送，外观（字体 / 字号 / 颜色 / 行数 / 对齐 / 翻译）
  * 来自「桌面歌词设置」—— 以 CSS 变量挂在窗口根上，行渲染见 components/LyricView。
  *
- * 整窗可拖：主进程把「按住左键移动」翻译成窗口位移（见 main/utils/draggable.ts）。
+ * 整窗可拖：主进程把「按住左键移动」翻译成窗口位移（见 `lyric_window.rs` 的 `desktopLyricWindow_startDrag`）。
  * 这条路上用不了 `-webkit-app-region: drag` —— 它把区域划成非客户区，
  * hover 和内部按钮会一起失效。代价是工具栏得自己把拖拽让开，见 useDragGate。
  *

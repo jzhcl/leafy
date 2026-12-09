@@ -7,7 +7,8 @@ const NO_MOVE_SEL = '[data-resize], .lyric-toolbar'
 
 /**
  * 只有 macOS 需要渲染端驱动拖拽：那边没有 Windows 的 `WM_LBUTTONDOWN` / `WM_MOUSEMOVE`
- * 可挂（见 main/utils/draggable.ts），主进程只能靠「渲染端告知起止 + 自己轮询光标」来挪窗口。
+ * 可挂（见 `lyric_window.rs` 的 `desktopLyricWindow_startMove`），主进程只能靠
+ * 「渲染端告知起止 + 自己轮询光标」来挪窗口。
  */
 const RENDERER_DRIVEN_MOVE = window.env.platform === 'darwin'
 
