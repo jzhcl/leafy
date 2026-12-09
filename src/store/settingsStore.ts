@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import { persist, type PersistStorage } from 'zustand/middleware'
 import { join } from '@shared/utils'
+import { formatError } from '@shared/result'
 import { invoke } from '@renderer/lib/ipc'
 import { ensureDir } from '@renderer/lib/file'
+import { rlog } from '@renderer/lib/log'
 
 // 设置落盘（localStorage）的防抖延迟。
- const PERSIST_DELAY = 300
+const PERSIST_DELAY = 300
 const RS_PREFIX = 'rs:'
 
 /**
@@ -48,6 +50,7 @@ function makeSettingsStorage(delay: number): PersistStorage<{ settings: leafy.Re
                 delete seenValue[sk]
                 if (!reported.has(sk)) {
                     reported.add(sk)
+                    rlog.warn(`[settings] 写入 ${sk} 失败：${formatError(e)}`)
                 }
             }
         }
@@ -275,7 +278,10 @@ function buildDefaultPaths(m: PathMaterial): Pick<leafy.RendererSetting, (typeof
 export async function initPathSettings(): Promise<void> {
     const { settings, setSettings } = useSettingsStore.getState()
     if (!PATH_KEYS.some((k) => !settings[k])) return
-    const material = await invoke<PathMaterial>('app:getPathMaterial').catch(() => null)
+    const material = await invoke<PathMaterial>('app:getPathMaterial').catch((e) => {
+        rlog.warn(`[settings] 取不到路径素材，路径设置保持未初始化：${formatError(e)}`)
+        return null
+    })
     if (!material) return
     const defaults = buildDefaultPaths(material)
     const patch: Partial<leafy.RendererSetting> = {}

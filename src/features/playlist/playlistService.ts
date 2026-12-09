@@ -50,7 +50,9 @@ export function getNextPlaylistName(existing: Set<string>): string {
 }
 
 /**
- * 加载全部歌单到 store（排除「我喜欢」并由 playlist.order 排序），返回歌单个数
+ * 加载全部歌单到 store 并按 playlist.order 排序，返回歌单个数。
+ *
+ * 「我喜欢」不在结果里：它是只存在于 `playlist_songs` 的虚拟歌单，`playlists` 表没有对应行。
  */
 export async function loadAllPlaylists(): Promise<number> {
     const list = await getAllPlaylists()
@@ -111,10 +113,9 @@ export async function updatePlaylist(playlistId: string, patch: Partial<leafy.Pl
 /**
  * 删除歌单：
  *  1. 先取得歌单内歌曲 ID；
- *  2. 删除歌单与歌曲的引用；
- *  3. 删除歌单本身；
- *  4. 对每首歌曲异步回收；
- *  5. 更新 usePlaylistStore。
+ *  2. 删掉歌单本身及其歌曲引用（`dbDeletePlaylist` 一次做完）；
+ *  3. 对每首歌曲异步回收；
+ *  4. 更新 usePlaylistStore。
  */
 export async function deletePlaylist(playlistId: string): Promise<Result<true>> {
     // 删除前先取名字：删完 store 里就没有了，日志里只剩一个 id 无从辨认

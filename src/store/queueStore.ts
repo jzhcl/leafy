@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import { persist, type PersistStorage } from 'zustand/middleware'
+import { formatError } from '@shared/result'
 import type { QueueEntry } from '@renderer/features/song/songKey'
 import { planDropSong } from '@renderer/features/player/queueModel'
 import { songDeleted } from '@renderer/lib/batchedEvents'
+import { rlog } from '@renderer/lib/log'
 
 /**
  * 播放队列的 store
@@ -54,6 +56,7 @@ function makeQueueStorage(delay: number): PersistStorage<QueueSlice> {
             seen = null
             if (!reported) {
                 reported = true
+                rlog.warn(`[queue] 写入队列失败：${formatError(e)}`)
             }
         }
     }
