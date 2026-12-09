@@ -84,7 +84,6 @@ export function LikedPage() {
         if (songs.length > 0) setLoadError(false)
     }, [songs.length])
 
-    // 新增一首
     const addSong = useCallback((song: leafy.Song) => {
         setSongs((prev) => (prev.some((s) => s.id === song.id) ? prev : [song, ...prev]))
     }, [])

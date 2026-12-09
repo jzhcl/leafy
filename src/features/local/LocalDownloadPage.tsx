@@ -109,7 +109,6 @@ export function LocalDownloadPage() {
     const tab: LocalTab = tabParam === 'downloaded' || tabParam === 'records' ? tabParam : 'local'
     const playlists = usePlaylistStore((s) => s.playlists)
 
-    // 获取下载记录条数
     const refetchRecordCount = useCallback(async () => {
         const r = await getAllDownloadRecords()
         if (isOk(r)) setRecordCount(r.value.length)

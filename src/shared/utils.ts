@@ -40,21 +40,18 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
         return map.get(value);
     }
 
-    // 处理 Date
     if (value instanceof Date) {
         const copy = new Date(value.getTime()) as unknown as T;
         map.set(value, copy);
         return copy;
     }
 
-    // 处理 RegExp
     if (value instanceof RegExp) {
         const copy = new RegExp(value.source, value.flags) as unknown as T;
         map.set(value, copy);
         return copy;
     }
 
-    // 处理 ArrayBuffer
     if (value instanceof ArrayBuffer) {
         const copy = value.slice(0) as unknown as T;
         map.set(value, copy);
@@ -73,7 +70,6 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
         return copy;
     }
 
-    // 处理 Map
     if (value instanceof Map) {
         const copy = new Map() as unknown as T;
         map.set(value, copy);
@@ -83,7 +79,6 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
         return copy;
     }
 
-    // 处理 Set
     if (value instanceof Set) {
         const copy = new Set() as unknown as T;
         map.set(value, copy);
@@ -93,7 +88,6 @@ export const clone = <T>(value: T, map = new WeakMap<object, any>()): T => {
         return copy;
     }
 
-    // 处理 Array
     if (Array.isArray(value)) {
         const copy: any[] = [];
         map.set(value, copy);

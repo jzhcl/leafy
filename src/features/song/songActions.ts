@@ -85,7 +85,6 @@ export async function addSongsTo(
         if (target.kind === 'liked') {
             // 已喜欢：既不算新增也不算失败
             if (song.isLiked) continue
-            // 走 markSongLike
             const r = await markSongLike(song.id)
             if (!isOk(r)) {
                 failed++
