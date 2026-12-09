@@ -91,8 +91,8 @@ async function detachDownloadedPath(songs: readonly leafy.Song[], path: string):
 
 /**
  * 本地与下载页（路由 `/local-download`），三个 Tab：
- *  - 本地歌曲：原本在本地 + Leafy 下载到本地的文件（超集）；删除=从 songs 表移除 + 可选删文件。
- *  - 下载歌曲：由 Leafy 下载到本地的文件（按音质展开）；删除=清该音质 + 删下载记录 + 可选删文件。
+ *  - 本地歌曲：原本在本地 + leafy 下载到本地的文件（超集）；删除=从 songs 表移除 + 可选删文件。
+ *  - 下载歌曲：由 leafy 下载到本地的文件（按音质展开）；删除=清该音质 + 删下载记录 + 可选删文件。
  *  - 下载记录：download_records 表全量记录（含历史）；自定义列表，批量开始/暂停/清除。
  */
 export function LocalDownloadPage() {

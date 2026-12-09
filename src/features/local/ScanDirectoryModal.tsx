@@ -315,7 +315,7 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
                     <div className="scan-notice">
                         {deniedCount} 个目录无法读取（没有访问权限），已跳过。
                         {window.env.platform === 'darwin'
-                            ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 Leafy 访问后重新扫描。'
+                            ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 leafy 访问后重新扫描。'
                             : '请检查目录是否存在、是否正被其他程序占用。'}
                     </div>
                 ) : null}

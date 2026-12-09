@@ -70,7 +70,7 @@ declare namespace leafy {
          * 下载时是否把这首歌的完整歌词数据（原文 / 翻译 / 罗马音 / 逐字）另存一份到
          * `<userData>/download_lyric/`。
          *
-         * 文件是 Leafy 私有格式，文件名与音频文件同名、去掉音质后缀，
+         * 文件是 leafy 私有格式，文件名与音频文件同名、去掉音质后缀，
          * 所以同一首歌的多个音质共用一份。
          */
         'download.saveLyricFile': boolean

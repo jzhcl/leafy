@@ -290,7 +290,7 @@ pub fn run() {
             updater::update_getChangelog,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Leafy")
+        .expect("error while building leafy")
         .run(|handle, event| {
             // 应用退出：插件进程必须跟着走，否则会留下孤儿 node.exe
             if let tauri::RunEvent::Exit = event {
