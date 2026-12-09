@@ -46,14 +46,6 @@ export function handle(method, func) {
     METHOD_HANDLERS.set(method, { handler: func, names: paramNames(func) })
 }
 
-/** 一次请求：方法名 + 请求体对象。 */
-export class Request {
-    constructor(method, params) {
-        this.method = method
-        this.params = params
-    }
-}
-
 /**
  * 框架层：持有能力表、查表调度、404、HTTP RPC 启停，以及请求级日志。
  * 响应形状由 api.js 的 handler 与 formatError 决定。
@@ -69,7 +61,7 @@ export class Server {
         this.rpc = createRpcServer({
             token,
             logger,
-            dispatch: (method, params) => this.dispatch(new Request(method, params)),
+            dispatch: (method, params) => this.dispatch(method, params),
         })
     }
 
@@ -85,17 +77,17 @@ export class Server {
     }
 
     /** 查表 → 按形参名展开请求体 → 返回完整结构化响应；异常与 404 都交给 api 格式化。 */
-    async dispatch(request) {
+    async dispatch(method, params) {
         const started = Date.now()
-        const label = String(request.method ?? '').slice(0, 120)
-        const entry = this.map.get(request.method)
+        const label = String(method ?? '').slice(0, 120)
+        const entry = this.map.get(method)
         if (!entry) {
-            const err = new PluginError(ErrorCode.UnknownMethod, `未知方法：${request.method}`)
+            const err = new PluginError(ErrorCode.UnknownMethod, `未知方法：${method}`)
             this.logger.error(`RPC ${label} ${Date.now() - started}ms 失败`, err)
             return this.formatError(err)
         }
         try {
-            const body = request.params && typeof request.params === 'object' ? request.params : {}
+            const body = params && typeof params === 'object' ? params : {}
             const response = await entry.handler(...entry.names.map((name) => body[name]))
             this.logger.info(`RPC ${label} ${Date.now() - started}ms ok`)
             return response

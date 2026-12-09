@@ -12,10 +12,10 @@
  * 本文件只写「每个请求 → data 形状」，不重复字段定义。
  * 下面的 Scoped<T> 只是签名简写：{ pluginId, result?: T, error?: string }[]（aggregate 的返回）。
  *
- * 尚未实现（2026-12-05 真网调研结论，不是当前返回字段，别当契约用）：
+ * 当前不返回的字段（别当契约用）：
  *  - 分类搜索：song | album | playlist | mv | lyric，各类结果形状不同
  *  - 展示扩展：subtitle / aliases / original / lyricPreview / variants /
- *               releaseDate / mvId / isVip / popularity（两个 mapper 目前都没返回）
+ *               releaseDate / mvId / isVip / popularity
  */
 import { join } from 'node:path'
 import { handle } from './server.mjs'
