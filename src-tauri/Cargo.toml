@@ -21,6 +21,10 @@ tauri-plugin-opener = "2"
 tauri-plugin-store = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+# 应用内更新：签名校验由它强制执行，pubkey 在 tauri.conf.json 的 plugins.updater 里
+tauri-plugin-updater = "2"
+# 更新日志按语义化版本过滤（tauri 已在依赖树里，不额外拉包）
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }

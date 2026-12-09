@@ -8,6 +8,7 @@ mod plugin_host;
 mod settings;
 mod topic;
 mod tray;
+mod updater;
 mod window;
 
 use db::Db;
@@ -69,10 +70,13 @@ fn db_delete(state: tauri::State<'_, AppState>, table: String, conditions: Value
     state.db.lock().map_err(|e| e.to_string())?.delete(&table, &conditions)
 }
 
+/// 应用版本号。真相在 `package.json`（tauri.conf.json 的 `version` 指向它），
+/// 所以这里读 Tauri 解析后的 `package_info()`，而不是 `CARGO_PKG_VERSION`
+/// —— 后者是 Cargo.toml 的 crate 版本，改成单一来源后它不再参与应用版本。
 #[tauri::command]
 #[allow(non_snake_case)]
-fn app_getVersion() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+fn app_getVersion(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 #[tauri::command]
@@ -184,10 +188,13 @@ pub fn run() {
         .manage(plugin_host::PluginHostState::default())
         // 下载任务表：只管在途搬运，队列与记录在渲染端
         .manage(download::Downloads::default())
+        // 更新状态机：真相在主进程，渲染端只读快照
+        .manage(updater::UpdaterState::default())
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(hotkey::plugin())
         .on_window_event(tray::handle_window_event)
         .setup(|app| {
@@ -276,6 +283,11 @@ pub fn run() {
             tray::tray_lyricImage,
             tray::app_quit,
             tray::app_quitNow,
+            updater::update_check,
+            updater::update_download,
+            updater::update_install,
+            updater::update_getState,
+            updater::update_getChangelog,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Leafy")
