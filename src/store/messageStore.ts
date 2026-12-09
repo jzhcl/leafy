@@ -61,9 +61,11 @@ export const useMessageStore = create<MessageStoreState>((set, get) => ({
             leaving: false,
         }]
         set({ messages: next })
-        // 容量上限
+        // 容量上限：连续淘汰最旧的，直到活跃数回到上限（一次 push 可能挤掉多条）
         const active = next.filter((m) => !m.leaving)
-        if (active.length > MAX_MESSAGES) get().dismiss(active[0].id)
+        for (const m of active.slice(0, Math.max(0, active.length - MAX_MESSAGES))) {
+            get().dismiss(m.id)
+        }
         return id
     },
     dismiss: (id) => {

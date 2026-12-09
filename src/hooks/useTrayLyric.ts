@@ -7,7 +7,7 @@ import { invoke } from '@renderer/lib/ipc'
 import { IS_MAC } from '@renderer/lib/constants'
 
 /**
- * 菜单栏歌词（macOS）：在渲染端把当前行画成一张位图，交给主进程 `tray.setImage`。
+ * 菜单栏歌词（macOS）：在渲染端把当前行画成一张位图，交给主进程 `tray:lyricImage`。
  *
  * 配色取自桌面歌词的配色方案（已唱 = 高亮层，未唱 = 底色），并且是快照式的：
  * 只在「打开菜单栏歌词」那一刻读一次，之后改桌面歌词配色不会热更新 ——

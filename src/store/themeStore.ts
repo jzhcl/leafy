@@ -21,6 +21,13 @@ import {
     type ThemeColors,
 } from '@renderer/hooks/useTheme'
 
+/**
+ * 主题管理：内置主题（固定）+ 自定义主题（`<themesDir>/<名字>/theme.json + style.css`）。
+ *
+ * 主题只负责「列出 / 选中 / 增删」，真正把 CSS 落到页面上的是 `hooks/useTheme` 的
+ * `applyTheme` —— 选中只是写 `theme.current` 设置项，由 useTheme 订阅后生效。
+ * 新建主题时写入的脚手架内容（样式模板 + README）也在这里。
+ */
 export interface ThemeInfo {
     id: string
     name: string
@@ -150,7 +157,8 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => ({
         try {
             if (customDir) {
                 const entries = await listDir(customDir)
-                if (!isOk(entries)) return set({ themes, loading: false })
+                // 读不到目录就保持仅内置主题，收尾交给 finally
+                if (!isOk(entries)) return
                 const dirs = entries.value.filter((e) => e.type === 'directory')
                 for (const d of dirs) {
                     const jsonPath = `${d.path}/theme.json`
