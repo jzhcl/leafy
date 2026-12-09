@@ -16,7 +16,7 @@ export type Topic = (typeof TOPIC)[keyof typeof TOPIC]
 /**
  * topic → 该窗口允许接收的 channel
  */
-export const TOPIC_CHANNELS = {
+const TOPIC_CHANNELS = {
     [TOPIC.MAIN]: [
         // 歌词窗 / 托盘菜单窗 → 主窗：播放控制
         'control:playPause',

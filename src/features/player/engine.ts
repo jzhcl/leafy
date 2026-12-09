@@ -2,14 +2,19 @@ import { toPlayableUrl } from '@renderer/lib/utils'
 
 
 /**
- * 音频引擎
+ * 音频引擎：包一个 `<audio>` 元素，对外只出状态迁移与事件回调，零业务依赖。
+ *
+ * 三条不变量：
+ *  - 状态只能经 `transition()` 改，保证 store 写入与 `PLAY.STATE` 同步
+ *  - 装载走代际（`beginLoad` / `commitLoad` / `abortLoad`），过期的异步取链回来一律丢弃
+ *  - 失败只上报一次（`failureReported`），避免同一个故障弹两条消息
  */
 
 /** 对外状态沿用既有四态 */
-export type EngineState = PlayState
+type EngineState = PlayState
 
 /** 已装载的那条源 */
-export interface LoadedSource {
+interface LoadedSource {
     /** `${songId}:${quality}` —— 认得出「装的是哪首歌的哪一档」 */
     key: string
     quality: Quality
@@ -17,7 +22,7 @@ export interface LoadedSource {
 }
 
 /** 引擎 → 宿主 的回调 */
-export interface EngineSink {
+interface EngineSink {
     /** 一次 store 原子写入（对应原来散落的 `usePlayerStore.setState`） */
     patch(p: {
         state?: EngineState
@@ -63,7 +68,7 @@ let failureReported = false
 let volume = 1
 let rate = 1
 
-function S(): EngineSink {
+function requireSink(): EngineSink {
     if (!sink) throw new Error('引擎未接线：宿主必须先调用 initEngine(sink)')
     return sink
 }
@@ -102,8 +107,8 @@ export function position(): number | null {
 /** 状态迁移。`extra` 用于「一次写入多个字段」的收尾（如 stop 同时归零时间） */
 function transition(next: EngineState, emit: boolean, extra?: { currentTime?: number; duration?: number }): void {
     state = next
-    S().patch({ state: next, ...extra })
-    if (emit) S().emitPlayState(next)
+    requireSink().patch({ state: next, ...extra })
+    if (emit) requireSink().emitPlayState(next)
 }
 
 /**
@@ -123,7 +128,7 @@ export function invalidate(): void {
     loaded = null
     pendingSeek = null
     failureReported = false
-    S().patch({ currentPlaybackQuality: null })
+    requireSink().patch({ currentPlaybackQuality: null })
 }
 
 /**
@@ -133,12 +138,12 @@ export function invalidate(): void {
  * ⚠️ 不 emit `PLAY.STATE`（与现行一致：只有真正换了播放态才发）。
  */
 export function beginLoad(): number {
-    const a = el()
+    const a = ensureAudio()
     generation++
     failureReported = false
     transition('loading', false)
     a.pause()
-    S().patch({ duration: 0 })
+    requireSink().patch({ duration: 0 })
     return generation
 }
 
@@ -159,9 +164,9 @@ function claimFailure(): boolean {
 export function commitLoad(gen: number, source: LoadedSource): boolean {
     if (gen !== generation) return false
 
-    const a = el()
+    const a = ensureAudio()
     // 实际解析出的音质记录到 store（可能已因兜底替换）；链接校验在取源层完成，此处不再重复。
-    S().patch({ currentPlaybackQuality: source.quality })
+    requireSink().patch({ currentPlaybackQuality: source.quality })
     a.src = toPlayableUrl(source.url)
     // 起播位置
     a.currentTime = pendingSeek ?? 0
@@ -197,9 +202,9 @@ function isPlayAborted(e: unknown): boolean {
 export async function start(): Promise<void> {
     const gen = generation
     try {
-        const a = el()
+        const a = ensureAudio()
         await a.play()
-        S().onStarted()
+        requireSink().onStarted()
     } catch (e) {
         if (isPlayAborted(e)) {
             if (gen === generation) settlePaused()
@@ -210,18 +215,18 @@ export async function start(): Promise<void> {
         // 同一代际的失败只报一次。`play()` 被拒往往只是「装载失败」的另一个回声 ——
         // 元素上已经有真正的 MediaError 就用它解释原因，别把 DOMException 的 code 9 抛给用户
         if (!claimFailure()) return
-        const mediaError = el().error
-        if (mediaError) S().onMediaError(mediaError)
-        else S().onPlayRejected(e)
+        const mediaError = ensureAudio().error
+        if (mediaError) requireSink().onMediaError(mediaError)
+        else requireSink().onPlayRejected(e)
     }
 }
 
 /** 归零重播 */
 export function replay(): void {
-    const a = el()
+    const a = ensureAudio()
     a.currentTime = 0
     void a.play()
-    S().onStarted()
+    requireSink().onStarted()
 }
 
 /** 暂停 */
@@ -266,7 +271,7 @@ export function suspendSeek(time: number): void {
     pendingSeek = time
 }
 
-function el(): HTMLAudioElement {
+function ensureAudio(): HTMLAudioElement {
     if (!audio) {
         audio = new Audio()
         audio.volume = volume
@@ -281,22 +286,22 @@ function el(): HTMLAudioElement {
         })
         audio.addEventListener('timeupdate', () => {
             const t = audio!.currentTime
-            S().patch({ currentTime: t })
-            S().emitProgress(t)
+            requireSink().patch({ currentTime: t })
+            requireSink().emitProgress(t)
         })
         audio.addEventListener('durationchange', () => {
             if (Number.isFinite(audio!.duration) && audio!.duration > 0) {
-                S().patch({ duration: audio!.duration })
+                requireSink().patch({ duration: audio!.duration })
             }
         })
         audio.addEventListener('ended', () => {
-            S().onEnded()
+            requireSink().onEnded()
         })
         audio.addEventListener('error', () => {
             transition('stopped', true)
             // 同一次装载的两条失败路径二选一上报，见 `claimFailure`
             if (!claimFailure()) return
-            S().onMediaError(audio!.error)
+            requireSink().onMediaError(audio!.error)
         })
 
     }

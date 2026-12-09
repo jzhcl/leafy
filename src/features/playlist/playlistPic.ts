@@ -16,13 +16,13 @@ import { isOk } from '@shared/result'
  *  - 换封面留下的旧图不必立刻删，它会成为「未使用」的文件，由「清除缓存」
  *    统一回收。
  */
-export function playlistPicDir(): string {
+function playlistPicDir(): string {
     const cacheDir = useSettingsStore.getState().settings['path.cacheDir']
     return cacheDir ? join(cacheDir, 'PlaylistPic') : ''
 }
 
 /** 这张封面是否已由我们托管（位于歌单图片目录内）。入参是 `file://` 地址。 */
-export function isPlaylistPicPath(url?: string): boolean {
+function isPlaylistPicPath(url?: string): boolean {
     const dir = playlistPicDir()
     const local = fromFileUrl(url)
     return Boolean(dir && local && local.startsWith(`${dir}/`))

@@ -14,13 +14,13 @@
  * ① 抹平词与词之间速度的阶跃；② 吸收 `karaokeClock` 4Hz 柔性校正带来的微跳。
  * 因此可以取小 —— 越大越"拖尾"，而这里的拖尾会直接表现为「当前词落后于视口中心」。
  */
-export const FOLLOW_TAU_MS = 120
+const FOLLOW_TAU_MS = 120
 
 /**
  * 当前该居中的是第几个词：最后一个「已开始」（`start <= tMs`）的词。
  * 早于第一个词 → 0（行还没开唱时停在行首）；词表为空 → 0，由调用方兜底。
  */
-export function activeWordIndex(words: LyricWordSeg[], tMs: number): number {
+function activeWordIndex(words: LyricWordSeg[], tMs: number): number {
     let index = 0
     for (let i = 0; i < words.length; i++) {
         if (words[i].start > tMs) break

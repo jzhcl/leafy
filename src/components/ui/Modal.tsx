@@ -38,7 +38,7 @@ export interface ModalShellProps {
     depth?: number
 }
 
-export function ModalShell({
+function ModalShell({
     open,
     onOpenChange,
     children,

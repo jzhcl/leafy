@@ -154,7 +154,7 @@ export function renderFileName(format: FileNameFormat, v: FileNameVars): string 
  *
  * - 不匹配时整体当 `name`（最差情况只保 name，不报错）。
  */
-export function parseFileNameByFormat(fileName: string, format: FileNameFormat): ParsedFileName {
+function parseFileNameByFormat(fileName: string, format: FileNameFormat): ParsedFileName {
     // 1. 先剥后缀
     const raw = fileName.trim().replace(QUALITY_SUFFIX_RE, '').trim()
     const result: ParsedFileName = { name: '', singer: '', album: '' }

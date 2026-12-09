@@ -326,7 +326,7 @@ const SortableRow = memo(SortableRowImpl) as typeof SortableRowImpl
  *
  * 注意：页面要用自己那份全量 items 传进来，不要用渐进渲染的可见前缀。
  */
-export function pickSelected<T>(
+function pickSelected<T>(
     items: readonly T[],
     getKey: (item: T, index: number) => string,
     keys: ReadonlySet<string>,

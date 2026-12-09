@@ -247,7 +247,7 @@ interface PathMaterial {
 }
 
 /** 四个路径键 */
-export const PATH_KEYS = [
+const PATH_KEYS = [
     'path.cacheDir',
     'path.downloadDir',
     'path.themesDir',

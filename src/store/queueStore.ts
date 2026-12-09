@@ -20,7 +20,7 @@ export interface QueueSlice {
     currentIndex: number
 }
 
-export function getDefaultQueueSlice(): QueueSlice {
+function getDefaultQueueSlice(): QueueSlice {
     return { queue: [], currentIndex: -1 }
 }
 

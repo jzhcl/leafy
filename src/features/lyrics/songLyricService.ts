@@ -19,7 +19,7 @@ function emptyLyric(songId: string): leafy.SongLyric {
 }
 
 /** 读取歌词；不存在则懒创建空记录后返回。 */
-export async function getOrCreateSongLyric(songId: string): Promise<Result<leafy.SongLyric>> {
+async function getOrCreateSongLyric(songId: string): Promise<Result<leafy.SongLyric>> {
     const existing = await getSongLyricBySongId(songId)
     if (!isOk(existing)) return existing
     if (existing.value) return ok(existing.value)

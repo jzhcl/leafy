@@ -43,14 +43,14 @@ export type { QueueEntry }
  * 播放意图 —— 「显式播某一个资源」的入参（`playSong` 的形参）。
  *
  * `play()` 的语义是「播队列当前那一首、按全局首选音质」——不做资源选择；
- * 而本地页要表达的是「我就播这一个文件」。塞进 `play()` 就改了它的语义。
+ * 而「就播这一个资源」是另一种意图，塞进 `play()` 就改了它的语义。
  */
 export interface PlayIntent {
     /** 要播的歌：`playSong` 用它定位媒体资源，并把它立为「当前曲」 */
     song: leafy.Song
     /**
      * 显式档位：只对这一次取链生效，不写全局设置。
-     * 不传 = 按全局首选音质（就近回退）。本地页一行就是一个音质文件 —— 点哪一行就播哪一档。
+     * 不传 = 按全局首选音质（就近回退）。一行就是一个音质文件时，点哪一行就播哪一档。
      */
     quality?: Quality
 }
@@ -202,7 +202,7 @@ async function switchTo(index: number): Promise<void> {
  * 失败时置 stopped 并 emit PLAYER.ERROR；返回是否成功。
  *
  * @param requestedQuality 显式音质：只对**这一次取链**生效，不写设置。
- *   仅「本地页点了某个具体文件」会传（一行就是一个音质文件，点哪行播哪档）；
+ *   仅「调用方已持有具体音质文件、点了哪一档就播哪一档」时传；
  *   不传则走全局首选音质（就近回退）。流已加载时本参数不作数（不会重取链）。
  */
 async function ensureStreamLoaded(requestedQuality?: Quality): Promise<boolean> {
@@ -285,7 +285,7 @@ async function play(): Promise<void> {
  *  - `play()`     = 「播队列当前那一首，按全局首选音质」—— 不做资源选择；
  *  - `playSong()` = 「就播这一个资源」—— 歌与档位都由调用方给定。
  *
- * 队列指针不在这里* —— 需要它移动的调用方自己先 `setQueue` / `switchTo`。
+ * 队列指针不在这里动 —— 需要它移动的调用方自己先 `setQueue` / `switchTo`。
  * 因此本函数是自足的：歌不同就立为新当前曲（发 `SONG_CHANGED`，系统媒体信息同步靠它），
  * 并作废旧流（否则 `ensureStreamLoaded` 会因「流已加载」短路，根本不换源）。
  */

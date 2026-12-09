@@ -72,7 +72,7 @@ export function toPlayableUrl(url: string): string {
 }
 
 /** 是否是本地文件的 file:// 地址 */
-export function isFileUrl(url?: string): boolean {
+function isFileUrl(url?: string): boolean {
     return !!url && /^file:\/\//i.test(url)
 }
 

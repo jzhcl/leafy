@@ -22,7 +22,7 @@ export const FIRST_FAILURE_DELAY_MS = 3000
 /** 连续失败上限：试到第 3 首还不行就停，不再往前找 */
 export const MAX_CONSECUTIVE_FAILURES = 3
 /** 取消令牌上限，到顶回绕 */
-export const TOKEN_LIMIT = 100
+const TOKEN_LIMIT = 100
 
 
 /**

@@ -51,7 +51,7 @@ const fail = (reason: ResolveFailure['reason'], message: string): ResolveOutcome
 })
 
 /** 「没权限读本地文件」的固定前缀 */
-export const LOCAL_DENIED_PREFIX = '没有权限读取本地文件'
+const LOCAL_DENIED_PREFIX = '没有权限读取本地文件'
 
 export function isLocalDeniedFailure(message: string): boolean {
     return message.startsWith(LOCAL_DENIED_PREFIX)

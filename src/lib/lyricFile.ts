@@ -18,7 +18,7 @@ import { useSettingsStore } from '@renderer/store'
  */
 
 /** 歌词文件目录；`path.rootDir` 尚未初始化时返回空串 */
-export function lyricDir(): string {
+function lyricDir(): string {
     const root = useSettingsStore.getState().settings['path.rootDir']
     return root ? join(root, 'download_lyric') : ''
 }
@@ -29,7 +29,7 @@ export function lyricDir(): string {
  * 从实际音频路径推导，而不是拿歌曲字段按当前文件名模板重算 ——
  * 后者在用户改过模板、或下载时是旧模板的情况下会对不上。
  */
-export function lyricPathFor(audioPath: string): string {
+function lyricPathFor(audioPath: string): string {
     const dir = lyricDir()
     if (!dir || !audioPath) return ''
     // 兼容 `/` 与 `\`；再去扩展名（`a.b.mp3` → `a.b`）

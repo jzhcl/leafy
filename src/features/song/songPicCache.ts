@@ -16,7 +16,7 @@ const REBUILD_CONCURRENCY = 5
  *
  * 落盘与写回都复用 `materializeSongCover`（与创建路径同一条物化逻辑）。
  */
-export async function rebuildSongPic(song: leafy.Song): Promise<string> {
+async function rebuildSongPic(song: leafy.Song): Promise<string> {
     const r = await materializeSongCover(song)
     // 临时失败：保留原地址不写库 —— 下次清扫还会把它判成悬空、再试一次
     if (!isOk(r)) return ''

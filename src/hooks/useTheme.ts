@@ -50,7 +50,7 @@ export function parseThemeColorVars(css: string): Partial<ThemeColors> {
 }
 
 /** 内置浅色 / 深色主题的配色 */
-export const BUILTIN_THEME_COLORS: Record<'light' | 'dark', ThemeColors> = {
+const BUILTIN_THEME_COLORS: Record<'light' | 'dark', ThemeColors> = {
     light: { ...COLOR_FALLBACK, ...parseThemeColorVars(lightCssRaw) },
     dark: { ...COLOR_FALLBACK, ...parseThemeColorVars(darkCssRaw) },
 }
