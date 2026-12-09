@@ -17,15 +17,6 @@ export async function writeFile(
     return invokeResult<boolean>('file:write', path, content, encoding)
 }
 
-/** 创建文件（已存在则跳过），content 默认空字符串，encoding 默认 utf-8 */
-export async function createFile(
-    path: string,
-    content?: string | Uint8Array,
-    encoding?: FileEncoding,
-): Promise<Result<boolean>> {
-    return invokeResult<boolean>('file:create', path, content, encoding)
-}
-
 export async function deleteFile(path: string): Promise<Result<boolean>> {
     return invokeResult<boolean>('file:delete', path)
 }
@@ -37,10 +28,6 @@ export async function deleteDirectory(dir: string): Promise<Result<boolean>> {
 
 export async function copyFile(src: string, dest: string): Promise<Result<boolean>> {
     return invokeResult<boolean>('file:copy', src, dest)
-}
-
-export async function moveFile(src: string, dest: string): Promise<Result<boolean>> {
-    return invokeResult<boolean>('file:move', src, dest)
 }
 
 export async function ensureDir(dir: string): Promise<Result<boolean>> {

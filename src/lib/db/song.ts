@@ -50,13 +50,6 @@ export async function getSongsByPluginSongs(pluginId: string, pluginSongIds: str
     return ok(res.value.map(normalizeSong))
 }
 
-// 本地歌曲以 plugin_id = 'local' 判定
-export async function getLocalSongs(): Promise<Result<leafy.Song[]>> {
-    const res = await dbQuery("SELECT * FROM songs WHERE plugin_id = 'local'")
-    if (!isOk(res)) return res
-    return ok(res.value.map(normalizeSong))
-}
-
 /**
  * 本地歌曲超集：
  * 原生导入(plugin_id = 'local') + 由 leafy 下载到本地(download_qualities 非空)。

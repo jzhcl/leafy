@@ -1,5 +1,5 @@
 import { ok, isOk } from '@shared/result'
-import { dbCreate, dbDelete, dbExec, dbExecute, dbFind, dbQuery, dbUpdate } from './base'
+import { dbCreate, dbDelete, dbExecute, dbFind, dbQuery, dbUpdate } from './base'
 import { normalizeSong } from './song'
 import { rlog } from '@renderer/lib/log'
 
@@ -7,24 +7,6 @@ import { rlog } from '@renderer/lib/log'
 /** 按歌曲 ID 查询播放统计 */
 export async function getSongPlayedStatsBySongId(songId: string): Promise<Result<leafy.SongPlayedStats | null>> {
     return dbFind<leafy.SongPlayedStats>('song_played_stats', { songId })
-}
-
-/** 查询全部播放统计 */
-export async function getAllSongPlayedStats(): Promise<Result<leafy.SongPlayedStats[]>> {
-    return dbQuery<leafy.SongPlayedStats>('SELECT * FROM song_played_stats')
-}
-
-/** 新建播放统计 */
-export async function createSongPlayedStats(stats: Omit<leafy.SongPlayedStats, 'lastPlayedAt'>): Promise<Result<boolean>> {
-    return dbCreate('song_played_stats', { ...stats })
-}
-
-/** 更新播放统计 */
-export async function updateSongPlayedStats(
-    songId: string,
-    data: Partial<leafy.SongPlayedStats>,
-): Promise<Result<boolean>> {
-    return dbUpdate('song_played_stats', { songId }, { ...data })
 }
 
 /** 删除播放统计，返回删除行数 */
@@ -78,11 +60,6 @@ export async function getPlayedSongIds(songIds: string[]): Promise<Result<Set<st
     )
     if (!isOk(res)) return res
     return ok(new Set(res.value.map((r) => r.songId as string)))
-}
-
-/** 清空全部播放统计。 */
-export async function clearAllPlayedStats(): Promise<Result<boolean>> {
-    return dbExec('DELETE FROM song_played_stats')
 }
 
 /**

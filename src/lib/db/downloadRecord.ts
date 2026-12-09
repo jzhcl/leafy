@@ -1,11 +1,6 @@
 import { ok, isOk } from '@shared/result'
 import { dbCreate, dbCreateMany, dbDelete, dbFind, dbQuery, dbUpdate } from './base'
 
-/** 按歌曲 ID 查询任意一条下载记录 */
-export async function getDownloadRecordBySongId(songId: string): Promise<Result<leafy.DownloadRecord | null>> {
-    return dbFind<leafy.DownloadRecord>('download_records', { songId })
-}
-
 /**
  * 查询某歌曲是否存在“未完成 / 进行中”的下载记录
  */

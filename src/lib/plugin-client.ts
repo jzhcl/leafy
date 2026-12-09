@@ -24,15 +24,6 @@ export interface PluginScopedResult<T = unknown> {
     error?: string
 }
 
-/** search 的请求体 */
-export interface PluginSearchParams {
-    /** 'all' = 所有启用该命令的插件；否则为指定插件 id */
-    scope: string
-    keyword: string
-    page?: number
-    pageSize?: number
-}
-
 export const pluginClient = {
     async request<T>(api: string, params?: unknown): Promise<T> {
         const response = await tauriInvoke<PluginResponse<T>>('pluginHost_call', {

@@ -29,21 +29,6 @@ export async function getOrCreateSongLyric(songId: string): Promise<Result<leafy
     return ok(emptyLyric(songId))
 }
 
-/** 保存歌词 */
-export async function saveSongLyric(songId: string, data: Partial<Omit<leafy.SongLyric, 'createdAt' | 'updatedAt'>>) {
-    const existing = await getSongLyricBySongId(songId)
-    if (!isOk(existing)) return existing
-    return existing
-        ? updateSongLyric(songId, data)
-        : createSongLyric({
-              songId,
-              lyric: data.lyric ?? '',
-              klyric: data.klyric ?? [],
-              tlyric: data.tlyric,
-              rlyric: data.rlyric,
-          })
-}
-
 /** 插件返回对象即响应数据本身；请求失败收口成 Result 交给上层。 */
 type PluginLyricPayload = leafy.Plugin.SongLyric & { success?: boolean }
 

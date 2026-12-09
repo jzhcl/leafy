@@ -129,11 +129,6 @@ impl Db {
         Ok((clauses.join(" AND "), values))
     }
 
-    pub fn exec(&self, sql: &str) -> Result<bool, String> {
-        self.0.execute_batch(sql).map_err(|e| e.to_string())?;
-        Ok(true)
-    }
-
     pub fn query(&self, sql: &str, params: &Value) -> Result<Value, String> {
         let args: Vec<rusqlite::types::Value> = params
             .as_array()
@@ -251,20 +246,6 @@ impl Db {
         values.extend(where_values);
         let n = self.0.execute(&sql, params_from_iter(values)).map_err(|e| e.to_string())?;
         Ok(n > 0)
-    }
-
-    pub fn upsert(&self, table: &str, conditions: &Value, data: &Value) -> Result<bool, String> {
-        let existing = self.find(table, conditions)?;
-        if existing != Value::Null {
-            return self.update(table, conditions, data);
-        }
-        let mut merged = conditions.as_object().cloned().unwrap_or_default();
-        if let Some(obj) = data.as_object() {
-            for (k, v) in obj {
-                merged.insert(k.clone(), v.clone());
-            }
-        }
-        self.create(table, &Value::Object(merged))
     }
 
     pub fn delete(&self, table: &str, conditions: &Value) -> Result<i64, String> {

@@ -455,16 +455,6 @@ async fn ensure_inner(state: &PluginHostState, paths: &HostPaths) -> CmdResult<V
     Ok(snap)
 }
 
-#[tauri::command]
-#[allow(non_snake_case)]
-pub async fn pluginHost_ensure(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, PluginHostState>,
-) -> CmdResult<Value> {
-    let paths = HostPaths::for_app(&app)?;
-    ensure_inner(state.inner(), &paths).await
-}
-
 /// 插件业务调用：渲染端唯一的插件入口。管家只转发信封，不解析业务数据。
 #[tauri::command]
 #[allow(non_snake_case)]
@@ -476,41 +466,6 @@ pub async fn pluginHost_call(
 ) -> CmdResult<Value> {
     let paths = HostPaths::for_app(&app)?;
     call_inner(state.inner(), &paths, &method, params).await
-}
-
-/// 查状态（不启动）
-#[tauri::command]
-#[allow(non_snake_case)]
-pub fn pluginHost_status(state: tauri::State<'_, PluginHostState>) -> CmdResult<Value> {
-    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-    let mut dead = false;
-    let snap = match guard.as_mut() {
-        Some(proc) => {
-            if alive(proc) {
-                Some(snapshot(proc))
-            } else {
-                dead = true;
-                None
-            }
-        }
-        None => None,
-    };
-    if dead {
-        *guard = None;
-    }
-    Ok(snap.unwrap_or_else(|| json!({ "state": "stopped" })))
-}
-
-/// 停掉进程（应用退出时也会调）
-#[tauri::command]
-#[allow(non_snake_case)]
-pub fn pluginHost_stop(state: tauri::State<'_, PluginHostState>) -> CmdResult<bool> {
-    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-    if let Some(mut proc) = guard.take() {
-        let _ = proc.child.kill();
-        let _ = proc.child.wait();
-    }
-    Ok(true)
 }
 
 /// 应用退出钩子：只停进程，不碰其它状态

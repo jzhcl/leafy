@@ -66,47 +66,6 @@ export function isPendingLine(lines: LyricDisplayLine[], lineIndex: number): boo
 }
 
 /**
- * 行索引 + 行内字符位置 + 当前词进度（逐字模式用）。
- * 没有逐字数据时 charIndex / progress 为 -1，调用方据此回退到整行高亮。
- */
-export function findLrcLineIndexWithCharIndex(
-    lines: LyricLine[],
-    krcLines: KrcLine[],
-    lrcToKaraLine: (number | null)[],
-    karaToLrcWord: number[][],
-    tMs: number,
-): { lineIndex: number; charIndex: number; progress: number } {
-    const lineIndex = findLrcLineIndex(lines, tMs)
-    const noKara = { lineIndex, charIndex: -1, progress: -1 }
-    if (lineIndex === -1 || !krcLines.length) return noKara
-
-    const karaRow = lrcToKaraLine[lineIndex]
-    if (karaRow === null || karaRow === undefined) return noKara
-
-    const karaLine = krcLines[karaRow]
-    let wordIndex = -1
-    let wordProgress = -1
-    for (let i = 0; i < karaLine.words.length; i++) {
-        const w = karaLine.words[i]
-        const end = wordEnd(w)
-        if (tMs >= w.start && tMs <= end) {
-            wordIndex = i
-            wordProgress = end - w.start > 0 ? (tMs - w.start) / (end - w.start) : 0
-            break
-        }
-    }
-
-    // 没落在任何词内（行首空隙 / 行尾空档）→ 从行首开始
-    if (wordIndex === -1) return { lineIndex, charIndex: 0, progress: 0 }
-
-    const charIndex = karaToLrcWord[karaRow]?.[wordIndex] ?? 0
-    const wordLength = karaLine.words[wordIndex].word.length
-    const completedChars = Math.floor(wordLength * wordProgress)
-
-    return { lineIndex, charIndex: charIndex + completedChars, progress: wordProgress }
-}
-
-/**
  * 求「最后一个 start <= tMs」的 KRC 行索引，早于首行时返回 -1。
  *
  * 逐字歌词是自己的一排行：行数、时间、索引空间都可能和 LRC 对不上。
@@ -117,33 +76,4 @@ export function findKrcLineIndex(krcLines: KrcLine[], tMs: number): number {
         if (tMs >= krcLines[i].start) return i
     }
     return -1
-}
-
-/**
- * 直接在 KRC 行/词结构上算出当前播放位置。
- * KRC 自带逐字时间，不必先映射回 LRC，逐字模式下这条路径更直接。
- */
-export function findKrcState(krcLines: KrcLine[], tMs: number): LyricState {
-    const lineIndex = findKrcLineIndex(krcLines, tMs)
-    if (lineIndex === -1) return { lineIndex: -1, wordIndex: -1, progress: 0 }
-
-    const line = krcLines[lineIndex]
-    let wordIndex = -1
-    let progress = 0
-    for (let i = 0; i < line.words.length; i++) {
-        const w = line.words[i]
-        const end = wordEnd(w)
-        if (tMs >= w.start && tMs < end) {
-            wordIndex = i
-            const dur = end - w.start
-            progress = dur > 0 ? (tMs - w.start) / dur : 0
-            break
-        }
-        if (tMs >= end) {
-            wordIndex = i
-            progress = 1
-        }
-    }
-
-    return { lineIndex, wordIndex, progress: Math.min(1, Math.max(0, progress)) }
 }

@@ -4,7 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_opener::OpenerExt;
@@ -145,17 +145,6 @@ pub fn file_write(path: String, content: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn file_create(path: String, content: String) -> Result<bool, String> {
-    let path = Path::new(&path);
-    if path.exists() {
-        return Ok(false);
-    }
-    ensure_parent(path)?;
-    fs::write(path, content).map_err(|e| format!("创建文件失败: {}", e))?;
-    Ok(true)
-}
-
-#[tauri::command]
 pub fn file_delete(path: String) -> Result<bool, String> {
     fs::remove_file(path).map(|_| true).map_err(|e| format!("删除文件失败: {}", e))
 }
@@ -171,19 +160,6 @@ pub fn file_copy(from: String, to: String) -> Result<bool, String> {
     let to = Path::new(&to);
     ensure_parent(to)?;
     fs::copy(from, to).map(|_| true).map_err(|e| format!("复制文件失败: {}", e))
-}
-
-#[tauri::command]
-pub fn file_move(from: String, to: String) -> Result<bool, String> {
-    let to_path = PathBuf::from(&to);
-    ensure_parent(&to_path)?;
-    if fs::rename(&from, &to_path).is_ok() {
-        return Ok(true);
-    }
-    // rename 不支持跨盘符，降级为复制后删除源文件。
-    fs::copy(&from, &to_path).map_err(|e| format!("移动文件失败: {}", e))?;
-    fs::remove_file(&from).map_err(|e| format!("移动文件失败（删除源文件）: {}", e))?;
-    Ok(true)
 }
 
 #[tauri::command]

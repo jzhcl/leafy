@@ -1,11 +1,6 @@
 import { invokeResult } from '../ipc'
 
 
-/** 执行任意 SQL（DDL/多语句）。 */
-export async function dbExec(sql: string): Promise<Result<boolean>> {
-    return invokeResult<boolean>('db:exec', sql)
-}
-
 /** 执行查询 SQL，返回行数组（键已转驼峰，JSON 字段已解析）。`T` 由调用方按 SQL 指定。 */
 export async function dbQuery<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<Result<T[]>> {
     return invokeResult<T[]>('db:query', sql, params ?? [])
@@ -41,15 +36,6 @@ export async function dbUpdate(
     data: Record<string, unknown>,
 ): Promise<Result<boolean>> {
     return invokeResult<boolean>('db:update', table, conditions, data)
-}
-
-/** 先查后写：存在则更新，不存在则合并 conditions+data 插入。 */
-export async function dbUpsert(
-    table: string,
-    conditions: Record<string, unknown>,
-    data: Record<string, unknown>,
-): Promise<Result<boolean>> {
-    return invokeResult<boolean>('db:upsert', table, conditions, data)
 }
 
 /** 按条件删除记录，返回删除行数。 */

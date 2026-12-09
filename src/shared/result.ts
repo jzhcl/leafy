@@ -22,15 +22,3 @@ export function formatError(err: unknown): string {
     if (err instanceof Error) return err.stack ?? err.message
     return String(err)
 }
-
-/** 构造失败结果，并把失败详情写进日志 */
-export function failWithLog(
-    logger: { error: (message: string) => void },
-    tag: string,
-    op: string,
-    detail: string,
-    err: unknown,
-): Result<never> {
-    logger.error(`[${tag}] ${op} 失败\n${detail}\n${formatError(err)}`)
-    return fail(err instanceof Error ? err.message : String(err))
-}

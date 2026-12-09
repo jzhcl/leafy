@@ -92,11 +92,6 @@ export function isLoaded(): boolean {
     return loaded !== null
 }
 
-/** 已装载那条源的实际音质 */
-export function getLoadedQuality(): Quality | null {
-    return loaded?.quality ?? null
-}
-
 /**
  * 当前播放位置。流未加载时返回 null
  */

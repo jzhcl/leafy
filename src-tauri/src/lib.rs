@@ -25,11 +25,6 @@ pub struct AppState {
 type CmdResult<T> = Result<T, String>;
 
 #[tauri::command]
-fn db_exec(state: tauri::State<'_, AppState>, sql: String) -> CmdResult<bool> {
-    state.db.lock().map_err(|e| e.to_string())?.exec(&sql)
-}
-
-#[tauri::command]
 fn db_query(state: tauri::State<'_, AppState>, sql: String, params: Option<Value>) -> CmdResult<Value> {
     state.db.lock().map_err(|e| e.to_string())?.query(&sql, params.as_ref().unwrap_or(&Value::Array(vec![])))
 }
@@ -58,11 +53,6 @@ fn db_createMany(state: tauri::State<'_, AppState>, table: String, rows: Value) 
 #[tauri::command]
 fn db_update(state: tauri::State<'_, AppState>, table: String, conditions: Value, data: Value) -> CmdResult<bool> {
     state.db.lock().map_err(|e| e.to_string())?.update(&table, &conditions, &data)
-}
-
-#[tauri::command]
-fn db_upsert(state: tauri::State<'_, AppState>, table: String, conditions: Value, data: Value) -> CmdResult<bool> {
-    state.db.lock().map_err(|e| e.to_string())?.upsert(&table, &conditions, &data)
 }
 
 #[tauri::command]
@@ -205,24 +195,19 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            db_exec,
             db_query,
             db_execute,
             db_find,
             db_create,
             db_createMany,
             db_update,
-            db_upsert,
             db_delete,
             app_getVersion,
             app_getPathMaterial,
             app_openExternal,
             app_allowAssetPaths,
-            // 插件业务统一经管家转发（不解析载荷）；另三条只用于进程状态与运维
+            // 插件业务统一经管家转发（不解析载荷）
             plugin_host::pluginHost_call,
-            plugin_host::pluginHost_ensure,
-            plugin_host::pluginHost_status,
-            plugin_host::pluginHost_stop,
             download::download_start,
             download::download_control,
             download::download_status,
@@ -237,11 +222,9 @@ pub fn run() {
             file::file_access,
             file::file_read,
             file::file_write,
-            file::file_create,
             file::file_delete,
             file::file_ensureDir,
             file::file_copy,
-            file::file_move,
             file::file_listDir,
             file::file_getInfo,
             file::file_deleteDirectory,

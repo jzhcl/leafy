@@ -83,34 +83,6 @@ export async function createSongFromPlugin(
 }
 
 /**
- * 用插件返回的（部分）歌曲数据更新已有歌曲。id 为程序内歌曲 id（generateId 生成）。
- * 列字段仅映射插件侧存在的字段，未提供的保持原值；
- * meta 快照按浅合并写回，pic 仅在 URL 变化或缓存缺失时重新排队物化。
- */
-export async function updateSongFromPlugin(
-    programSongId: string,
-    patch: Partial<leafy.Plugin.Song>,
-): Promise<Result<unknown>> {
-    const currentR = await getSongById(programSongId)
-    if (!isOk(currentR)) return fail(currentR.error)
-    if (!currentR.value) return fail('歌曲不存在')
-    const current = currentR.value
-
-    const mapped = buildSongPatch(patch)
-    // meta 是插件原始数据的快照：这里入参是「部分」数据，故按浅合并写回 ——
-    // 本次提供的字段整体替换（不深合并，免得旧对象的残留键混进来），未提供的字段保留。
-    mapped.meta = { ...(current.meta ?? {}), ...clone(patch) }
-    if (shouldRefreshPic(patch.pic, current.pic)) {
-        mapped.pic = pendingPic(patch.pic)
-    }
-
-    const r = await updateSong(programSongId, mapped)
-    if (!isOk(r)) return fail(r.error)
-    enqueueCover({ ...current, ...mapped })
-    return ok(true)
-}
-
-/**
  * 确保歌曲已入库并返回 `leafy.Song`。
  * - 已入库 → 直接读库返回；
  * - 未入库 → `createSongFromPlugin` 落库。
