@@ -29,9 +29,6 @@ import { getSongById } from '@renderer/lib/db/song'
 import { updateSong } from '@renderer/features/song/songWrite'
 import { enqueuePostDownload } from './postDownload'
 
-// 对外保留按 id 查记录的入口
-export { getDownloadRecordById }
-
 // ============================================================
 // 渲染端下载服务：初始化清理 + 事件驱动记录维护 + IPC 封装
 // ============================================================
