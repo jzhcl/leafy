@@ -61,11 +61,18 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
     const [fileCount, setFileCount] = useState(0)
     /** 因权限被跳过（读不出内容）的目录数，0 = 没遇到 */
     const [deniedCount, setDeniedCount] = useState(0)
+    /** 正在把扫描结果逐首入库：此期间对话框阻塞，退出不去 */
+    const [isImporting, setIsImporting] = useState(false)
+    /** 入库进度（已处理 / 总数），渲染在内容区 */
+    const [importProgress, setImportProgress] = useState({ done: 0, total: 0 })
 
     const cancelledRef = useRef(false)
+    /** 同步重入锁：state 要等下一次渲染才更新，连点两下得靠 ref 当场拦住 */
+    const importingRef = useRef(false)
 
     const reset = useCallback(() => {
         cancelledRef.current = false
+        importingRef.current = false
         setRootDir('')
         setScanned([])
         setIsScanning(false)
@@ -73,9 +80,13 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
         setDirCount(0)
         setFileCount(0)
         setDeniedCount(0)
+        setIsImporting(false)
+        setImportProgress({ done: 0, total: 0 })
     }, [])
 
     const handleClose = useCallback(() => {
+        // 入库途中不许退出：busy 已挡住 ESC / 蒙层 / footer 按钮，这里再挡一次外部直接调
+        if (importingRef.current) return
         cancelledRef.current = true
         onOpenChange(false)
         reset()
@@ -217,13 +228,22 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
     }, [])
 
     const confirmImport = useCallback(async () => {
-        if (scanned.length === 0) {
+        if (scanned.length === 0 || importingRef.current) {
             return
         }
+        importingRef.current = true
+        setIsImporting(true)
+        setImportProgress({ done: 0, total: scanned.length })
         let imported = 0
-        for (const s of scanned) {
-            const r = await createSongFromLocalFile(s.filePath)
-            if (isOk(r)) imported++
+        try {
+            for (const s of scanned) {
+                const r = await createSongFromLocalFile(s.filePath)
+                if (isOk(r)) imported++
+                setImportProgress((p) => ({ ...p, done: p.done + 1 }))
+            }
+        } finally {
+            importingRef.current = false
+            setIsImporting(false)
         }
         const failedCount = scanned.length - imported
         rlog.info(
@@ -241,7 +261,12 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
         abortScan()
     }, [abortScan])
 
-    const footer = isScanning ? (
+    const footer = isImporting ? (
+        // 阻塞期：Modal 的 busy 会把整个 footer 置为 inert，这里只留一个不可点的按钮占位
+        <button className="scan-config__btn scan-config__btn--primary" type="button" disabled>
+            正在导入 ({importProgress.done}/{importProgress.total})
+        </button>
+    ) : isScanning ? (
         <button className="scan-config__btn scan-config__btn--ghost" type="button" onClick={cancelScan}>
             取消扫描
         </button>
@@ -280,6 +305,7 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
             onOpenChange={(o) => {
                 if (!o) handleClose()
             }}
+            busy={isImporting}
             title="扫描本地音乐"
             contentStyle={{ width: 700, height: 500 }}
             footer={footer}
@@ -289,11 +315,19 @@ export function ScanDirectoryModal({ open, onOpenChange, onImported }: ScanDirec
                     <div className="scan-notice">
                         {deniedCount} 个目录无法读取（没有访问权限），已跳过。
                         {window.env.platform === 'darwin'
-                            ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 LightPlayer 访问后重新扫描。'
+                            ? '到「系统设置 → 隐私与安全性 → 文件与文件夹」中允许 Leafy 访问后重新扫描。'
                             : '请检查目录是否存在、是否正被其他程序占用。'}
                     </div>
                 ) : null}
-                {scanned.length === 0 && !isScanning ? (
+                {isImporting ? (
+                    <div className="scan-loading">
+                        <div className="scan-spinner" />
+                        <p>正在导入歌曲…</p>
+                        <p className="scan-loading__progress">
+                            已处理 {importProgress.done} / {importProgress.total} 首，完成前无法关闭
+                        </p>
+                    </div>
+                ) : scanned.length === 0 && !isScanning ? (
                     <div className="scan-config">
                         <div className="scan-config__row">
                             <label className="scan-config__label">扫描目录</label>

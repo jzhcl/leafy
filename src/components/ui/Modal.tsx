@@ -25,6 +25,15 @@ export interface ModalShellProps {
     maskClosable?: boolean
     /** 按 ESC 是否关闭，默认 true */
     escClosable?: boolean
+    /**
+     * 阻塞中：为 true 时这个对话框退不出去 —— ESC / 点蒙层 / 外部交互 / Radix 触发的
+     * 关闭请求一律被吞掉。用于「点了确定或取消之后还要跑一段异步」的场合：
+     * 事情做完之前不许关。
+     *
+     * 只拦「用户或 Radix 主动关」。`open` 是受控的，父组件自己把它置 false 照样会关
+     * —— 那条路得由调用方自己别去走（否则 busy 形同虚设）。
+     */
+    busy?: boolean
     /** z-index 层级号：0 = 插件层（默认），程序内对话框由 Modal 分配 */
     depth?: number
 }
@@ -38,6 +47,7 @@ export function ModalShell({
     contentLabel,
     maskClosable = false,
     escClosable = true,
+    busy = false,
     depth = 0,
 }: ModalShellProps) {
     // mask 与 wrap 拿同一个 depth：同层的 wrap 高于同层的 mask
@@ -55,29 +65,45 @@ export function ModalShell({
     if (open) contentRef.current = children
     const stableChildren = open ? children : contentRef.current
 
+    /**
+     * busy 期间拒绝一切关闭请求。
+     *
+     * Radix 的三条关闭路径（ESC、点蒙层、外部交互）最终都汇聚到 Root 的
+     * `onOpenChange(false)`，所以在 Root 上统一拦一次就够；下面几个 preventDefault
+     * 只是让 dismiss 当场不发生，避免 Radix 内部状态与受控 open 打架。
+     */
+    const requestOpenChange = (next: boolean) => {
+        if (busy && !next) return
+        onOpenChange(next)
+    }
+
     return (
-        <Dialog.Root open={open} onOpenChange={onOpenChange}>
+        <Dialog.Root open={open} onOpenChange={requestOpenChange}>
             <Dialog.Portal>
                 <Dialog.Overlay className="modal-mask" style={depthStyle} />
                 <Dialog.Content
                     className="modal-wrap"
                     style={depthStyle}
                     onEscapeKeyDown={(e) => {
-                        if (!escClosable) e.preventDefault()
+                        if (busy || !escClosable) e.preventDefault()
                     }}
                     onInteractOutside={(e) => {
-                        if (!escClosable) e.preventDefault()
+                        if (busy || !escClosable) e.preventDefault()
                     }}
                     // 仅当 maskClosable 时，点击蒙层区域（wrap 自身、非容器）关闭
                     onClick={
-                        maskClosable
+                        maskClosable && !busy
                             ? (e) => {
                                   if (e.target === e.currentTarget) onOpenChange(false)
                               }
                             : undefined
                     }
                 >
-                    <div className={`modal-container ${className ?? ''}`} style={contentStyle}>
+                    <div
+                        className={`modal-container ${className ?? ''}`}
+                        style={contentStyle}
+                        aria-busy={busy || undefined}
+                    >
                         {contentLabel && (
                             <Dialog.Title className="sr-only">{contentLabel}</Dialog.Title>
                         )}
@@ -104,6 +130,15 @@ export interface ModalProps {
     contentLabel?: string
     /** 按 ESC 是否关闭，默认 true */
     escClosable?: boolean
+    /**
+     * 阻塞中：对话框退不出去，且底部操作区整体不可交互 —— 重复点确定、误点取消
+     * 都被 `inert` 挡掉，调用方不必再逐个按钮加 `disabled`。语义见
+     * {@link ModalShellProps.busy}。
+     *
+     * 操作区被 `inert` 后会退出无障碍树，所以进度文案请放在 children 里（内容区仍可读），
+     * footer 只留按钮。
+     */
+    busy?: boolean
     /** 固定在弹窗底部的操作区 */
     footer?: ReactNode
 }
@@ -118,6 +153,7 @@ export function Modal({
     contentStyle,
     contentLabel,
     escClosable = true,
+    busy = false,
     footer,
 }: ModalProps) {
     // 打开时取层级号、关闭时归还。
@@ -139,6 +175,7 @@ export function Modal({
             contentLabel={title ? undefined : contentLabel}
             maskClosable={maskClosable}
             escClosable={escClosable}
+            busy={busy}
             depth={depth}
         >
             <div className="modal-layout">
@@ -151,7 +188,11 @@ export function Modal({
                 >
                     <div className="modal-content">{children}</div>
                 </ScrollArea>
-                {footer && <div className="modal-footer">{footer}</div>}
+                {footer && (
+                    <div className="modal-footer" inert={busy}>
+                        {footer}
+                    </div>
+                )}
             </div>
         </ModalShell>
     )
