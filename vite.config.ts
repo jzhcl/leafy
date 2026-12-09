@@ -55,13 +55,14 @@ function readGitInfo(): { commit: string; date: string } {
 
 const git = readGitInfo()
 
-// 仓库就位后在此填入 owner/repo（关于页用它拼 releases/issues 链接）；
-// 空值时关于页隐藏开源信息区，避免渲染无效链接。
+// 仓库就位后在此填入 owner/repo（关于页用它拼 releases/issues 链接）。
+// 注意：AboutSetting 目前没有空值兜底，这里留空会渲染出 https://github.com// 这种坏链接，
+// 所以必须填。
 const buildDefines = {
     __APP_COMMIT__: JSON.stringify(git.commit),
     __APP_COMMIT_DATE__: JSON.stringify(git.date),
-    __APP_REPO_OWNER__: JSON.stringify(''),
-    __APP_REPO_NAME__: JSON.stringify(''),
+    __APP_REPO_OWNER__: JSON.stringify('jzhcl'),
+    __APP_REPO_NAME__: JSON.stringify('leafy'),
 }
 
 export default defineConfig({

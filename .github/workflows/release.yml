@@ -1,0 +1,62 @@
+name: release
+
+# 发版时机由人决定：推 tag 才触发。CI 只负责打包与建 draft release，
+# 对外可见仍需在 GitHub 上手动点 publish —— draft 不会被 releases/latest 命中。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 tag 与 package.json 版本一致
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json version ${VERSION} 不一致"
+            exit 1
+          fi
+          echo "版本一致：${VERSION}"
+
+      # pnpm 必须先于 setup-node 装好，否则 cache: 'pnpm' 找不到 store
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      # updater 签名：私钥存 GitHub Secrets，CI 现取现签、不落盘。
+      # 密钥无密码，所以不需要 TAURI_SIGNING_PRIVATE_KEY_PASSWORD。
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          # 用实际推上来的 tag，而不是让 action 按版本号反推 —— 版本不一致已在上面拦住
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Leafy ${{ github.ref_name }}'
+          releaseBody: '在下方资产中下载安装包。'
+          releaseDraft: true
+          prerelease: false

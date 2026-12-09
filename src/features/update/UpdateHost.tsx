@@ -162,8 +162,8 @@ export function UpdateHost() {
                     LightPlayer v{latestVersion ?? ''} 已下载完成，重启后即可使用新版本。
                 </p>
                 <p className="update-modal-hint">
-                    立即重启会关闭当前窗口，安装完成后自动启动；选择「稍后」则会继续使用当前版本，
-                    退出应用时自动完成安装。
+                    立即重启会关闭当前窗口，安装完成后自动启动；选择「稍后」则继续使用当前版本，
+                    需要时可到「设置 - 关于」中点「重启并安装」。
                 </p>
             </Modal>
 

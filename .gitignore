@@ -2,6 +2,10 @@
 node_modules/
 .pnpm-store/
 
+# 更新签名密钥（私钥永不进 git；公钥已写在 src-tauri/tauri.conf.json 的 plugins.updater.pubkey）
+*.key
+*.key.pub
+
 # 构建产物
 dist/
 src-tauri/target/
