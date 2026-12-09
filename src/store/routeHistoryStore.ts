@@ -111,7 +111,8 @@ export const useRouteHistoryStore = create<RouteHistoryState>((set, get) => ({
                 }
             }
 
-            const pointer = Math.max(0, Math.min(newPointer, deduped.length - 1))
+            // 与 setPointer 一致：空栈的指针是 -1，不留「指向不存在项」的 0
+            const pointer = deduped.length === 0 ? -1 : Math.max(0, Math.min(newPointer, deduped.length - 1))
             return { stack: deduped, pointer }
         }),
 }))
