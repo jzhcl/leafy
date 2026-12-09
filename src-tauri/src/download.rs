@@ -42,7 +42,6 @@ pub struct Task {
     id: String,
     url: String,
     dest: PathBuf,
-    overwrite: bool,
     mode: AtomicU8,
     phase: AtomicU8,
     downloaded: AtomicU64,
@@ -53,12 +52,11 @@ pub struct Task {
 }
 
 impl Task {
-    fn new(id: String, url: String, dest: PathBuf, overwrite: bool) -> Self {
+    fn new(id: String, url: String, dest: PathBuf) -> Self {
         Self {
             id,
             url,
             dest,
-            overwrite,
             mode: AtomicU8::new(MODE_RUN),
             phase: AtomicU8::new(PHASE_WAITING),
             downloaded: AtomicU64::new(0),
@@ -234,7 +232,7 @@ pub async fn download_start(
     }
 
     let task_id = id.unwrap_or_else(now_id);
-    let task = Arc::new(Task::new(task_id.clone(), url, dest_path, overwrite));
+    let task = Arc::new(Task::new(task_id.clone(), url, dest_path));
     {
         let mut map = state.0.lock().map_err(|e| e.to_string())?;
         if map.contains_key(&task_id) {
