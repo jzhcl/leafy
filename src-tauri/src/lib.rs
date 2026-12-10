@@ -254,8 +254,6 @@ pub fn run() {
             lyric_window::desktopLyricWindow_setMouseThrough,
             lyric_window::desktopLyricWindow_setHotZone,
             lyric_window::desktopLyricWindow_startDrag,
-            lyric_window::desktopLyricWindow_startResize,
-            lyric_window::desktopLyricWindow_stopResize,
             lyric_window::desktopLyricWindow_isCursorInWindow,
             lyric_window::desktopLyricWindow_setDraggable,
             lyric_window::desktopLyricWindow_startMove,

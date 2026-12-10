@@ -14,13 +14,14 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["devtools", "protocol-asset", "tray-icon"] }
-# 只为 tauri_runtime::ResizeDirection —— tauri 顶层没有再导出它，而 start_resize_dragging 要这个类型
-tauri-runtime = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-store = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+# 桌面歌词窗的全局鼠标钩子：Tauri 的穿透没有 Electron 的 forward，
+# 用 WH_MOUSE_LL 拿每次鼠标移动，在光标进/出歌词热区时切穿透。
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 # 应用内更新：签名校验由它强制执行，pubkey 在 tauri.conf.json 的 plugins.updater 里
 tauri-plugin-updater = "2"
 # 更新日志按语义化版本过滤（tauri 已在依赖树里，不额外拉包）

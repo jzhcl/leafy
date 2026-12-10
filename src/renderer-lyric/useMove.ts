@@ -1,27 +1,17 @@
-
 import { useEffect } from 'react'
 import { invoke } from '@renderer/lib/ipc'
 
-/** 按下这两类元素时不拖窗口：缩放区自己接管按下，工具栏是按钮区 */
-const NO_MOVE_SEL = '[data-resize], .lyric-toolbar'
+/** 按下工具栏时不拖窗口：那是按钮区 */
+const NO_MOVE_SEL = '.lyric-toolbar'
 
 /**
- * 只有 macOS 需要渲染端驱动拖拽：那边没有 Windows 的 `WM_LBUTTONDOWN` / `WM_MOUSEMOVE`
- * 可挂（见 `lyric_window.rs` 的 `desktopLyricWindow_startMove`），主进程只能靠
- * 「渲染端告知起止 + 自己轮询光标」来挪窗口。
- */
-const RENDERER_DRIVEN_MOVE = window.env.platform === 'darwin'
-
-/**
- * 桌面歌词窗的整窗拖拽：把渲染端的按下/松手告诉主进程。
+ * 桌面歌词窗的整窗拖拽：渲染端在歌词区按下时起手，由系统接管位移。
  *
- * 松手要在多条路径上都收一次：指针移出窗口时的 pointerup 最不可靠，
- * 漏了会让主进程一直跟着光标跑（那边另有 15s 硬上限兜底）。
+ * 无边框窗拿不到系统标题栏，必须显式起手 start_dragging。工具栏 hover 时
+ * useDragGate 关掉主进程的拖拽总闸，起手命令会被拒。
  */
 export function useMove(): void {
     useEffect(() => {
-        if (!RENDERER_DRIVEN_MOVE) return
-
         // 只有真的起过拖拽才需要收尾：普通点击（按钮、缩放区）不发无用 IPC
         let dragging = false
 
@@ -30,12 +20,13 @@ export function useMove(): void {
             const el = e.target as HTMLElement | null
             if (el?.closest(NO_MOVE_SEL)) return
             dragging = true
-            void invoke<boolean>('desktopLyricWindow:startMove')
+            void invoke<boolean>('desktopLyricWindow:startDrag')
         }
 
         const onUp = (): void => {
             if (!dragging) return
             dragging = false
+            // 系统接管拖拽后松手即结束；stopMove 是契约上的终点，保留给平台别名
             void invoke<boolean>('desktopLyricWindow:stopMove')
         }
 

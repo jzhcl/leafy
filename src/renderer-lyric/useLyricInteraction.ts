@@ -13,6 +13,35 @@ export interface LyricInteraction {
     toggleLock: () => void
 }
 
+interface HotRect {
+    x: number
+    y: number
+    width: number
+    height: number
+}
+
+/**
+ * 把歌词行 / 工具栏的当前几何报给主进程。
+ *
+ * 穿透期间页面收不到鼠标事件，主进程用全局鼠标钩子比对光标与这些矩形来决定何时
+ * 解除穿透。矩形不上报，穿透就再也解不开。
+ *
+ * 坐标用 CSS 像素、相对窗口客户区左上角，和主进程的 inner_position() + scale_factor 对齐。
+ */
+function reportHotZone(locked: boolean): void {
+    // 未锁定时工具栏不是入口（此时 opacity:0 但仍有尺寸）：报进去会让钩子在
+    // 空白处反复唤醒。锁定时它才是唯一解锁入口，这时才纳入热区。
+    const selector = locked ? `${LINE_SEL}, ${TOOLBAR_SEL}` : LINE_SEL
+    const rects: HotRect[] = []
+    for (const el of document.querySelectorAll(selector)) {
+        const r = el.getBoundingClientRect()
+        if (r.width > 0 && r.height > 0) {
+            rects.push({ x: r.x, y: r.y, width: r.width, height: r.height })
+        }
+    }
+    void invoke('desktopLyricWindow:setHotZone', rects)
+}
+
 /**
  * 桌面歌词窗的指针交互：穿透联动 + 锁定态。
  *
@@ -27,10 +56,8 @@ export interface LyricInteraction {
  * - 锁定：只跟着热区走（指针在 `LINE_SEL` / `.lyric-toolbar` 里才不穿透，移开就恢复）
  *   锁定时窗口本就该让位，只有那个解锁按钮值得接收点击
  *
- * 底色/边界额外要求未锁定：锁定的语义是「窗口别占地方」，只留一个按钮浮着。
- *
- * 能自己恢复靠的是 `setIgnoreMouseEvents(true, { forward: true })` 里的 forward：
- * 穿透之后系统仍把鼠标移动转发给页面，页面才知道指针回到了热区。
+ * 穿透后的唤醒：主进程钩子命中热区 → 解除穿透并广播 hotEnter → 这里立即置 active。
+ * 之后 mousemove 恢复，onMove 接管后续交互。
  */
 export function useLyricInteraction(): LyricInteraction {
     const [active, setActive] = useState(false)
@@ -49,12 +76,20 @@ export function useLyricInteraction(): LyricInteraction {
     }, [])
 
     useEffect(() => {
-        // 唯一的出口：离开窗口
+        // 唯一的出口：真正离开窗口。
+        // WebView2 在 resize 被系统接管、以及解除穿透重建悬停态时，都会补发一条合成
+        // mouseleave（光标其实还在窗内）。直接信它就会在按下缩放区那一刻熄背景、开穿透。
+        // 主进程的光标位置才是真相：真出了窗口矩形才放行。
         const onLeave = (): void => {
-            s.current.active = false
-            s.current.inHot = false
-            setActive(false)
-            syncThrough()
+            void invoke<boolean>('desktopLyricWindow:isCursorInWindow')
+                .then((inside) => {
+                    if (inside) return
+                    s.current.active = false
+                    s.current.inHot = false
+                    setActive(false)
+                    syncThrough()
+                })
+                .catch(() => {})
         }
 
         const onMove = (e: MouseEvent): void => {
@@ -64,8 +99,9 @@ export function useLyricInteraction(): LyricInteraction {
 
             s.current.inHot = onLine || onBar
 
-            // 锁定后工具栏也是入口，指针直接落到按钮上就能把窗口唤起来
-            const entered = onLine || (s.current.locked && onBar)
+            // 左键按住期间（resize / 拖窗口）不点亮：主进程此时抑制进出判定，
+            // 渲染端若单独点亮，背景会与主进程状态失配。松手后下一次移动再判。
+            const entered = e.buttons === 0 && (onLine || (s.current.locked && onBar))
             if (entered && !s.current.active) {
                 s.current.active = true
                 setActive(true)
@@ -82,6 +118,56 @@ export function useLyricInteraction(): LyricInteraction {
             document.removeEventListener('mousemove', onMove)
         }
     }, [syncThrough])
+
+    /**
+     * 热区几何跟随 DOM：换歌（行数变）、改字号、窗口缩放、锁定态切工具栏按钮，
+     * 都会改变矩形。只认 childList 与 style 属性，不认 className —— 逐字高亮每帧都改
+     * class，让它触发上报等于每帧一次 IPC。
+     */
+    useEffect(() => {
+        let scheduled = false
+        const schedule = (): void => {
+            if (scheduled) return
+            scheduled = true
+            requestAnimationFrame(() => {
+                scheduled = false
+                reportHotZone(s.current.locked)
+            })
+        }
+        const root = document.getElementById('root')
+        const mo = new MutationObserver(schedule)
+        if (root) {
+            mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] })
+        }
+        window.addEventListener('resize', schedule)
+        schedule()
+        return () => {
+            mo.disconnect()
+            window.removeEventListener('resize', schedule)
+        }
+    }, [])
+
+    /** 主进程钩子命中热区后广播：穿透已解除，这里直接点亮，不必等下一条 mousemove */
+    useEffect(() => window.api.on('desktopLyricWindow:hotEnter', () => {
+        s.current.active = true
+        setActive(true)
+    }), [])
+
+    /** 统一的熄背景路径：只在已激活时动作，重复通知天然幂等 */
+    const deactivate = useCallback((): void => {
+        if (!s.current.active) return
+        s.current.active = false
+        s.current.inHot = false
+        setActive(false)
+        syncThrough()
+    }, [syncThrough])
+
+    /**
+     * WH_MOUSE_LL 钩子判定光标真出了窗口矩形。这条不依赖 WebView 的 mouseleave
+     * —— resize 被系统接管、以及刚解除穿透时 WebView 都不发那条事件，是高频
+     * 出入漏更新的根因。
+     */
+    useEffect(() => window.api.on('desktopLyricWindow:mouseLeft', () => deactivate()), [deactivate])
 
     const toggleLock = useCallback((): void => {
         const next = !s.current.locked

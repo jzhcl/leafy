@@ -5,12 +5,8 @@ import { useLyricChannel } from './useLyricChannel'
 import { useLyricWindowStore } from './store'
 import { useLyricInteraction } from './useLyricInteraction'
 import { useMove } from './useMove'
-import { useResize } from './useResize'
 import { Toolbar } from './components/Toolbar'
 import { LyricView } from './components/LyricView'
-
-/** 八个缩放方向。区做在窗口内部，几何见 ./styles.css 的 .rz-* */
-const RESIZE_DIRECTIONS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
 
 /**
  * 桌面歌词窗。
@@ -23,11 +19,11 @@ const RESIZE_DIRECTIONS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
  * hover 和内部按钮会一起失效。代价是工具栏得自己把拖拽让开，见 useDragGate。
  *
  * 鼠标穿透：指针离开窗口就整窗穿透、指针回到歌词行上再取消，见 useMouseThrough。
- * 缩放：区做在窗口内部（留了一圈 padding），不依赖系统边缘热区，见 useResize。
+ * 缩放：交给 Tauri 无边框窗的系统边缘热区（建窗时 resizable(true)）。
+ * 窗口内容铺满整窗，边缘即缩放热区，无需自绘缩放区。
  */
 export function App() {
     useLyricChannel()
-    useResize()
     useMove()
 
     const song = useLyricWindowStore((s) => s.song)
@@ -59,9 +55,8 @@ export function App() {
 
     return (
         <div className={rootClass} style={style}>
-            {/* 内容区单独一层：它才是「可交互的边界」——窗口比它大一圈，那圈让给了缩放区。
-                底色与边框都画在这一层上，于是边界（边框）与可交互区天然重合。
-                放在外层的话，边框永远画在 content box 之外，和底色对不齐。 */}
+            {/* 底色与边框画在内容层，边界与可交互区天然重合；画在外层时边框会落在
+                content box 之外，和底色对不齐。 */}
             <div className="lyric-panel">
                 <LyricView
                     lines={lines}
@@ -70,13 +65,6 @@ export function App() {
                     songName={song?.name ?? ''}
                 />
             </div>
-
-            {/* 缩放区锁定后不渲染；底色不可见时也不渲染 */}
-            {!locked &&
-                active &&
-                RESIZE_DIRECTIONS.map((d) => (
-                    <div key={d} className={`lyric-resize-zone rz-${d}`} data-resize={d}/>
-                ))}
 
             <Toolbar playState={playState} locked={locked} onToggleLock={toggleLock} visible={active}/>
         </div>

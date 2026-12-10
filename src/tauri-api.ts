@@ -74,7 +74,6 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'mainWindow:show': [], 'mainWindow:toggleLyric': [], 'mainWindow:closeLyric': [],
     'desktopLyricWindow:setMouseThrough': ['through'], 'desktopLyricWindow:setHotZone': ['rects'],
     'desktopLyricWindow:isCursorInWindow': [], 'desktopLyricWindow:startDrag': [],
-    'desktopLyricWindow:startResize': ['direction'], 'desktopLyricWindow:stopResize': [],
     'topic:publish': ['topic', 'channel', 'args'],
     'settings:get': ['key'], 'settings:set': ['key', 'value'], 'tray:updateState': ['patch'],
     'trayMenuWindow:getState': [], 'trayMenuWindow:hide': [],

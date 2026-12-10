@@ -30,10 +30,10 @@
         0 1px 5px rgba(0, 0, 0, 0.45);
 }
 
-/* 内容区 */
+/* 内容区铺满整窗：底色覆盖到窗口边缘 */
 .lyric-panel {
     position: absolute;
-    inset: 10px;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -146,7 +146,8 @@
 .lyric-toolbar {
     position: absolute;
     left: 50%;
-    top: 10px;
+    /* 浮在窗口顶部居中，脱离纵向流，不挤压歌词 */
+    top: 0;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -209,17 +210,3 @@
     background-color: rgba(255, 255, 255, 0.25);
 }
 
-/* ── 缩放区 ─────────────────────────────────────────────────────
-   八个方向，全部做在窗口内部：离真实边缘留 10px（与 .lyric-panel 的 inset 一致）。 */
-.lyric-resize-zone {
-    position: absolute;
-}
-
-.rz-n  { top: 10px;    left: 20px;   right: 20px;  height: 10px; cursor: n-resize; }
-.rz-s  { bottom: 10px; left: 20px;   right: 20px;  height: 10px; cursor: s-resize; }
-.rz-w  { left: 10px;   top: 20px;    bottom: 20px; width: 10px;  cursor: w-resize; }
-.rz-e  { right: 10px;  top: 20px;    bottom: 20px; width: 10px;  cursor: e-resize; }
-.rz-nw { top: 10px;    left: 10px;   width: 10px;  height: 10px; cursor: nw-resize; }
-.rz-ne { top: 10px;    right: 10px;  width: 10px;  height: 10px; cursor: ne-resize; }
-.rz-sw { bottom: 10px; left: 10px;   width: 10px;  height: 10px; cursor: sw-resize; }
-.rz-se { bottom: 10px; right: 10px;  width: 10px;  height: 10px; cursor: se-resize; }
