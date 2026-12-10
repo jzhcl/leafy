@@ -1,6 +1,6 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { StateStore } from './StateStore.mjs'
+import { InstalledCatalog, providerKey } from './installed.mjs'
 import { PluginInstance } from './PluginInstance.mjs'
 import { PluginError, ErrorCode } from './errors.mjs'
 
@@ -16,7 +16,7 @@ class PluginRegistry {
         this.pluginsDir = ''
         this.dataDir = ''
         this.logger = null
-        this.state = null
+        this.catalog = null
         this.instances = new Map()
     }
 
@@ -25,95 +25,91 @@ class PluginRegistry {
         this.pluginsDir = pluginsDir
         this.dataDir = dataDir
         this.logger = logger
-        this.state = new StateStore(join(pluginsDir, 'plugins.json'), logger)
+        this.catalog = new InstalledCatalog(join(pluginsDir, 'installed.json'), logger)
         this.instances.clear()
         return this
     }
 
     // ---------------------------------------------------------------- 发现
 
-    async descriptorFor(dir, dirPath, state) {
-        const manifestPath = join(dirPath, 'plugin.json')
-        let manifest
-        try {
-            manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-        } catch (err) {
+    /**
+     * 清单条目 → 运行期 descriptor；元数据全在清单里，不读插件目录。
+     * 命令 / 提供者的开关直接内联成 enable 字段。
+     */
+    descriptorFor(entry) {
+        const dirPath = InstalledCatalog.safeDir(this.pluginsDir, entry.dir)
+        const disabledCommands = Array.isArray(entry.disabledCommands) ? entry.disabledCommands : []
+        const disabledProviders = Array.isArray(entry.disabledProviders) ? entry.disabledProviders : []
+        const rawCommands = Array.isArray(entry.commands) ? entry.commands : []
+        const rawProviders = Array.isArray(entry.providers) ? entry.providers : []
+
+        const commands = rawCommands.map((c) => {
+            const command = commandName(c)
             return {
-                id: dir, name: dir, version: '0.0.0',
-                enabled: false, state: 'error', error: `plugin.json 读取失败：${err?.message ?? err}`,
-                dirPath, commands: [], menus: [], providers: [],
-                config: { commands: {}, providers: {} }, main: '',
+                command,
+                title: typeof c === 'object' ? (c.title ?? command) : command,
+                enable: !disabledCommands.includes(command),
             }
-        }
+        })
+        const providers = rawProviders.map((pr) => {
+            const toPluginId = pluginTarget(pr)
+            const key = providerKey(entry.id, toPluginId, pr?.command)
+            return {
+                toPluginId,
+                command: pr?.command,
+                title: pr?.title ?? pr?.command,
+                enable: !disabledProviders.includes(key),
+            }
+        })
 
-        const id = typeof manifest.id === 'string' && manifest.id ? manifest.id : dir
-        const contributions = manifest.contributions ?? {}
-        const commands = Array.isArray(contributions.commands) ? contributions.commands : []
-        const providers = Array.isArray(contributions.providers) ? contributions.providers : []
-        const error = typeof manifest.main !== 'string' || !manifest.main ? '缺少 main 入口' : undefined
-
-        // 一个插件只有一个页面：目录根下的 page.html；存在即给绝对路径，供渲染端转 asset:// 加载。
-        const pageFile = join(dirPath, 'page.html')
-        let pagePath
-        try {
-            if ((await stat(pageFile)).isFile()) pagePath = pageFile
-        } catch {
-            // 没有 page.html：该插件不提供设置页
-        }
+        // 页面存在与否在 install 时探测并记进清单，这里只还原绝对路径
+        const pagePath = entry.page ? join(dirPath, 'page.html') : undefined
 
         return {
-            id,
-            name: manifest.name ?? id,
-            label: manifest.label,
-            version: manifest.version ?? '0.0.0',
-            description: manifest.description,
-            author: manifest.author,
-            homePage: manifest.homePage,
-            enabled: !state.disabled.has(id),
-            state: error ? 'error' : 'installed',
-            error,
+            id: entry.id,
+            name: entry.name ?? entry.id,
+            label: entry.label,
+            version: entry.version ?? '0.0.0',
+            description: entry.description,
+            home_url: entry.home_url ?? '',
+            state: entry.enabled === false ? 'disabled' : 'enabled',
+            error: undefined,
             dirPath,
             pagePath,
-            main: manifest.main,
+            main: entry.main,
             commands,
-            menus: Array.isArray(contributions.menus) ? contributions.menus : [],
             providers,
-            config: {
-                commands: Object.fromEntries(
-                    commands.map((c) => {
-                        const name = commandName(c)
-                        return [name, { enabled: StateStore.commandEnabled(state, id, name) }]
-                    }).filter(([k]) => k),
-                ),
-                providers: Object.fromEntries(
-                    providers.map((p) => {
-                        const key = StateStore.providerKey(id, pluginTarget(p), p?.command)
-                        return [key, { enabled: !state.disabledProviders.has(key) }]
-                    }).filter(([k]) => !k.includes('undefined')),
-                ),
-            },
         }
     }
 
     async discover() {
-        const state = await this.state.load()
-        let entries
-        try {
-            entries = await readdir(this.pluginsDir, { withFileTypes: true })
-        } catch {
-            return []
-        }
-
+        const catalog = await this.catalog.load()
         const out = []
-        for (const entry of entries) {
-            if (!entry.isDirectory()) continue
-            const dirPath = join(this.pluginsDir, entry.name)
+        for (const entry of catalog.plugins) {
             try {
-                await stat(join(dirPath, 'plugin.json'))
-            } catch {
-                continue
+                const descriptor = this.descriptorFor(entry)
+                // 目录被手工删掉、或实例激活失败时标 error，但不从清单移除
+                const instance = this.instances.get(entry.id)
+                if (instance?.status === 'error') {
+                    descriptor.state = 'error'
+                    descriptor.error = String(instance.error?.message ?? instance.error)
+                } else {
+                    try {
+                        await stat(descriptor.dirPath)
+                    } catch {
+                        descriptor.state = 'error'
+                        descriptor.error = '插件目录不存在'
+                    }
+                }
+                out.push(descriptor)
+            } catch (err) {
+                out.push({
+                    id: entry.id, name: entry.name ?? entry.id, version: entry.version ?? '0.0.0',
+                    description: entry.description ?? '', home_url: entry.home_url ?? '',
+                    state: 'error', error: String(err?.message ?? err),
+                    dirPath: '', commands: [], providers: [], main: '',
+                })
             }
-            out.push(await this.descriptorFor(entry.name, dirPath, state))
         }
         return out.sort((a, b) => a.id.localeCompare(b.id))
     }
@@ -124,11 +120,12 @@ class PluginRegistry {
         return found
     }
 
-    /** 对外清单：去掉内部入口路径，并补上实例的运行态。 */
+    /**
+     * 对外清单：去掉内部入口路径（main 只给 PluginInstance 用）。
+     * state 只有 启用 / 禁用 / 异常 三态。
+     */
     publicInfo(descriptor) {
         const { main, ...rest } = descriptor
-        const instance = this.instances.get(descriptor.id)
-        if (instance?.status === 'active') rest.state = 'active'
         return rest
     }
 

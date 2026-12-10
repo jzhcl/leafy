@@ -8,7 +8,8 @@
  *  - 响应 { code: 200, msg, data } / { code: 400, msg } 在本文件构造，rpc 只透传。
  *  - 根 package.json 为 type:module，本文件用 .js 扩展名即 ESM。
  *
- * 类型唯一定义：plugin-host/types/index.d.ts（全局 leafy.Plugin.*，靠 tsconfig include 自动发现）。
+ * 类型归属：__list 的返回形状在 src/shared/types/plugin.d.ts（渲染端消费），
+ * 插件业务契约（Song / SongLyric / SearchResult / SongLink）在 plugin-host/types/index.d.ts。
  * 本文件只写「每个请求 → data 形状」，不重复字段定义。
  * 下面的 Scoped<T> 只是签名简写：{ pluginId, result?: T, error?: string }[]（aggregate 的返回）。
  *
@@ -17,16 +18,24 @@
  *  - 展示扩展：subtitle / aliases / original / lyricPreview / variants /
  *               releaseDate / mvId / isVip / popularity
  */
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
+import { rm } from 'node:fs/promises'
 import { handle } from './server.mjs'
 import { plugins } from './plugins.mjs'
-import { StateStore } from './StateStore.mjs'
+import { InstalledCatalog, assertUnique, providerKey } from './installed.mjs'
+import { preparePlugin, commitPlugin } from './installer.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
-import { readCatalog, refreshCatalog, resolvePlugin } from './catalog.mjs'
+import { readCatalog, peekCatalog, startCatalogSync, refreshPluginMeta, resolvePlugin } from './catalog.mjs'
 
 const PROVIDER_TIMEOUT = 30_000
-const commandName = (c) => (typeof c === 'string' ? c : c?.command)
-const pluginTarget = (p) => p?.targetPlugin ?? p?.targetPluginId
+
+/** 索引缓存的落盘位置：__list / __install / __update 与后台刷新共用 */
+const catalogCache = () => join(plugins.dataDir, 'catalog-cache.json')
+
+/** 启动后台索引刷新（读上次刷新时间安排下一次）；由 host.mjs 调用一次 */
+export function startBackgroundSync() {
+    startCatalogSync({ cacheFile: catalogCache(), logger: plugins.logger })
+}
 
 // ---------------------------------------------------------------- 响应构造
 
@@ -52,28 +61,29 @@ export function errorResponse(err) {
 
 // ---------------------------------------------------------------- 业务编排
 
+/** 命令是否启用：descriptor 里已内联成 enable */
+const commandOn = (p, command) => p.commands?.find((c) => c.command === command)?.enable !== false
+
 /** 插件 / 命令被禁用时，请求直接失败（由宿主决定如何提示）。 */
 async function requireEnabled(descriptor, command) {
-    const state = await plugins.state.load()
-    if (state.disabled.has(descriptor.id)) {
-        throw new PluginError(ErrorCode.Disabled, `插件 ${descriptor.id} 已禁用`)
+    if (descriptor.state !== 'enabled') {
+        throw new PluginError(ErrorCode.Disabled, `插件 ${descriptor.id} 已${descriptor.state === 'error' ? '异常' : '禁用'}`)
     }
-    if (command && !StateStore.commandEnabled(state, descriptor.id, command)) {
+    if (command && !commandOn(descriptor, command)) {
         throw new PluginError(ErrorCode.Disabled, `插件 ${descriptor.id} 的 ${command} 命令已禁用`)
     }
 }
 
 /** 聚合：返回各插件原始结果，失败项带 error，渲染端自己合并。 */
 async function aggregate(scope, command, args) {
-    const state = await plugins.state.load()
     const all = await plugins.discover()
     let targets
 
     if (scope === 'all' || scope === undefined || scope === null) {
         targets = all.filter((p) =>
-            p.enabled &&
-            p.commands.some((c) => commandName(c) === command) &&
-            StateStore.commandEnabled(state, p.id, command),
+            p.state === 'enabled' &&
+            p.commands.some((c) => c.command === command) &&
+            commandOn(p, command),
         )
     } else {
         const p = all.find((x) => x.id === scope)
@@ -97,18 +107,17 @@ async function resolveChain(pluginId, command, args) {
     const target = await plugins.find(pluginId)
     await requireEnabled(target, null)
 
-    const state = await plugins.state.load()
     const all = await plugins.discover()
     const candidates = []
 
     for (const p of all) {
-        if (!p.enabled || state.disabled.has(p.id)) continue
+        if (p.state !== 'enabled') continue
         const declares = p.providers.some((item) =>
-            pluginTarget(item) === pluginId && item?.command === command,
+            item.toPluginId === pluginId && item?.command === command,
         )
         if (!declares) continue
-        const key = StateStore.providerKey(p.id, pluginId, command)
-        if (state.disabledProviders.has(key)) continue
+        const key = providerKey(p.id, pluginId, command)
+        if (p.providers.find((item) => item.toPluginId === pluginId && item.command === command)?.enable === false) continue
 
         try {
             const instance = await plugins.instanceFor(p)
@@ -139,18 +148,14 @@ async function resolveChain(pluginId, command, args) {
 
 /** 跨插件贡献点：只暴露启用插件 + 启用命令。 */
 async function contributions() {
-    const state = await plugins.state.load()
     const commands = []
-    const menus = []
     for (const p of await plugins.discover()) {
-        if (!p.enabled) continue
+        if (p.state !== 'enabled') continue
         for (const c of p.commands) {
-            const name = commandName(c)
-            if (StateStore.commandEnabled(state, p.id, name)) commands.push({ pluginId: p.id, ...c })
+            if (c.enable !== false) commands.push({ pluginId: p.id, command: c.command, title: c.title })
         }
-        for (const m of p.menus) menus.push({ pluginId: p.id, ...m })
     }
-    return { commands, menus }
+    return { commands }
 }
 
 // ---------------------------------------------------------------- 业务命令
@@ -180,35 +185,47 @@ handle('getSongLyric', async (pluginId, meta = {}) =>
 /** __ping() -> { pong: true, protocol: 'tauri', pid: number } */
 handle('__ping', () => success({ pong: true, protocol: 'tauri', pid: process.pid }))
 
-/** __list() -> { plugins: leafy.Plugin.PluginInfo[], dir: string } */
-handle('__list', async () => success({
-    plugins: (await plugins.discover()).map((p) => plugins.publicInfo(p)),
-    dir: plugins.pluginsDir,
-}))
+/**
+ * __list() -> { plugins, installed_plugins }
+ *   plugins：可安装列表（来自索引缓存，version 为最新版本、icon 为图标地址）
+ *   installed_plugins：已安装列表（来自 installed.json，version 为当前版本）
+ * 只读本地缓存，不发任何外网请求。
+ */
+handle('__list', async () => {
+    // 只读缓存、绝不联网：索引还没由后台拉到时，可安装列表为空，不影响已安装列表
+    const catalogPlugins = (await peekCatalog(catalogCache()))?.plugins ?? []
+    // 已安装插件的 icon 取自索引缓存（暂不本地化），索引里没有则为 null
+    const iconById = new Map(catalogPlugins.map((c) => [c.id, c.icon]))
+    const installed = (await plugins.discover()).map((p) => ({
+        ...plugins.publicInfo(p),
+        icon: iconById.get(p.id) ?? null,
+    }))
 
-/** __contributions() -> { commands: object[], menus: object[] } */
+    return success({
+        plugins: catalogPlugins.map((c) => ({
+            id: c.id,
+            name: c.name,
+            version: c.version,
+            description: c.description,
+            home_url: c.home_url,
+            icon: c.icon,
+        })),
+        installed_plugins: installed,
+    })
+})
+
+/** __contributions() -> { commands: { pluginId, command, title }[] } */
 handle('__contributions', async () => success(await contributions()))
 
 /** __dir() -> string（插件目录绝对路径） */
 handle('__dir', () => success(plugins.pluginsDir))
 
-/** __catalog(name?) -> leafy.Plugin.Catalog；传 name 则返回解析到的 leafy.Plugin.CatalogEntry（短名解析） */
-handle('__catalog', async (name = '') => {
-    const { at, ...catalog } = await readCatalog({ cacheFile: join(plugins.dataDir, 'catalog-cache.json') })
-    return success(name ? resolvePlugin(catalog, name) : catalog)
-})
 
-/** __catalogRefresh() -> true（丢掉内存里的索引，下次 __catalog 重新拉取） */
-handle('__catalogRefresh', () => {
-    refreshCatalog()
-    return success(true)
-})
-
-/** __setEnable(pluginId, enable) -> true（改状态后立即 dispose 实例） */
+/** __setEnable(pluginId, enable) -> true（改清单后立即 dispose 实例） */
 handle('__setEnable', async (pluginId, enable) => {
-    await plugins.state.update((state) => {
-        if (enable) state.disabled.delete(pluginId)
-        else state.disabled.add(pluginId)
+    await plugins.catalog.update((catalog) => {
+        const entry = catalog.plugins.find((p) => p.id === pluginId)
+        if (entry) entry.enabled = !!enable
     })
     // 开关改变即丢弃实例：下次请求重新 setup，不沿用过期的运行态。
     await plugins.dispose(pluginId)
@@ -217,8 +234,10 @@ handle('__setEnable', async (pluginId, enable) => {
 
 /** __setCommandEnable(pluginId, command, enable) -> true */
 handle('__setCommandEnable', async (pluginId, command, enable) => {
-    await plugins.state.update((state) => {
-        const list = state.disabledCommands[pluginId] ??= []
+    await plugins.catalog.update((catalog) => {
+        const entry = catalog.plugins.find((p) => p.id === pluginId)
+        if (!entry) return
+        const list = entry.disabledCommands ??= []
         const i = list.indexOf(command)
         if (enable) {
             if (i >= 0) list.splice(i, 1)
@@ -231,21 +250,167 @@ handle('__setCommandEnable', async (pluginId, command, enable) => {
 
 /** __setProviderEnable(providerPluginId, targetPluginId, command, enable) -> true */
 handle('__setProviderEnable', async (providerPluginId, targetPluginId, command, enable) => {
-    const key = StateStore.providerKey(providerPluginId, targetPluginId, command)
-    await plugins.state.update((state) => {
-        if (enable) state.disabledProviders.delete(key)
-        else state.disabledProviders.add(key)
+    const key = providerKey(providerPluginId, targetPluginId, command)
+    await plugins.catalog.update((catalog) => {
+        const entry = catalog.plugins.find((p) => p.id === providerPluginId)
+        if (!entry) return
+        const list = entry.disabledProviders ??= []
+        const i = list.indexOf(key)
+        if (enable) {
+            if (i >= 0) list.splice(i, 1)
+        } else if (i < 0) {
+            list.push(key)
+        }
     })
     return success(true)
 })
 
 /**
  * __uninstall(pluginId) -> { success: true }
- * 当前只标记禁用并 dispose，不删插件目录（日志里已注明「目录需人工清理」）。
+ * 真卸载：dispose 实例 → 删插件目录 → 删 .data/<id> 私有数据 → 清状态残留。
+ * DB 里的歌曲/歌单等数据归宿主管理，这里不碰。
+ * 目录与私有数据目录都必须落在各自根目录之下，防止 manifest.id 里的路径段越界删除。
  */
 handle('__uninstall', async (pluginId) => {
-    await plugins.state.update((state) => state.disabled.add(pluginId))
+    const descriptor = await plugins.find(pluginId)
+    const root = resolve(plugins.pluginsDir)
+    const target = resolve(descriptor.dirPath)
+    const dataRoot = resolve(plugins.dataDir)
+    const dataTarget = resolve(dataRoot, pluginId)
+    const inside = (child, parent) => child !== parent && child.startsWith(parent + sep)
+    if (!inside(target, root) || !inside(dataTarget, dataRoot)) {
+        throw new PluginError(ErrorCode.Internal, `插件 ${pluginId} 的路径越界，拒绝卸载`)
+    }
+
     await plugins.dispose(pluginId)
-    plugins.logger.warn(`卸载 ${pluginId}：已标记禁用，目录需人工清理（本阶段不删文件）`)
+    await rm(target, { recursive: true, force: true })
+    try {
+        await rm(dataTarget, { recursive: true, force: true })
+    } catch (err) {
+        plugins.logger.warn(`卸载 ${pluginId}：私有数据删除失败`, err)
+    }
+    await plugins.catalog.update((catalog) => {
+        catalog.plugins = catalog.plugins.filter((p) => p.id !== pluginId)
+        // provider key 任一段命中该 id 的都清掉，避免别的插件留下指向它的开关
+        for (const p of catalog.plugins) {
+            if (Array.isArray(p.disabledProviders)) {
+                p.disabledProviders = p.disabledProviders.filter((key) => !key.split(':').includes(pluginId))
+            }
+        }
+    })
+    plugins.logger.info(`已卸载 ${pluginId}：目录 ${target}`)
     return success({ success: true })
 })
+
+// ---------------------------------------------------------------- 安装 / 更新
+
+/** __install(name) -> leafy.Plugin.InstalledEntry：按索引里的名字安装 */
+handle('__install', async (name = '') => {
+    const catalog = await readCatalog({ cacheFile: catalogCache() })
+    const entry = resolvePlugin(catalog, String(name))
+    // 先查重，避免下载到一半才发现已安装
+    if (await plugins.catalog.find(entry.id)) {
+        throw new PluginError(ErrorCode.Internal, `插件 ${entry.id} 已安装`)
+    }
+
+    const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
+    try {
+        const dir = entry.id
+        const target = InstalledCatalog.safeDir(plugins.pluginsDir, dir)
+        await commitPlugin(source, target, plugins.logger)
+        const installed = {
+            id: manifest.id,
+            name: manifest.name,
+            label: manifest.label,
+            description: manifest.description,
+            version: manifest.version,
+            dir,
+            main: manifest.main,
+            enabled: true,
+            home_url: entry.home_url,
+            download_url: entry.download_url,
+            commands: manifest.commands,
+            providers: manifest.providers,
+            page: manifest.page,
+            disabledCommands: [],
+            disabledProviders: [],
+            installedAt: new Date().toISOString(),
+        }
+        await plugins.catalog.update((list) => {
+            assertUnique(list, installed.id)
+            list.plugins.push(installed)
+        })
+        plugins.logger.info(`已安装插件 ${installed.id} v${installed.version}`)
+        return success(installed)
+    } finally {
+        await rm(staging, { recursive: true, force: true }).catch(() => {})
+    }
+})
+
+/**
+ * __checkUpdate(pluginId) -> { id, local, latest, hasUpdate }
+ * 立即检查一个已安装插件的远端版本（宿主点名的场景），并刷新索引缓存里的版本与图标，
+ * 下次 __list 即可反映。整批检查由后台 6 小时的索引刷新负责，这里不查全部。
+ */
+handle('__checkUpdate', async (pluginId = '') => {
+    const id = String(pluginId).trim()
+    if (!id) throw new PluginError(ErrorCode.Internal, '缺少 pluginId')
+    const entry = await plugins.catalog.find(id)
+    if (!entry) throw new PluginError(ErrorCode.NoPlugin, `插件 ${id} 未安装`)
+    if (!entry.home_url) throw new PluginError(ErrorCode.Internal, `插件 ${id} 缺少主页地址，无法检查更新`)
+
+    const meta = await refreshPluginMeta(catalogCache(), id, entry.home_url)
+    const latest = meta.version
+    const hasUpdate = latest ? compareVersions(latest, entry.version) > 0 : false
+    return success({ id, local: entry.version, latest, hasUpdate })
+})
+
+/** 版本比较：三段数字，与渲染端 compareVersion 同规则 */
+function compareVersions(a, b) {
+    const pa = String(a).split('.')
+    const pb = String(b).split('.')
+    for (let i = 0; i < 3; i++) {
+        const d = (Number(pa[i]) || 0) - (Number(pb[i]) || 0)
+        if (d !== 0) return d
+    }
+    return 0
+}
+
+/** __update(pluginId) -> leafy.Plugin.InstalledEntry：覆盖源码、重装依赖、保留状态与私有数据 */
+handle('__update', async (pluginId) => {
+    const current = await plugins.catalog.find(pluginId)
+    if (!current) throw new PluginError(ErrorCode.NoPlugin, `插件 ${pluginId} 未安装`)
+    const catalog = await readCatalog({ cacheFile: catalogCache() })
+    const entry = catalog.plugins.find((p) => p.id === pluginId)
+    if (!entry) throw new PluginError(ErrorCode.NoPlugin, `索引里找不到插件 ${pluginId}`)
+
+    const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
+    try {
+        const target = InstalledCatalog.safeDir(plugins.pluginsDir, current.dir)
+        await plugins.dispose(pluginId)
+        await commitPlugin(source, target, plugins.logger)
+        const updated = {
+            ...current,
+            name: manifest.name,
+            label: manifest.label,
+            description: manifest.description,
+            version: manifest.version,
+            main: manifest.main,
+            commands: manifest.commands,
+            providers: manifest.providers,
+            page: manifest.page,
+            home_url: entry.home_url,
+            download_url: entry.download_url,
+            installedAt: new Date().toISOString(),
+        }
+        await plugins.catalog.update((list) => {
+            const i = list.plugins.findIndex((p) => p.id === pluginId)
+            if (i >= 0) list.plugins[i] = updated
+        })
+        plugins.logger.info(`已更新插件 ${pluginId} → v${manifest.version}`)
+        return success(updated)
+    } finally {
+        await rm(staging, { recursive: true, force: true }).catch(() => {})
+    }
+})
+

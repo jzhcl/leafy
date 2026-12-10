@@ -38,7 +38,9 @@ plugins.init({ pluginsDir, dataDir: join(pluginsDir, '.data'), logger })
 logger.info(`插件目录 ${pluginsDir}`)
 
 // ② 加载 api.js 触发 handle() 自注册，须在 new Server 之前完成
-const { errorResponse } = await import('./api.js')
+const { errorResponse, startBackgroundSync } = await import('./api.js')
+// 后台刷新索引与每个插件的元数据（6 小时一次；读上次刷新时间安排，重启不重拉）
+startBackgroundSync()
 
 // ③ server 的失败响应由 api 的 errorResponse 格式化
 const server = new Server({ token, logger, formatError: errorResponse })

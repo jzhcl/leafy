@@ -30,9 +30,10 @@ export class PluginInstance {
         return (this.descriptor.commands ?? []).some((c) => commandName(c) === command)
     }
 
+    /** provider 条目形如 { toPluginId, command, title, enable } */
     isDeclaredProvider(targetPluginId, command) {
         return (this.descriptor.providers ?? []).some((p) =>
-            (p?.targetPlugin ?? p?.targetPluginId) === targetPluginId && p?.command === command,
+            (p?.toPluginId ?? p?.targetPlugin ?? p?.targetPluginId) === targetPluginId && p?.command === command,
         )
     }
 
