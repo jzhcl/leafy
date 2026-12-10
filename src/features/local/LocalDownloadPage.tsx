@@ -584,7 +584,6 @@ export function LocalDownloadPage() {
                                 disabled={adding}
                                 onClick={() => void addSongs()}
                             >
-                                <Icon name="add" size={16} />
                                 <span>{adding ? '导入中…' : '添加'}</span>
                             </button>
                             <Popover
@@ -601,7 +600,7 @@ export function LocalDownloadPage() {
                                         aria-expanded={scanMenuOpen}
                                         onClick={() => setScanMenuOpen((v) => !v)}
                                     >
-                                        <Icon name="arrow-down-short" size={14} />
+                                        <Icon name="chevron-down" size={10} />
                                     </button>
                                 }
                                 side="bottom"

@@ -9,6 +9,7 @@ import ArrowUpShort from './arrow-up-short.svg?react'
 import Captions from './captions.svg?react'
 import CheckCircle from './check-circle.svg?react'
 import CheckLg from './check-lg.svg?react'
+import ChevronDown from './chevron-down.svg?react'
 import ChevronLeft from './chevron-left.svg?react'
 import ChevronRight from './chevron-right.svg?react'
 import Clock from './clock.svg?react'
@@ -60,6 +61,7 @@ export const icons = {
     captions: Captions,
     'check-circle': CheckCircle,
     'check-lg': CheckLg,
+    'chevron-down': ChevronDown,
     'chevron-left': ChevronLeft,
     'chevron-right': ChevronRight,
     clock: Clock,

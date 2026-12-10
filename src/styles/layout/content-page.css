@@ -575,9 +575,7 @@
     text-decoration: none;
 }
 
-/* ===== 本地与下载页：添加（split button）=====
-   主操作「添加」+ 右侧下拉箭头，两段拼成一颗胶囊（圆角在两侧分段）。几何见 layout，
-   配色复用 .content-add-btn（透明底 + 分割线边框），主题层不另写。 */
+/* ===== 本地与下载页：添加（split button）===== */
 .ld-add-split {
     display: inline-flex;
     align-items: stretch;
@@ -585,13 +583,14 @@
 }
 
 .ld-add-split__main {
-    border-radius: 18px 0 0 18px;
+    border-radius: 8px 0 0 8px;
+    padding: 0 16px;
 }
 
 .ld-add-split__caret {
-    border-radius: 0 18px 18px 0;
-    margin-left: -1px;
-    padding: 0 8px;
+    border-radius: 0 8px 8px 0;
+    border-left-width: 0;
+    padding: 0 14px;
 }
 
 .ld-add-split__caret:disabled {
