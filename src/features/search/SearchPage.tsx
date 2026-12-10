@@ -11,6 +11,7 @@ import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
 import { usePlaylistStore } from '@renderer/store'
+import { usePluginStore } from '@renderer/store/pluginStore'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { player } from '@renderer/features/player/player'
 import { songKey, type QueueEntry } from '@renderer/features/song/songKey'
@@ -76,21 +77,14 @@ export function SearchPage() {
     const [contributions, setContributions] = useState<{
         commands: Array<{ pluginId?: string; command?: string }>
     }>({ commands: [] })
-    const [plugins, setPlugins] = useState<PluginInfo[]>([])
+    // 清单走共享 store（不重复请求）；贡献点仍需单独取
+    const plugins = usePluginStore((s) => s.installed)
     useEffect(() => {
+        void usePluginStore.getState().ensure()
         let cancelled = false
-        void Promise.all([
-            pluginClient.request<{ commands: Array<{ pluginId?: string; command?: string }> }>('__contributions'),
-            pluginClient.request<{ plugins: PluginInfo[] }>('__list'),
-        ]).then(([c, l]) => {
-            if (cancelled) return
-            setContributions(c)
-            setPlugins(l.plugins ?? [])
-        }).catch(() => {
-            if (cancelled) return
-            setContributions({ commands: [] })
-            setPlugins([])
-        })
+        void pluginClient.request<{ commands: Array<{ pluginId?: string; command?: string }> }>('__contributions')
+            .then((c) => { if (!cancelled) setContributions(c) })
+            .catch(() => { if (!cancelled) setContributions({ commands: [] }) })
         return () => { cancelled = true }
     }, [])
     const searchPluginIds = useMemo(() => {

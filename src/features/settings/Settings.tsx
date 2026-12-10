@@ -1,8 +1,7 @@
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { AppLink } from '@renderer/components/ui/AppLink'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
-import { pluginClient } from '@renderer/lib/plugin-client'
 
 interface NavItem {
     id: string
@@ -23,28 +22,6 @@ const SETTING_SECTIONS: NavItem[] = [
 
 export function Settings() {
     const location = useLocation()
-    // 插件设置页导航：进入设置时请求插件清单
-    const [plugins, setPlugins] = useState<PluginInfo[]>([])
-    useEffect(() => {
-        let cancelled = false
-        void pluginClient.request<{ plugins: PluginInfo[] }>('__list')
-            .then((r) => { if (!cancelled) setPlugins(r.plugins ?? []) })
-            .catch(() => { if (!cancelled) setPlugins([]) })
-        return () => { cancelled = true }
-    }, [])
-
-    // 插件目录下存在 page.html 的插件才有设置页，标签为插件名
-    const pluginSettingsItems = useMemo<NavItem[]>(
-        () => plugins.filter((p) => p.enabled && p.pagePath)
-                .map((p) => ({
-                    id: `plugin-settings-${p.id}`,
-                    name: p.name,
-                    path: `/settings/plugin-settings/${p.id}`,
-                })),
-        [plugins],
-    )
-
-    const hasPluginGroup = pluginSettingsItems.length > 0
 
     return (
         <div className="settings">
@@ -56,27 +33,10 @@ export function Settings() {
                     trigger="hover"
                     autoHide
                     hideDelay={800}
-                    deps={[pluginSettingsItems.length]}
+                    deps={[SETTING_SECTIONS.length]}
                 >
                     <ul className="settings-nav-list">
                         {SETTING_SECTIONS.map((s) => (
-                            <li key={s.id} className="settings-nav-item-wrap">
-                                <AppLink
-                                    to={s.path}
-                                    draggable={false}
-                                    className={({ isActive }) =>
-                                        isActive ? 'settings-nav-item is-active' : 'settings-nav-item'
-                                    }
-                                >
-                                    {s.name}
-                                </AppLink>
-                            </li>
-                        ))}
-                        {/* 两组之间的分割线：仅当存在插件设置组时才渲染 */}
-                        {hasPluginGroup && (
-                            <li key="__divider" className="settings-nav-divider" aria-hidden="true" />
-                        )}
-                        {pluginSettingsItems.map((s) => (
                             <li key={s.id} className="settings-nav-item-wrap">
                                 <AppLink
                                     to={s.path}

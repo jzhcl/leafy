@@ -623,6 +623,80 @@
     cursor: pointer;
 }
 
+/* 可用插件（索引条目）：网格卡片，复用 .plugin-item 的主题底色与边框 */
+.plugin-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px;
+    padding: 2px 20px;
+}
+
+.plugin-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+}
+
+/* 首行：图标 / 名称 / 安装按钮 */
+.plugin-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.plugin-card-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background-color: rgba(127, 127, 127, 0.1);
+    flex-shrink: 0;
+}
+
+.plugin-card-name {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--color-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 安装按钮：跟随名称靠右，配色复用 .settings-btn */
+.plugin-card-install {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+/* 第二行：描述横跨整卡，固定两行、多余省略 */
+.plugin-card-desc {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--color-text-tertiary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* 第三行：版本与其他信息 */
+.plugin-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--color-text-tertiary);
+}
+
 /* 展开箭头：几何复用 .icon-button + .center，只留 20px 与旋转过渡 */
 .plugin-expand {
     width: 20px;
@@ -988,26 +1062,6 @@
     cursor: default;
 }
 
-/* ===== 插件设置页：整个容器就是插件页面 =====
-   高度按「视口减外壳」，避免父级高度不确定时 iframe 塌成 0；内部留白归插件自己。 */
-.plugin-settings {
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - 200px);
-    min-height: 320px;
-}
-
-.plugin-settings--empty {
-    align-items: center;
-    justify-content: center;
-}
-
-.plugin-settings-frame {
-    flex: 1 1 auto;
-    width: 100%;
-    height: 100%;
-    border: none;
-}
 
 /* ===== 下载页 ===== */
 /* ===== 路径类操作行：路径文本 + 浏览 / 打开 ===== */

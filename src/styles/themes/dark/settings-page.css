@@ -208,11 +208,6 @@
     color: rgb(120, 199, 149);
 }
 
-.plugin-badge--installed {
-    background-color: rgba(var(--color-primary-rgb), 0.14);
-    color: var(--color-primary);
-}
-
 .plugin-badge--inactive {
     background-color: rgba(255, 255, 255, 0.08);
     color: var(--color-text-tertiary);
@@ -221,6 +216,11 @@
 .plugin-badge--error {
     background-color: rgba(var(--color-danger-rgb), 0.14);
     color: var(--color-danger);
+}
+
+.plugin-badge--update {
+    background-color: var(--color-tint-12);
+    color: var(--color-accent);
 }
 
 .plugin-error {

@@ -16,7 +16,6 @@ const LocalDownloadSetting = lazy(() => import('@renderer/features/settings/Loca
 const HotkeySetting = lazy(() => import('@renderer/features/settings/HotkeySetting').then((m) => ({ default: m.HotkeySetting })))
 const PluginSetting = lazy(() => import('@renderer/features/settings/PluginSetting').then((m) => ({ default: m.PluginSetting })))
 const AboutSetting = lazy(() => import('@renderer/features/settings/AboutSetting').then((m) => ({ default: m.AboutSetting })))
-const PluginSettingsView = lazy(() => import('@renderer/features/settings/PluginSettingsView').then((m) => ({ default: m.PluginSettingsView })))
 
 // 路由表
 export const router = createHashRouter([
@@ -42,8 +41,6 @@ export const router = createHashRouter([
                     { path: 'hotkey', element: <HotkeySetting /> },
                     { path: 'plugin', element: <PluginSetting /> },
                     { path: 'about', element: <AboutSetting /> },
-                    // 插件设置页：渲染插件目录下的 page.html（一个插件只有一个页面）
-                    { path: 'plugin-settings/:id', element: <PluginSettingsView /> },
                 ],
             },
         ],

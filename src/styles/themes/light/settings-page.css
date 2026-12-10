@@ -206,11 +206,6 @@
     color: var(--color-accent);
 }
 
-.plugin-badge--installed {
-    background-color: var(--color-hover-weak);
-    color: var(--color-text-secondary);
-}
-
 .plugin-badge--inactive {
     background-color: rgba(0, 0, 0, 0.08);
     color: var(--color-text-tertiary);
@@ -219,6 +214,12 @@
 .plugin-badge--error {
     background-color: rgba(var(--color-danger-rgb), 0.12);
     color: var(--color-danger);
+}
+
+/* 有更新：与「运行中」区分，用主色淡底 */
+.plugin-badge--update {
+    background-color: var(--color-tint-12);
+    color: var(--color-accent);
 }
 
 .plugin-error {

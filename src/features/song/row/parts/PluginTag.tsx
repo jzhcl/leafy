@@ -1,6 +1,6 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useMemo } from 'react'
 import { useSettingsStore } from '@renderer/store'
-import { pluginClient } from '@renderer/lib/plugin-client'
+import { usePluginStore } from '@renderer/store/pluginStore'
 
 /**
  * 插件来源标签。
@@ -13,30 +13,18 @@ import { pluginClient } from '@renderer/lib/plugin-client'
  * 这个表达「这首歌从哪来」（文字标签），两者判据不同、可同时出现。
  */
 
-/** 清单是只读元数据：模块内缓存一次 __list，避免每行歌曲都发请求。 */
-let labelsPromise: Promise<Record<string, string>> | undefined
-function getPluginLabels(): Promise<Record<string, string>> {
-    labelsPromise ??= pluginClient.request<{ plugins: PluginInfo[] }>('__list')
-        .then((r) => Object.fromEntries(
-            (r.plugins ?? []).map((p) => [p.id, p.label || p.name || p.id]),
-        ))
-        .catch(() => ({}))
-    return labelsPromise
-}
-
 interface PluginTagProps {
     pluginId: string
 }
 
 function PluginTagImpl({ pluginId }: PluginTagProps) {
     const enabled = useSettingsStore((s) => s.settings['playlist.showPluginTag'])
-    const [labels, setLabels] = useState<Record<string, string>>({})
-
-    useEffect(() => {
-        let cancelled = false
-        void getPluginLabels().then((m) => { if (!cancelled) setLabels(m) })
-        return () => { cancelled = true }
-    }, [])
+    // 读共享 store，不主动请求：清单在进入插件页 / 搜索页时拉过一次，这里只消费
+    const plugins = usePluginStore((s) => s.installed)
+    const labels = useMemo(
+        () => Object.fromEntries(plugins.map((p) => [p.id, p.label || p.name])),
+        [plugins],
+    )
 
     if (!enabled) return null
     const label = pluginId === 'local' ? '本地' : (labels[pluginId] ?? pluginId)

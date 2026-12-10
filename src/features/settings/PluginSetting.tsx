@@ -1,28 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Icon } from '@renderer/components/Icon'
 import { Modal } from '@renderer/components/ui/Modal'
-import { PluginIcon } from '@renderer/features/plugin/PluginIcon'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { openDirInExplorer } from '@renderer/lib/file'
 import { getPluginDataStats, type PluginDataStats } from '@renderer/lib/db'
 import { openExternal } from '@renderer/lib/system'
 import { message } from '@renderer/lib/message'
+import { usePluginStore, computeUpdates } from '@renderer/store/pluginStore'
 
 const STATE_META: Record<PluginState, { label: string; tone: string }> = {
-    active: { label: '运行中', tone: 'active' },
-    inactive: { label: '已停用', tone: 'inactive' },
-    installed: { label: '未启用', tone: 'installed' },
+    enabled: { label: '已启用', tone: 'active' },
+    disabled: { label: '已禁用', tone: 'inactive' },
     error: { label: '异常', tone: 'error' },
 }
 
-function isCommandEnabled(p: PluginInfo, command: string): boolean {
-    return !p.config?.disabledCommands?.includes(command)
-}
+/** 命令 / 提供者的开关直接内联在条目里 */
+const isCommandEnabled = (p: PluginInfo, command: string): boolean =>
+    p.commands.find((c) => c.command === command)?.enable !== false
 
-function isProviderEnabled(p: PluginInfo, targetPlugin: string, command: string): boolean {
-    const key = `${targetPlugin}:${command}`
-    return !p.config?.disabledProviders?.includes(key)
+const isProviderEnabled = (p: PluginInfo, toPluginId: string, command: string): boolean =>
+    p.providers.find((pr) => pr.toPluginId === toPluginId && pr.command === command)?.enable !== false
+
+/** 插件图标：图标是图片文件或 svg 文件，直接用 img 渲染；加载失败静默隐藏 */
+function PluginIcon({ icon, className }: { icon?: string | null; className?: string }) {
+    if (!icon) return null
+    return (
+        <img
+            src={icon}
+            className={className}
+            alt=""
+            loading="lazy"
+            onError={(e) => { e.currentTarget.style.display = 'none' }}
+        />
+    )
 }
 
 /** 从绝对路径取文件夹名 */
@@ -80,19 +91,27 @@ function getDataSummary(stats: PluginDataStats): string {
 }
 
 export function PluginSetting() {
-    // 进入页面请求插件清单；开关操作后重新请求以反映服务端状态
-    const [plugins, setPlugins] = useState<PluginInfo[]>([])
-    const refresh = async () => {
-        try {
-            const r = await pluginClient.request<{ plugins: PluginInfo[] }>('__list')
-            setPlugins(r.plugins ?? [])
-        } catch {
-            setPlugins([])
-        }
-    }
-    useEffect(() => { void refresh() }, [])
+    // 一份 __list 同时给两份列表：进本页时首次拉取，其它页面复用同一份
+    const installed = usePluginStore((s) => s.installed)
+    const catalog = usePluginStore((s) => s.catalog)
+    const loaded = usePluginStore((s) => s.loaded)
+    const refresh = usePluginStore((s) => s.refresh)
+    useEffect(() => { void usePluginStore.getState().ensure() }, [])
+
+    // 可安装 = 索引里未安装的部分；开关插件后自动重算
+    const available = useMemo(
+        () => catalog.filter((entry) => !installed.some((p) => p.id === entry.id)),
+        [catalog, installed],
+    )
+
+    // 是否有更新由宿主自己比对版本，不依赖插件进程标记
+    const updates = useMemo(() => computeUpdates(catalog, installed), [catalog, installed])
+
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
+    /** 更新 / 卸载进行中的通用忙状态 */
     const [busy, setBusy] = useState(false)
+    /** 正在安装的插件 id 集合：只有对应卡片显示「安装中…」并可并发安装 */
+    const [installing, setInstalling] = useState<Set<string>>(new Set())
 
     /**
      * 卸载确认。
@@ -182,6 +201,38 @@ export function PluginSetting() {
         if (url) await openExternal(url)
     }
 
+    const handleInstall = async (entry: PluginCatalogEntry) => {
+        setInstalling((prev) => new Set(prev).add(entry.id))
+        try {
+            const installed = await pluginClient.request<{ id: string; name: string }>('__install', { name: entry.id })
+            message.success(`已安装插件「${installed.name}」`)
+            await refresh()
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err)
+            message.error(`安装插件「${entry.name}」失败：${reason}`)
+        } finally {
+            setInstalling((prev) => {
+                const next = new Set(prev)
+                next.delete(entry.id)
+                return next
+            })
+        }
+    }
+
+    const handleUpdate = async (p: PluginInfo) => {
+        setBusy(true)
+        try {
+            const updated = await pluginClient.request<{ name: string; version: string }>('__update', { pluginId: p.id })
+            message.success(`已更新插件「${updated.name}」到 v${updated.version}`)
+            await refresh()
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err)
+            message.error(`更新插件「${p.name}」失败：${reason}`)
+        } finally {
+            setBusy(false)
+        }
+    }
+
     const summary = stats ? getDataSummary(stats) : ''
     const impacts = stats ? getUninstallImpacts(stats) : []
 
@@ -189,7 +240,7 @@ export function PluginSetting() {
         <>
             <section className="settings-group">
                 <header className="settings-group-header">
-                    <h2 className="settings-group-title">插件</h2>
+                    <h2 className="settings-group-title">已安装的插件</h2>
                     <div className="settings-toolbar">
                         <button
                             type="button"
@@ -203,16 +254,16 @@ export function PluginSetting() {
                 </header>
 
                 <div className="settings-group-body">
-                    {plugins.length === 0 ? (
+                    {installed.length === 0 ? (
                         <div className="plugin-empty">
                             <Icon name="info-circle" size={28}/>
                             <span className="plugin-empty-text">暂无已安装的插件</span>
                         </div>
                     ) : (
                         <div className="plugin-list">
-                            {plugins.map((p) => {
+                            {installed.map((p) => {
                                 const isOpen = expanded.has(p.id)
-                                const meta = STATE_META[p.state] ?? STATE_META.installed
+                                const meta = STATE_META[p.state] ?? STATE_META.disabled
                                 const folder = folderName(p.dirPath)
                                 return (
                                     <div
@@ -237,7 +288,7 @@ export function PluginSetting() {
                                                 <Icon name="chevron-right"/>
                                             </button>
                                             <PluginIcon
-                                                iconUrl={p.iconUrl}
+                                                icon={p.icon}
                                                 className="plugin-item-icon"
                                             />
                                             <div className="plugin-item-info">
@@ -253,6 +304,11 @@ export function PluginSetting() {
                                                     >
                                                         {meta.label}
                                                     </span>
+                                                    {updates[p.id] && (
+                                                        <span className="plugin-badge plugin-badge--update">
+                                                            可更新 v{updates[p.id]}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 {p.description && (
                                                     <span className="plugin-item-desc">
@@ -265,7 +321,7 @@ export function PluginSetting() {
                                                 onClick={(e) => e.stopPropagation()}
                                             >
                                                 <Checkbox
-                                                    checked={p.enabled}
+                                                    checked={p.state === 'enabled'}
                                                     ariaLabel={`启用 ${p.name}`}
                                                     onChange={(v) => void handleTogglePlugin(p, v)}
                                                 />
@@ -307,28 +363,12 @@ export function PluginSetting() {
                                                                 </span>
                                                             </span>
                                                         )}
-                                                        {p.installedAt && (
-                                                            <span className="plugin-meta-item">
-                                                                <span className="plugin-meta-key">
-                                                                    安装时间
-                                                                </span>
-                                                                {p.installedAt}
-                                                            </span>
-                                                        )}
-                                                        {p.author && (
-                                                            <span className="plugin-meta-item">
-                                                                <span className="plugin-meta-key">
-                                                                    作者
-                                                                </span>
-                                                                {p.author}
-                                                            </span>
-                                                        )}
-                                                        {p.homePage && (
+                                                        {p.home_url && (
                                                             <button
                                                                 type="button"
                                                                 className="plugin-meta-item plugin-meta-link"
                                                                 onClick={() =>
-                                                                    void handleOpenHome(p.homePage)
+                                                                    void handleOpenHome(p.home_url)
                                                                 }
                                                             >
                                                                 <span className="plugin-meta-key">
@@ -400,17 +440,17 @@ export function PluginSetting() {
                                                             {p.providers.map((pr) => {
                                                                 const prEnabled = isProviderEnabled(
                                                                     p,
-                                                                    pr.targetPlugin,
+                                                                    pr.toPluginId,
                                                                     pr.command,
                                                                 )
                                                                 return (
                                                                     <div
                                                                         className="plugin-row"
-                                                                        key={`${pr.targetPlugin}:${pr.command}`}
+                                                                        key={`${pr.toPluginId}:${pr.command}`}
                                                                         onClick={() =>
                                                                             void handleToggleProvider(
                                                                                 p,
-                                                                                pr.targetPlugin,
+                                                                                pr.toPluginId,
                                                                                 pr.command,
                                                                                 !prEnabled,
                                                                             )
@@ -422,7 +462,7 @@ export function PluginSetting() {
                                                                                     pr.command}
                                                                             </span>
                                                                             <span className="plugin-row-cmd">
-                                                                                {pr.targetPlugin}:
+                                                                                {pr.toPluginId}:
                                                                                 {pr.command}
                                                                             </span>
                                                                         </div>
@@ -434,11 +474,11 @@ export function PluginSetting() {
                                                                         >
                                                                             <Checkbox
                                                                                 checked={prEnabled}
-                                                                                ariaLabel={`启用 ${pr.targetPlugin}:${pr.command}`}
+                                                                                ariaLabel={`启用 ${pr.toPluginId}:${pr.command}`}
                                                                                 onChange={(v) =>
                                                                                     void handleToggleProvider(
                                                                                         p,
-                                                                                        pr.targetPlugin,
+                                                                                        pr.toPluginId,
                                                                                         pr.command,
                                                                                         v,
                                                                                     )
@@ -459,6 +499,17 @@ export function PluginSetting() {
                                                         )}
 
                                                     <div className="plugin-detail-actions">
+                                                        {updates[p.id] && (
+                                                            <button
+                                                                type="button"
+                                                                className="settings-btn settings-btn--sm"
+                                                                disabled={busy}
+                                                                onClick={() => void handleUpdate(p)}
+                                                            >
+                                                                <Icon name="reload" size={14}/>
+                                                                <span>更新到 v{updates[p.id]}</span>
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             className="plugin-del-btn"
@@ -479,9 +530,64 @@ export function PluginSetting() {
                     )}
 
                     <p className="plugin-note">
-                        插件是「放在插件目录里的文件夹」，应用启动时扫描一次新增插件后需要
-                        <b>重启应用</b>，再在列表里启用它。
+                        插件的安装、启用与卸载都在这里完成；已安装插件由插件进程记录，
+                        手动往插件目录里放文件夹不会被识别。
                     </p>
+                </div>
+            </section>
+
+            <section className="settings-group">
+                <header className="settings-group-header">
+                    <h2 className="settings-group-title">可用插件</h2>
+                </header>
+                <div className="settings-group-body">
+                    {!loaded ? (
+                        <div className="plugin-empty">
+                            <span className="plugin-empty-text">正在获取插件索引…</span>
+                        </div>
+                    ) : catalog.length === 0 ? (
+                        <div className="plugin-empty">
+                            <Icon name="info-circle" size={28}/>
+                            <span className="plugin-empty-text">插件索引暂不可用</span>
+                        </div>
+                    ) : available.length === 0 ? (
+                        <div className="plugin-empty">
+                            <Icon name="info-circle" size={28}/>
+                            <span className="plugin-empty-text">所有可用插件都已安装</span>
+                        </div>
+                    ) : (
+                        <div className="plugin-card-grid">
+                            {available.map((entry) => (
+                                <div className="plugin-item plugin-card" key={entry.id}>
+                                    <div className="plugin-card-head">
+                                        <span className="plugin-card-icon">
+                                            {entry.icon
+                                                ? <img src={entry.icon} alt="" loading="lazy"/>
+                                                : <Icon name="code" size={20}/>}
+                                        </span>
+                                        <span className="plugin-card-name">{entry.name}</span>
+                                        <button
+                                            type="button"
+                                            className="settings-btn settings-btn--sm plugin-card-install"
+                                            disabled={installing.has(entry.id)}
+                                            onClick={() => void handleInstall(entry)}
+                                        >
+                                            <Icon name="download" size={14}/>
+                                            {installing.has(entry.id) ? '安装中…' : '安装'}
+                                        </button>
+                                    </div>
+                                    <p className="plugin-card-desc">
+                                        {entry.description || '暂无描述'}
+                                    </p>
+                                    {entry.version && (
+                                        <div className="plugin-card-meta">
+                                            <span>v{entry.version}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </section>
 
@@ -495,7 +601,7 @@ export function PluginSetting() {
                 <div className="plugin-confirm">
                     <div className="plugin-confirm-target">
                         <PluginIcon
-                            iconUrl={confirmTarget?.iconUrl}
+                            icon={confirmTarget?.icon}
                             className="plugin-confirm-icon"
                         />
                         <div className="plugin-confirm-target-info">
