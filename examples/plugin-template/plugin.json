@@ -6,7 +6,6 @@
   "description": "leafy 插件模板：演示契约命令与 lp SDK 注入",
   "author": "your-name",
   "main": "./index.mjs",
-  "activationEvents": ["onStartup"],
   "contributions": {
     "commands": [
       { "command": "search", "title": "搜索歌曲" },

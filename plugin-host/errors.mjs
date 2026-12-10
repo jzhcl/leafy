@@ -6,7 +6,6 @@ export const ErrorCode = Object.freeze({
     NoSetup: 'E_NO_SETUP',
     Activate: 'E_ACTIVATE',
     DuplicateCommand: 'E_DUPLICATE_COMMAND',
-    DuplicateProvider: 'E_DUPLICATE_PROVIDER',
     UndeclaredCommand: 'E_UNDECLARED_COMMAND',
     UndeclaredProvider: 'E_UNDECLARED_PROVIDER',
     Timeout: 'E_TIMEOUT',
