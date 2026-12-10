@@ -4,6 +4,7 @@ mod download;
 mod file;
 mod hotkey;
 mod lyric_window;
+mod node_runtime;
 mod plugin_host;
 mod settings;
 mod topic;

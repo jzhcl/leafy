@@ -120,33 +120,6 @@ fn forward_logs<R: BufRead>(reader: &mut R, app_data: &std::path::Path) {
     }
 }
 
-/// Node 可执行文件：优先系统 node（版本由 host 侧自检）；没有就报「未找到运行时」。
-///
-/// 两个坑：
-///  - 探测子进程**必须**带 `CREATE_NO_WINDOW`。GUI 应用拉控制台子进程会弹黑窗，
-///    而 `for_app` 在 `pluginHost_ensure` / `pluginHost_call` 里各调一次，
-///    少了这个标志就是启动时连闪黑框、之后每次插件请求再闪一次。
-///  - 结果缓存进 `OnceLock`：探测是纯环境事实，运行期不会变，没必要每次调用都起一个进程。
-fn resolve_node() -> Option<PathBuf> {
-    static PROBED: OnceLock<Option<PathBuf>> = OnceLock::new();
-    PROBED
-        .get_or_init(|| {
-            let mut probe = Command::new("node");
-            probe
-                .arg("--version")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                probe.creation_flags(CREATE_NO_WINDOW);
-            }
-            probe.status().is_ok().then(|| PathBuf::from("node"))
-        })
-        .clone()
-}
-
 /// host.mjs 位置：dev 用仓库里那份，打包后用资源目录
 fn resolve_script() -> Option<PathBuf> {
     let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-host/host.mjs");
@@ -162,7 +135,8 @@ impl HostPaths {
         let plugins_dir = data.join("plugins");
         std::fs::create_dir_all(&plugins_dir).map_err(|e| format!("创建插件目录失败：{e}"))?;
 
-        let node = resolve_node().ok_or_else(|| "未找到可用的 Node 运行时".to_string())?;
+        // 系统 node 不满足版本要求时，自动下载并解压到 plugins/runtime
+        let node = crate::node_runtime::resolve_node(&plugins_dir, &data)?;
 
         // 打包环境：资源目录；开发环境：仓库
         let script = resolve_script()

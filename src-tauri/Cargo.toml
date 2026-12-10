@@ -36,5 +36,7 @@ base64 = "0.22"
 chrono = "0.4"
 # 下载原语：HTTP 传输交给 reqwest（TLS/代理/重定向/流式读都在里面），
 # 我们只写「落盘 + 断点续传 + 取消」这一层循环
-reqwest = { version = "0.12", features = ["stream", "json"] }
+reqwest = { version = "0.12", features = ["stream", "json", "blocking"] }
 tokio = { version = "1", features = ["rt", "fs", "io-util", "time", "sync"] }
+# 插件运行时：系统 node 不满足要求时，下载官方 zip 解压到 plugins/runtime
+zip = { version = "2", default-features = false, features = ["deflate"] }
