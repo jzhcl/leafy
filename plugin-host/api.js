@@ -172,13 +172,19 @@ handle('searchSuggest', async (keyword = '', scope = 'all') =>
 handle('hotSearch', async (scope = 'all') =>
     success(await aggregate(scope, 'hotSearch', {})))
 
-/** getSongLink(pluginId, meta, quality?) -> leafy.Plugin.SongLink（provider 链优先，失败回退原命令） */
-handle('getSongLink', async (pluginId, meta = {}, quality = 'Standard') =>
-    success(await resolveChain(pluginId, 'getSongLink', { meta, quality })))
+/**
+ * getSongLink(pluginId, pluginSongId, meta, quality?) -> leafy.Plugin.SongLink
+ * （provider 链优先，失败回退原命令）
+ *
+ * pluginSongId 是插件侧主键（宿主从 Song 上取）；meta 是 SongMeta，
+ * 插件私有数据在 meta.plugin[自己的 pluginId] 下。
+ */
+handle('getSongLink', async (pluginId, pluginSongId, meta = {}, quality = 'Standard') =>
+    success(await resolveChain(pluginId, 'getSongLink', { pluginSongId, meta, quality })))
 
-/** getSongLyric(pluginId, meta) -> leafy.Plugin.SongLyric | { success: false } */
-handle('getSongLyric', async (pluginId, meta = {}) =>
-    success(await resolveChain(pluginId, 'getSongLyric', { meta })))
+/** getSongLyric(pluginId, pluginSongId, meta) -> leafy.Plugin.SongLyric | { success: false } */
+handle('getSongLyric', async (pluginId, pluginSongId, meta = {}) =>
+    success(await resolveChain(pluginId, 'getSongLyric', { pluginSongId, meta })))
 
 // ---------------------------------------------------------------- 内置命令
 

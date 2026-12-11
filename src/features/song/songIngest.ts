@@ -6,7 +6,13 @@ import { clone, generateId } from '@shared/utils'
 import { getFileInfo } from '@renderer/lib/file'
 import { parseAudioMetadata, parseDurationWithAudio } from '@renderer/lib/audio'
 import { deriveLocalSongFields } from '@renderer/lib/fileNameFormat'
-import { buildLocalSongFields, buildSongPatch, pendingPic, shouldRefreshPic } from './songFields'
+import {
+    buildLocalSongFields,
+    deriveSupportQualities,
+    pendingPic,
+    py,
+    shouldRefreshPic,
+} from './songFields'
 import { updateSong } from './songWrite'
 import { enqueueCover } from './coverPipeline'
 
@@ -17,11 +23,14 @@ import { enqueueCover } from './coverPipeline'
  *    已存在就走更新而不是插入
  *  - 创建路径零封面 IO：只写「待物化」状态，落盘交给封面管道
  *  - 插入新歌必须发 `SONG.CREATED`（列表页靠它插行）；已存在的歌走 `SONG.UPDATED`
+ *
+ * 插件数据与 `leafy.Song` 同构（`Plugin.Song` 由 `Song` 派生），所以这里没有字段映射，
+ * 只有三项宿主补全：拼音兜底、时长取整、音质展示串派生。
  */
 
 /**
  * 从插件返回的歌曲数据创建 `leafy.Song` 并入库。
- * 已存在同一自然键的歌 → 刷新字段（含 meta 快照）后返回。
+ * 已存在同一自然键的歌 → 刷新字段后返回。
  */
 export async function createSongFromPlugin(
     pluginSong: leafy.Plugin.Song,
@@ -29,11 +38,13 @@ export async function createSongFromPlugin(
     // 插件返回的歌曲按约定不带 pluginId，须由宿主（聚合处）注入；
     // 缺失时直接失败，避免把 NULL 透到 DB 触发 NOT NULL 约束崩溃。
     if (!pluginSong.pluginId) return fail('歌曲缺少来源插件标识（pluginId）')
-    if (!pluginSong.id) return fail('歌曲缺少插件侧 ID')
+    if (!pluginSong.pluginSongId) return fail('歌曲缺少插件侧 ID')
+
+    const { pic: incomingPic, meta: incomingMeta, ...fields } = pluginSong
 
     const existing = await dbFind('songs', {
         pluginId: pluginSong.pluginId,
-        pluginSongId: pluginSong.id,
+        pluginSongId: pluginSong.pluginSongId,
     })
     if (!isOk(existing)) return fail(existing.error)
 
@@ -44,14 +55,20 @@ export async function createSongFromPlugin(
         if (!currentR.value) return fail('更新前未找到歌曲')
         const current = currentR.value
 
-        // meta 是插件原始数据的快照，列字段刷新时必须一并重写快照，
-        // 否则 songLinkService 等消费 meta 的能力会一直读到首次落库时的旧数据。
+        // TODO(更新设计)：目前仍是整体替换 meta，宿主回填的 meta 字段会被这次快照覆盖。
+        //  待「歌曲数据更新」单独设计时改为浅合并（外层合并、plugin[pluginId] 整块替换）。
         const patch: Partial<leafy.Song> = {
-            ...buildSongPatch(pluginSong),
-            meta: clone(pluginSong),
+            ...fields,
+            pluginId: pluginSong.pluginId,
+            namePinyin: pluginSong.namePinyin || py(pluginSong.name),
+            albumPinyin: pluginSong.albumPinyin || py(pluginSong.album),
+            singerPinyin: pluginSong.singerPinyin || py(pluginSong.singer),
+            duration: Math.round(pluginSong.duration),
+            supportQualities: deriveSupportQualities(incomingMeta?.qualityInfo),
+            meta: clone(incomingMeta ?? {}),
         }
-        if (shouldRefreshPic(pluginSong.pic, current.pic)) {
-            patch.pic = pendingPic(pluginSong.pic)
+        if (shouldRefreshPic(incomingPic, current.pic)) {
+            patch.pic = pendingPic(incomingPic)
         }
 
         const upd = await updateSong(songId, patch)
@@ -62,18 +79,23 @@ export async function createSongFromPlugin(
         return ok(merged)
     }
 
-    const song = {
+    const song: leafy.Song = {
+        ...fields,
         id: generateId('song'),
         pluginId: pluginSong.pluginId,
-        pluginSongId: pluginSong.id,
+        pluginSongId: pluginSong.pluginSongId,
+        namePinyin: pluginSong.namePinyin || py(pluginSong.name),
+        albumPinyin: pluginSong.albumPinyin || py(pluginSong.album),
+        singerPinyin: pluginSong.singerPinyin || py(pluginSong.singer),
+        duration: Math.round(pluginSong.duration),
         isLiked: false,
+        supportQualities: deriveSupportQualities(incomingMeta?.qualityInfo),
         downloadQualities: [],
-        meta: clone(pluginSong),
+        meta: clone(incomingMeta ?? {}),
+        pic: pendingPic(incomingPic),
         createdAt: formatDate(),
         updatedAt: formatDate(),
-        ...buildSongPatch(pluginSong),
-        pic: pendingPic(pluginSong.pic),
-    } as leafy.Song
+    }
 
     const r = await createSong(song as Omit<leafy.Song, 'createdAt' | 'updatedAt'>)
     if (!isOk(r)) return fail(r.error)
@@ -147,7 +169,7 @@ export async function createSongFromLocalFile(filePath: string): Promise<Result<
     const supportQualities = [{ type: qualityType, size: formatSize(size) }]
     const downloadQualities = [{ type: qualityType, size: formatSize(size), path: filePath }]
 
-    const song = {
+    const song: leafy.Song = {
         id: generateId('song'),
         pluginId: 'local',
         pluginSongId: filePath,
@@ -160,7 +182,7 @@ export async function createSongFromLocalFile(filePath: string): Promise<Result<
         meta: {},
         createdAt: formatDate(),
         updatedAt: formatDate(),
-    } as leafy.Song
+    }
 
     const r = await createSong(song as Omit<leafy.Song, 'createdAt' | 'updatedAt'>)
     if (!isOk(r)) return fail(r.error)

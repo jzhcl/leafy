@@ -97,7 +97,8 @@ async function fetchPluginLyric(song: leafy.Song): Promise<Result<Partial<leafy.
     try {
         payload = await pluginClient.request<PluginLyricPayload>('getSongLyric', {
             pluginId: song.pluginId,
-            meta: song.meta ?? {},
+            pluginSongId: song.pluginSongId,
+            meta: song.meta,
         })
     } catch (err) {
         return fail(err instanceof Error ? err.message : String(err))

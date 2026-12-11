@@ -4,43 +4,14 @@ import { formatSize } from '@shared/format'
 /**
  * 歌曲字段派生（纯函数，无 IO）。
  *
- * 所有「来源数据 → `leafy.Song` 列字段」的推导都收在这里：插件返回的原始数据、
- * 本地文件名解析的结果。拼音只在写库前算一次，落库后不再重算；因此这里也是
- * 唯一依赖 `pinyin-pro` 的地方。
+ * 同构化之后，插件返回的字段名与 `leafy.Song` 完全一致，**不再需要字段映射**；
+ * 这里只剩「宿主补全」两件事：拼音（插件可缺省）与音质展示串（由 meta.qualityInfo 派生）。
+ * 因此这里仍是唯一依赖 `pinyin-pro` 的地方。
  */
 
-/** 拼音（不带声调）；空值返回 undefined */
-function py(text?: string): string | undefined {
-    return text ? pinyin(text, { toneType: 'none' }) : undefined
-}
-
-/**
- * 把插件歌曲数据映射为 `leafy.Song` 的可更新字段。
- * 仅映射插件侧存在的字段（`undefined` 跳过），创建与更新共用。
- */
-export function buildSongPatch(pluginSong: Partial<leafy.Plugin.Song>): Partial<leafy.Song> {
-    const patch: Partial<leafy.Song> = {}
-    if (pluginSong.name !== undefined) {
-        patch.name = pluginSong.name
-        patch.namePinyin = py(pluginSong.name)
-    }
-    if (pluginSong.album !== undefined) {
-        patch.album = pluginSong.album?.name
-        patch.albumPinyin = py(pluginSong.album?.name)
-    }
-    if (pluginSong.singer !== undefined) {
-        patch.singer = pluginSong.singer.map((s) => s.name).join(' & ')
-        patch.singerPinyin = pluginSong.singer.map((s) => py(s.name)).join(' & ')
-    }
-    if (pluginSong.duration !== undefined) patch.duration = pluginSong.duration
-    if (pluginSong.supportQualities !== undefined) {
-        patch.supportQualities = pluginSong.supportQualities.map((q) => ({
-            type: q.type,
-            size: formatSize(q.size || 0),
-        }))
-    }
-    if (pluginSong.pluginId !== undefined) patch.pluginId = pluginSong.pluginId
-    return patch
+/** 拼音（不带声调）；空值返回空串 —— Song 的拼音字段是必填 */
+export function py(text?: string): string {
+    return text ? pinyin(text, { toneType: 'none' }) : ''
 }
 
 /** 本地歌名字段 + 拼音 */
@@ -54,16 +25,29 @@ export function buildLocalSongFields(fields: {
         namePinyin: py(fields.name),
         singer: fields.singer ?? '',
         singerPinyin: py(fields.singer),
-        album: fields.album,
+        album: fields.album ?? '',
         albumPinyin: py(fields.album),
     }
+}
+
+/**
+ * 音质数值事实 → 展示档位。
+ *
+ * `Song.supportQualities` 的唯一生产者：入库与搜索页都走这里，
+ * 避免 `size` 与 `meta.qualityInfo.bytes` 各算一遍产生不一致。
+ * 没有 qualityInfo（插件没给 / 本地解析失败）→ 空数组，不占位。
+ */
+export function deriveSupportQualities(
+    info?: QualityInfo[],
+): leafy.Song['supportQualities'] {
+    return (info ?? []).map((q) => ({ type: q.type, size: formatSize(q.bytes) }))
 }
 
 /**
  * 入库时的封面地址。
  *
  * 插件歌存 CDN 地址，本地歌没有地址 → `undefined`，
- * 交给封面管道从文件里抽图（状态说明见 `coverPipeline.ts` 顶部）。
+ * 交给封面管道从文件里抽图（三态说明见 `coverPipeline.ts` 顶部）。
  */
 export function pendingPic(picUrl?: string): leafy.Song['pic'] {
     return picUrl || undefined

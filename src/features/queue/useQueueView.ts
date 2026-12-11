@@ -33,7 +33,7 @@ function fromSong(song: leafy.Song): QueueDisplaySong {
 function fromPluginSong(song: leafy.Plugin.Song): QueueDisplaySong {
     return {
         name: song.name,
-        singer: song.singer?.map((s) => s.name).join(' & ') ?? '',
+        singer: song.singer,
         duration: song.duration,
         pic: song.pic,
     }

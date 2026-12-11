@@ -46,13 +46,7 @@ export function AddToSubMenu({ playlists, includeLiked, onPickLiked, onPickPlayl
     )
 }
 
-/**
- * 音质大小 → 可显示的字符串。空串表示「没有可用大小」，调用方据此省掉后半段。
- *
- * 三个来源形态不一：插件给的是字节数（`number`，偶尔是数字字符串），
- * 库里存的是 `buildSongPatch` 格式化过的 `"12.3 MB"`，历史数据还可能是 `"0.00 B"`（大小未知）。
- * `formatSize` 只吃数字，数字字符串和 `"0.00 B"` 都得在这里先归一再交给它。
- */
+/** 音质大小 → 可显示的字符串。空串表示「没有可用大小」，调用方据此省掉后半段 */
 function formatQualitySize(size?: string | number): string {
     if (size === undefined || size === '') return ''
     const bytes = typeof size === 'number' ? size : Number(size)

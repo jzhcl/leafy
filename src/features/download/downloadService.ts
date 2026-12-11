@@ -178,7 +178,7 @@ function subscribeDownloadEvents(): () => void {
                 const songR = await getSongById(songId)
                 if (!isOk(songR) || !songR.value) return
                 const cur = songR.value.downloadQualities ?? []
-                const next = [...cur.filter((q) => q.type !== quality), { type: quality, path: filePath, size }]
+                const next = [...cur.filter((q) => q.type !== quality), { type: quality, path: filePath, size: size ?? '' }]
                 await updateSong(songId, { downloadQualities: next })
                 // 重新下载完成 → 清掉「本地文件缺失」标记（自愈缺失状态）
                 clearFileMissing(filePath)

@@ -81,18 +81,18 @@ export function useExistingBackfill(
             const song = r.value[0]
             const key = songKey(song.pluginId, song.pluginSongId)
             // 不在当前结果里（事件的歌是别处正在播的那首）→ 没有行要改，别把表撑大
-            if (!songs.some((s) => songKey(s.pluginId ?? '', s.id) === key)) return
+            if (!songs.some((s) => songKey(s.pluginId ?? '', s.pluginSongId) === key)) return
             patch(key, { ...song, isLiked })
         })()
     }, [patch, songs])
 
     useEffect(() => {
         const seen = seenOf(resetKey)
-        const missing: { pid: string; id: string; key: string }[] = []
+        const missing: { pid: string; pluginSongId: string; key: string }[] = []
         for (const s of songs) {
-            const k = songKey(s.pluginId ?? '', s.id)
+            const k = songKey(s.pluginId ?? '', s.pluginSongId)
             if (seen.has(k)) continue
-            missing.push({ pid: s.pluginId ?? '', id: s.id, key: k })
+            missing.push({ pid: s.pluginId ?? '', pluginSongId: s.pluginSongId, key: k })
         }
         if (missing.length === 0) return
 
@@ -101,8 +101,8 @@ export function useExistingBackfill(
             const byPlugin = new Map<string, string[]>()
             for (const m of missing) {
                 const arr = byPlugin.get(m.pid)
-                if (arr) arr.push(m.id)
-                else byPlugin.set(m.pid, [m.id])
+                if (arr) arr.push(m.pluginSongId)
+                else byPlugin.set(m.pid, [m.pluginSongId])
             }
 
             const found = new Map<string, leafy.Song>()

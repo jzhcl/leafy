@@ -5,6 +5,9 @@ import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-clie
  *   (query, { page, pageSize }) => { songs: leafy.Plugin.Song[], total, isEnd }
  * 兼容两种退化写法：插件直接返回歌曲数组，或返回 { songs } 但不给 total / isEnd
  * （此时按「本页条数 < pageSize」推断已到末页）。
+ *
+ * `Plugin.Song` 与 `leafy.Song` 同构（由 Song 派生），所以这里没有任何字段映射，
+ * 只做聚合、去重与 pluginId 注入。
  */
 interface PluginSearchPayload {
     success?: boolean
@@ -63,9 +66,9 @@ function normalizePluginResult(
     const seen = new Set<string>()
     for (const song of list) {
         if (!song || typeof song !== 'object') continue
-        if (typeof song.id !== 'string' || typeof song.name !== 'string') continue
+        if (typeof song.pluginSongId !== 'string' || typeof song.name !== 'string') continue
         const pid = song.pluginId || pluginId
-        const key = `${pid}:${song.id}`
+        const key = `${pid}:${song.pluginSongId}`
         if (seen.has(key)) continue
         seen.add(key)
         // 插件返回的歌曲不带 pluginId，宿主在此回填。
@@ -129,7 +132,7 @@ export async function searchSongsByPlugin(
         const normalized = normalizePluginResult(payload, item.pluginId, pageSize)
         for (const song of normalized.songs) {
             const pid = song.pluginId || item.pluginId
-            const key = `${pid}:${song.id}`
+            const key = `${pid}:${song.pluginSongId}`
             if (seen.has(key)) continue
             seen.add(key)
             songs.push(song)

@@ -15,6 +15,7 @@ import { usePluginStore } from '@renderer/store/pluginStore'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { player } from '@renderer/features/player/player'
 import { songKey, type QueueEntry } from '@renderer/features/song/songKey'
+import { deriveSupportQualities } from '@renderer/features/song/songFields'
 import { AddToSubMenu, AddToQueueItem, DownloadItem, PlayItem } from '@renderer/features/song/songMenu'
 import { downloadSongs } from '@renderer/features/download/downloadService'
 import { ensureSong } from '@renderer/features/song/songIngest'
@@ -59,6 +60,12 @@ interface PageResult {
 
 interface SearchRow {
     song: leafy.Plugin.Song
+    /**
+     * 宿主派生的音质档。
+     * 插件只给 `meta.qualityInfo`（数值事实），展示串由宿主算 ——
+     * 与入库路径共用 `deriveSupportQualities`，避免两处各算一遍。
+     */
+    qualities: leafy.Song['supportQualities']
     /** songs 表 id（该曲已入库时才有） */
     id?: string
     isLiked: boolean
@@ -174,7 +181,7 @@ export function SearchPage() {
             }
             if (!pageSongs) continue
             for (const s of pageSongs) {
-                const k = songKey(s.pluginId ?? '', s.id)
+                const k = songKey(s.pluginId ?? '', s.pluginSongId)
                 if (seen.has(k)) continue
                 seen.add(k)
                 result.push(s)
@@ -360,17 +367,22 @@ export function SearchPage() {
      */
     const rows = useStableRows<leafy.Plugin.Song, SearchRow>(
         songs,
-        (s) => songKey(s.pluginId ?? '', s.id),
-        (s) => existingMap.get(songKey(s.pluginId ?? '', s.id)),
+        (s) => songKey(s.pluginId ?? '', s.pluginSongId),
+        (s) => existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId)),
         (s) => {
-            const existing = existingMap.get(songKey(s.pluginId ?? '', s.id))
-            return { song: s, id: existing?.id, isLiked: existing?.isLiked ?? false }
+            const existing = existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId))
+            return {
+                song: s,
+                qualities: deriveSupportQualities(s.meta?.qualityInfo),
+                id: existing?.id,
+                isLiked: existing?.isLiked ?? false,
+            }
         },
     )
 
-    const getRowKey = useCallback((row: SearchRow) => songKey(row.song.pluginId ?? '', row.song.id), [])
+    const getRowKey = useCallback((row: SearchRow) => songKey(row.song.pluginId ?? '', row.song.pluginSongId), [])
     const rowProps = useMemo(
-        () => makeSongRowProps<SearchRow>((r) => `${r.song.name} - ${(r.song.singer ?? []).map((x) => x.name).join(' & ')}`),
+        () => makeSongRowProps<SearchRow>((r) => `${r.song.name} - ${r.song.singer}`),
         [],
     )
 
@@ -411,12 +423,15 @@ export function SearchPage() {
     const renderRow = useCallback(
         (row: SearchRow, ctx: ListRowContext) => {
             const { song } = row
-            const singers = song.singer ?? []
+            // 分歌手渲染用 meta.singers（插件给的完整列表）；没有就退回整串，不做字符串拆分
+            const singers: ArtistRef[] = song.meta?.singers?.length
+                ? song.meta.singers
+                : song.singer ? [{ name: song.singer }] : []
             return (
                 <>
                     <IndexColumn
                         pluginId={song.pluginId ?? ''}
-                        pluginSongId={song.id}
+                        pluginSongId={song.pluginSongId}
                         index={ctx.index}
                         onPlay={playFromRow}
                     />
@@ -451,10 +466,10 @@ export function SearchPage() {
                     </Column>
                     <ActionsColumn>
                         <LikeButton row={row} isLiked={row.isLiked} onToggle={toggleLike}/>
-                        <PluginTag pluginId={song.pluginId}/>
-                        <QualityTag quality={song.supportQualities}/>
+                        <PluginTag pluginId={song.pluginId ?? ''}/>
+                        <QualityTag quality={row.qualities}/>
                     </ActionsColumn>
-                    <AlbumColumn album={song.album?.name}/>
+                    <AlbumColumn album={song.album}/>
                     <DurationColumn duration={song.duration}/>
                 </>
             )
@@ -470,10 +485,10 @@ export function SearchPage() {
         ({ selection: sel }: ListMenuArg<SearchRow>): ReactNode => {
             const targets = sel.rows
             const toPluginSongs = () => targets.map((r) => r.song)
-            // 结果未入库，音质取自插件返回；一个都没有即不可下载
-            const downloadable = targets.some((r) => (r.song.supportQualities?.length ?? 0) > 0)
+            // 结果未入库，音质由宿主从 meta.qualityInfo 派生；一个都没有即不可下载
+            const downloadable = targets.some((r) => r.qualities.length > 0)
             // 单选且多音质 →「下载」展开音质子菜单
-            const singleQuality = targets.length === 1 ? targets[0].song.supportQualities : undefined
+            const singleQuality = targets.length === 1 ? targets[0].qualities : undefined
             // 搜索结果尚未入库：入库交给 addSongsTo 的 resolver，失败与入库失败统一计数
             const addTo = (target: AddTarget) => {
                 void addSongsTo(targets, target, (r) => ensureSong(r.song, r.id))

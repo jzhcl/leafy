@@ -9,19 +9,28 @@
  */
 declare namespace leafy {
     namespace Plugin {
-        /** 插件返回的歌曲（渲染端按来源回填 pluginId） */
-        interface Song {
-            id: string
-            name: string
-            album: { id?: string; name: string; [property: string]: unknown }
-            singer: { id?: string; name: string; [property: string]: unknown }[]
-            /** 秒 */
-            duration: number
-            pic?: string
-            supportQualities: { type: Quality; size?: string | number; [property: string]: unknown }[]
-            pluginId: string
-            /** 插件私有扩展（取链用的 meta 随 song 原样回传） */
-            [property: string]: unknown
+        /** 插件返回 / 宿主传给插件 的歌曲数据 */
+        type Song = Omit<
+            leafy.Song,
+            | 'id'
+            | 'pluginId'
+            | 'isLiked'
+            | 'downloadQualities'
+            | 'createdAt'
+            | 'updatedAt'
+            | 'supportQualities'
+            | 'namePinyin'
+            | 'albumPinyin'
+            | 'singerPinyin'
+        > & {
+            /** 来源插件 ID。插件通常不填，由宿主在聚合处注入（`searchService` / `createSongFromPlugin`） */
+            pluginId?: string
+            /** 插件可自带拼音；缺省或空串时宿主用 pinyin-pro 生成 */
+            namePinyin?: string
+            albumPinyin?: string
+            singerPinyin?: string
+            /** 扩展元数据；插件不提供时宿主按 `{}` 落库 */
+            meta?: leafy.SongMeta
         }
 
         /** 插件返回的歌词；无歌词时用 { success: false } */

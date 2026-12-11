@@ -7,6 +7,17 @@ export function normalizeSong(row: Record<string, unknown>): leafy.Song {
     return {
         ...song,
         isLiked: Boolean(song.isLiked),
+        album: song.album ?? '',
+        singer: song.singer ?? '',
+        namePinyin: song.namePinyin ?? '',
+        albumPinyin: song.albumPinyin ?? '',
+        singerPinyin: song.singerPinyin ?? '',
+        // 三态：NULL = 还没尝试物化；'' = 确认无封面；其它 = 可用地址
+        pic: song.pic ?? undefined,
+        duration: song.duration ?? 0,
+        supportQualities: song.supportQualities ?? [],
+        downloadQualities: song.downloadQualities ?? [],
+        meta: song.meta ?? {},
     }
 }
 
