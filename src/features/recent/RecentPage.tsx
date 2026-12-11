@@ -13,6 +13,7 @@ import {
     IndexColumn,
     PicColumn,
     AlbumColumn,
+    SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
 } from '@renderer/features/song/row'
@@ -218,12 +219,7 @@ export function RecentPage() {
                 />
                 <PicColumn pic={song.pic}/>
                 <Column className="song-col--title">
-                    <span className="song-title">
-                        <span className="song-title-main">
-                            <span className="song-name ellipsis">{song.name}</span>
-                        </span>
-                        {song.singer ? <span className="song-singer ellipsis">{song.singer}</span> : null}
-                    </span>
+                    <SongTitleCell name={song.name} singer={song.singer} meta={song.meta}/>
                 </Column>
                 <AlbumColumn album={song.album}/>
                 <Column className="song-col--played">

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isOk } from '@shared/result'
 import { useSearchParams } from 'react-router-dom'
 import { ListView, type ListMenuArg, type ListRowContext } from '@renderer/components/ListView'
@@ -29,6 +29,7 @@ import {
     PicColumn,
     PluginTag,
     QualityTag,
+    SongTitleCell,
     makeSongRowProps,
 } from '@renderer/features/song/row'
 import { addSongsTo, toggleSongLike, type AddTarget } from '@renderer/features/song/songActions'
@@ -423,10 +424,6 @@ export function SearchPage() {
     const renderRow = useCallback(
         (row: SearchRow, ctx: ListRowContext) => {
             const { song } = row
-            // 分歌手渲染用 meta.singers（插件给的完整列表）；没有就退回整串，不做字符串拆分
-            const singers: ArtistRef[] = song.meta?.singers?.length
-                ? song.meta.singers
-                : song.singer ? [{ name: song.singer }] : []
             return (
                 <>
                     <IndexColumn
@@ -437,32 +434,13 @@ export function SearchPage() {
                     />
                     <PicColumn pic={song.pic}/>
                     <Column className="song-col--title">
-                        {/* 歌名直接作为 .song-title（列式 flex）的子项：本页歌名后不挂徽章，
-                            故不再套一层 .song-title-main（每行少一个 DOM 节点）。 */}
-                        <span className="song-title">
-                            <span className="song-name ellipsis">{song.name}</span>
-                            {singers.length > 0 ? (
-                                <span className="song-singers">
-                                    {singers.map((singer, i) => (
-                                        <Fragment key={`${singer.name}-${i}`}>
-                                            {i > 0 ? <span className="song-singers-sep"> & </span> : null}
-                                            <button
-                                                className="song-singers-link ellipsis"
-                                                type="button"
-                                                title={`搜索 ${singer.name}`}
-                                                onClick={(e) => {
-                                                    e.stopPropagation()
-                                                    searchSinger(singer.name)
-                                                }}
-                                                onDoubleClick={(e) => e.stopPropagation()}
-                                            >
-                                                {singer.name}
-                                            </button>
-                                        </Fragment>
-                                    ))}
-                                </span>
-                            ) : null}
-                        </span>
+                        <SongTitleCell
+                            name={song.name}
+                            singer={song.singer}
+                            meta={song.meta}
+                            lyricSnippet={song.lyricSnippet}
+                            onSingerClick={searchSinger}
+                        />
                     </Column>
                     <ActionsColumn>
                         <LikeButton row={row} isLiked={row.isLiked} onToggle={toggleLike}/>

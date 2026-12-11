@@ -25,6 +25,7 @@ import {
     PicColumn,
     PluginTag,
     QualityTag,
+    SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
 } from '@renderer/features/song/row'
@@ -171,13 +172,12 @@ export function LikedPage() {
                 />
                 <PicColumn pic={song.pic}/>
                 <Column className="song-col--title">
-                    <span className="song-title">
-                        <span className="song-title-main">
-                            <span className="song-name ellipsis">{song.name}</span>
-                            <LocalBadge downloadQualities={song.downloadQualities}/>
-                        </span>
-                        {song.singer ? <span className="song-singer ellipsis">{song.singer}</span> : null}
-                    </span>
+                    <SongTitleCell
+                        name={song.name}
+                        singer={song.singer}
+                        meta={song.meta}
+                        extra={<LocalBadge downloadQualities={song.downloadQualities}/>}
+                    />
                 </Column>
                 <ActionsColumn>
                     <LikeButton row={song} isLiked={song.isLiked} onToggle={toggleLike}/>

@@ -55,8 +55,38 @@
 }
 
 .song-singers-sep,
-.song-singers-link {
+.song-singers-link,
+.song-singers-text,
+.song-singers-more {
     color: var(--color-text-tertiary);
+}
+
+/* 第三行副信息：比歌手再淡一档，不抢主信息 */
+.song-aside {
+    color: var(--color-text-placeholder);
+}
+
+/* 歌词命中：只换色不加粗 —— 加粗会让整行字重忽轻忽重 */
+.song-aside-hit {
+    color: var(--color-accent);
+}
+
+/* 歌词命中标记：白字 + 主色底，比正文更突出但不抢歌名 */
+.song-aside-mark {
+    color: var(--color-on-brand);
+    background-color: var(--color-primary);
+}
+
+/* 原唱标签：透明底 + 主色描边（border 用 layout 里的 currentColor 跟随这个色） */
+.song-tag-original {
+    color: var(--color-primary);
+    background-color: transparent;
+}
+
+/* VIP 标签：同形状，用警示橙区分「这条要花钱」 */
+.song-tag-vip {
+    color: var(--color-warning);
+    background-color: transparent;
 }
 
 .song-singers-link {

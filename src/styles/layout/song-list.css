@@ -47,12 +47,17 @@
 }
 
 .song-row {
+    /* 行高自适应内容（两行 ≈56、三行 ≈70），与源站客户端的表现一致。
+       ListView 对行高没有任何假设：不虚拟化、不测高、不按高度算滚动位置，
+       dnd-kit 的 verticalListSortingStrategy 也是按元素实际 rect 计算位移。
+       唯一代价是 `contain-intrinsic-size` 只是估算值 —— 屏外行首次进入视口前
+       滚动条长度会轻微跳动，与 `content-visibility` 的收益相比可以接受。 */
     min-height: 52px;
     padding: 6px 16px;
     border-radius: 8px;
     cursor: default;
     outline: none;
-    /* 屏外行跳过样式/布局/绘制；占位高度 40 = 52 行高 − 上下 padding。有视觉异常就删这两行 */
+    /* 屏外行跳过样式/布局/绘制；占位高度 40 = 两行行高 52 − 上下 padding */
     content-visibility: auto;
     contain-intrinsic-size: auto 40px;
 }
@@ -135,9 +140,16 @@
 .song-title {
     display: flex;
     flex-direction: column;
+    /* 内容在固定行高里居中：两行不会贴着顶部，三行也不会溢出 */
+    justify-content: center;
     gap: 2px;
     width: 100%;
     min-width: 0;
+}
+
+/* 只有两行（无副信息）时把行距撑开，视觉密度接近三行形态 */
+.song-title--pair {
+    gap: 7px;
 }
 
 .song-title-main {
@@ -163,6 +175,55 @@
     flex-shrink: 0;
 }
 
+/**
+ * 第三行副信息（歌词片段 / 作品出处 / 原曲 / 又名）。
+ *
+ * 用 `display: block` 而不是 flex：它带 `.ellipsis`，而 `text-overflow` 对 flex 容器不生效。
+ * 标记与歌词都走文本流，超长时整行一起省略。
+ */
+.song-aside {
+    min-width: 0;
+    font-size: 12px;
+}
+
+/**
+ * 歌词命中的行首标记（白字 + 主色底的「词」方块）。
+ *
+ * 用文字方块而不是 svg 图标：`.icon` 是 `display: block` 且尺寸固定，
+ * 做不出「与正文同高 + 垂直居中 + 有底色」的观感。
+ */
+.song-aside-mark {
+    display: inline-block;
+    margin-right: 4px;
+    padding: 0 2px;
+    border-radius: 2px;
+    font-size: 10px;
+    line-height: 13px;
+    vertical-align: 0;
+}
+
+/**
+ * 第二行的前置标签（`VIP` / `原唱`）。
+ *
+ * 两者共用一套尺寸与描边，只有颜色不同（由主题给）：
+ * `VIP` 用警示色（指这条要花钱），`原唱` 用主色（指这条是原唱版本）。
+ * 顺序按源站：VIP 在左、原唱在右，再往右才是歌手名。
+ */
+.song-tag-vip,
+.song-tag-original {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-right: 5px;
+    padding: 0 2px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: currentColor;
+    border-radius: 2px;
+    font-size: 9px;
+    line-height: 12px;
+}
+
 .song-singers {
     display: flex;
     align-items: center;
@@ -184,6 +245,19 @@
     font-size: 12px;
     text-align: left;
     cursor: pointer;
+}
+
+/* 不可点的歌手名：与可点版本同字号同基线，只是没有按钮语义 */
+.song-singers-text {
+    min-width: 0;
+    font-size: 12px;
+}
+
+/* 歌手折叠标记（`等 20 人`）：不可点，也不参与省略竞争 */
+.song-singers-more {
+    flex-shrink: 0;
+    margin-left: 4px;
+    font-size: 12px;
 }
 
 .song-album {
