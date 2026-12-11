@@ -41,9 +41,6 @@ export async function createSongFromPlugin(
     if (!pluginSong.pluginSongId) return fail('歌曲缺少插件侧 ID')
 
     const { pic: incomingPic, meta: incomingMeta, ...fields } = pluginSong
-    // `lyricSnippet` 是搜索期字段：它随搜索关键词变化，落库会被下一次搜索覆盖，
-    // 而且它不是歌曲固有事实。这里剔除，只让它在搜索页内存里活一轮。
-    delete fields.lyricSnippet
 
     const existing = await dbFind('songs', {
         pluginId: pluginSong.pluginId,

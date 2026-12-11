@@ -31,12 +31,20 @@ declare namespace leafy {
             singerPinyin?: string
             /** 扩展元数据；插件不提供时宿主按 `{}` 落库 */
             meta?: leafy.SongMeta
+        }
+
+        /**
+         * 搜索结果项：一首歌 + 本次搜索的补充信息。
+         *
+         * 与 `Song` 分开是因为两者表达的不是同一件事：
+         * `Song` 描述「插件向宿主添加的这首歌」，是歌曲的必要信息，会落库；
+         * `SearchItem` 描述「这次搜索返回的这一项」，只在搜索页内存里活一轮。
+         * 后续的热度（排序依据）、命中位置等都归这里，不要往 `Song` 上加。
+         */
+        interface SearchItem extends Song {
             /**
-             * 歌词命中片段（仅搜索期，不落库）。
-             *
-             * 源站在「按歌词搜」时返回的 2~3 行摘要，可含 `<b>` 高亮标记 ——
+             * 歌词命中片段。源站在「按歌词搜」时返回的 2~3 行摘要，可含 `<b>` 高亮标记。
              * 原样返回，由渲染层切成安全片段再上屏，插件不要自己剥标签。
-             * 宿主在 `createSongFromPlugin` 里剔除，避免写进 songs 表。
              */
             lyricSnippet?: string[]
         }
@@ -50,9 +58,9 @@ declare namespace leafy {
             [property: string]: unknown
         }
 
-        /** search 的结果；插件也允许直接返回 Song[]。`items` 与宿主响应的字段名保持一致 */
+        /** search 的结果；插件也允许直接返回 `SearchItem[]`。`items` 与宿主响应的字段名保持一致 */
         interface SearchResult {
-            items: Song[]
+            items: SearchItem[]
             total?: number
             isEnd?: boolean
         }

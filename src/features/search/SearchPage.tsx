@@ -54,13 +54,16 @@ import { LP_EVENT } from '@shared/event'
  */
 
 interface PageResult {
-    songs: leafy.Plugin.Song[]
+    items: leafy.Plugin.SearchItem[]
     total: number
     isEnd: boolean
 }
 
 interface SearchRow {
+    /** 歌曲本身。搜索项的补充信息（歌词片段等）不进这里 —— 它会入库，不该带搜索态数据 */
     song: leafy.Plugin.Song
+    /** 本次搜索的补充信息：歌词命中片段（仅展示用，不入库） */
+    lyricSnippet?: string[]
     /**
      * 宿主派生的音质档。
      * 插件只给 `meta.qualityInfo`（数值事实），展示串由宿主算 ——
@@ -105,7 +108,7 @@ export function SearchPage() {
     }, [contributions])
     const playlists = usePlaylistStore((s) => s.playlists)
 
-    const [songs, setSongs] = useState<leafy.Plugin.Song[]>([])
+    const [items, setItems] = useState<leafy.Plugin.SearchItem[]>([])
     const [total, setTotal] = useState(0)
     const [isEnd, setIsEnd] = useState(false)
     const [loading, setLoading] = useState(false)
@@ -132,8 +135,8 @@ export function SearchPage() {
 
     const activeTabRef = useRef<'all' | string>('all')
     activeTabRef.current = activeTab
-    const songsRef = useRef(songs)
-    songsRef.current = songs
+    const itemsRef = useRef(items)
+    itemsRef.current = items
 
     const reqRef = useRef(0)
     // 请求在途守卫：触底事件高频触发，避免同一页被重复请求
@@ -168,27 +171,27 @@ export function SearchPage() {
         const tab = activeTabRef.current
         const upto = displayPageRef.current
         const cache = cacheRef.current
-        const result: leafy.Plugin.Song[] = []
+        const result: leafy.Plugin.SearchItem[] = []
         const seen = new Set<string>()
         for (let p = 1; p <= upto; p++) {
-            let pageSongs: leafy.Plugin.Song[] | undefined
+            let pageItems: leafy.Plugin.SearchItem[] | undefined
             if (tab !== 'all') {
                 const own = cache.get(tab)?.get(p)
-                if (own) pageSongs = own.songs
+                if (own) pageItems = own.items
             }
-            if (!pageSongs) {
+            if (!pageItems) {
                 const cPage = cache.get('all')?.get(p)
-                if (cPage) pageSongs = tab === 'all' ? cPage.songs : cPage.songs.filter((s) => s.pluginId === tab)
+                if (cPage) pageItems = tab === 'all' ? cPage.items : cPage.items.filter((s) => s.pluginId === tab)
             }
-            if (!pageSongs) continue
-            for (const s of pageSongs) {
+            if (!pageItems) continue
+            for (const s of pageItems) {
                 const k = songKey(s.pluginId ?? '', s.pluginSongId)
                 if (seen.has(k)) continue
                 seen.add(k)
                 result.push(s)
             }
         }
-        setSongs(result)
+        setItems(result)
         setTotal(tabTotalRef.current.get(tab) ?? 0)
         setIsEnd(tabEndRef.current.get(tab) ?? false)
     }, [])
@@ -209,17 +212,17 @@ export function SearchPage() {
                 setFailedPlugins(r.failed)
                 // 翻页没有进展：本页 0 首、插件仍称未到底 ⇒ 页脚改为「重试」。
                 // 首页 0 首归空态管，不设 stalled。
-                setStalled(page > 1 && r.songs.length === 0 && !r.isEnd)
+                setStalled(page > 1 && r.items.length === 0 && !r.isEnd)
 
-                const pageResult: PageResult = { songs: r.songs, total: r.total, isEnd: r.isEnd }
+                const pageResult: PageResult = { items: r.items, total: r.total, isEnd: r.isEnd }
                 if (!cacheRef.current.has(tab)) cacheRef.current.set(tab, new Map())
                 cacheRef.current.get(tab)!.set(page, pageResult)
 
                 if (tab === 'all') {
                     combinedPageRef.current = page
                     // 综合结果按插件拆分写入各自缓存，省去后续过滤
-                    const byPlugin = new Map<string, leafy.Plugin.Song[]>()
-                    for (const s of r.songs) {
+                    const byPlugin = new Map<string, leafy.Plugin.SearchItem[]>()
+                    for (const s of r.items) {
                         const pid = s.pluginId ?? ''
                         const arr = byPlugin.get(pid) ?? []
                         arr.push(s)
@@ -227,7 +230,7 @@ export function SearchPage() {
                     }
                     for (const [pid, list] of byPlugin) {
                         if (!cacheRef.current.has(pid)) cacheRef.current.set(pid, new Map())
-                        cacheRef.current.get(pid)!.set(page, { songs: list, total: r.total, isEnd: r.isEnd })
+                        cacheRef.current.get(pid)!.set(page, { items: list, total: r.total, isEnd: r.isEnd })
                     }
                 }
 
@@ -268,13 +271,13 @@ export function SearchPage() {
     }, [kw, hasSearchPlugins, isEnd, loading, runSearch, rebuild])
 
     // 底部外扩 100px 提前触发。
-    // `reobserveOn: songs.length` 是「续拉不依赖用户滚动」的关键：IntersectionObserver
+    // `reobserveOn: items.length` 是「续拉不依赖用户滚动」的关键：IntersectionObserver
     // 只在相交状态变化时上报；一页加载完若哨兵仍在视口内（内容不足一屏 / 插件单页返回很少），
     // 不重建 observer 就永远等不到下一次事件 ⇒ 加载静默停摆。重建会立即上报当前相交状态。
     useInView(sentinelRef, loadMore, {
         rootMargin: '0px 0px 100px 0px',
         disabled: isEnd || loading,
-        reobserveOn: songs.length,
+        reobserveOn: items.length,
     })
 
     /** 清空缓存、游标与列表状态 */
@@ -284,7 +287,7 @@ export function SearchPage() {
         tabEndRef.current = new Map()
         tabTotalRef.current = new Map()
         displayPageRef.current = 0
-        setSongs([])
+        setItems([])
         setTotal(0)
         setIsEnd(false)
         setStalled(false)
@@ -335,7 +338,7 @@ export function SearchPage() {
     )
 
     /** 已入库歌曲的回填（id / isLiked）：只查增量，且新结果按 key 合并进旧 Map */
-    const { map: existingMap, patchLikeById } = useExistingBackfill(songs, searchKey)
+    const { map: existingMap, patchLikeById } = useExistingBackfill(items, searchKey)
 
     /** 跨页同步：在底栏 / 播放页 / 其他列表里改喜欢，本页对应行的心形要跟着变 */
     useEvent(LP_EVENT['SONG.LIKED'], (payload) => {
@@ -366,15 +369,18 @@ export function SearchPage() {
      * 走 useStableRows：未变化的行复用旧对象身份，这样列的 memo 才生效 ——
      * 点喜欢只重渲染那 1 行，而不是全表。
      */
-    const rows = useStableRows<leafy.Plugin.Song, SearchRow>(
-        songs,
+    const rows = useStableRows<leafy.Plugin.SearchItem, SearchRow>(
+        items,
         (s) => songKey(s.pluginId ?? '', s.pluginSongId),
         (s) => existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId)),
         (s) => {
             const existing = existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId))
+            // 搜索补充信息单独拎出来：`song` 会被入库，不该带搜索态数据
+            const { lyricSnippet, ...song } = s
             return {
-                song: s,
-                qualities: deriveSupportQualities(s.meta?.qualityInfo),
+                song,
+                lyricSnippet,
+                qualities: deriveSupportQualities(song.meta?.qualityInfo),
                 id: existing?.id,
                 isLiked: existing?.isLiked ?? false,
             }
@@ -390,7 +396,7 @@ export function SearchPage() {
     const handleSelectionChange = useCallback((keys: Set<string>) => setSelection(keys), [])
 
     // 播放：一律基于当前 Tab 可见列表，工具栏不因选中集变化而重渲染
-    const { playAll, playFromRow } = useSongListPlayback({ listRef: songsRef, toEntry: asQueueEntry })
+    const { playAll, playFromRow } = useSongListPlayback({ listRef: itemsRef, toEntry: asQueueEntry })
 
     // 本页的行是 SearchRow（外层包着插件歌曲），与队列元素 `leafy.Plugin.Song` 不是同一类型，
     // 故 `activateRow` 用不了 —— 自己包一层。
@@ -438,7 +444,7 @@ export function SearchPage() {
                             name={song.name}
                             singer={song.singer}
                             meta={song.meta}
-                            lyricSnippet={song.lyricSnippet}
+                            lyricSnippet={row.lyricSnippet}
                             onSingerClick={searchSinger}
                         />
                     </Column>
@@ -506,14 +512,14 @@ export function SearchPage() {
             ? '请先安装或启用支持在线搜索的插件'
             : !kw
                 ? '输入关键词开始搜索'
-                : songs.length > 0
+                : items.length > 0
                     ? ''
                     : failedPlugins > 0
                         ? '搜索失败：插件没有返回结果'
                         : '无搜索结果'
 
     /** 首屏全失败才给重试：真没结果时重试没有意义 */
-    const canRetry = !loading && !!kw && hasSearchPlugins && songs.length === 0 && failedPlugins > 0
+    const canRetry = !loading && !!kw && hasSearchPlugins && items.length === 0 && failedPlugins > 0
 
     // 表体末尾：加载中 / 已加载全部 / 本页无进展（可重试）
     const footer = stalled ? (
@@ -523,7 +529,7 @@ export function SearchPage() {
                 重试
             </button>
         </div>
-    ) : loadingMore || (isEnd && songs.length > 0) ? (
+    ) : loadingMore || (isEnd && items.length > 0) ? (
         <div className="search-footer">
             {loadingMore ? (
                 <>
@@ -544,8 +550,8 @@ export function SearchPage() {
                     <p className="content-meta">
                         {loading
                             ? '搜索中…'
-                            : songs.length > 0
-                                ? `共 ${total || songs.length} 首，已加载 ${songs.length} 首`
+                            : items.length > 0
+                                ? `共 ${total || items.length} 首，已加载 ${items.length} 首`
                                 : ''}
                     </p>
                 </div>
@@ -554,7 +560,7 @@ export function SearchPage() {
                         className="content-play-btn"
                         type="button"
                         title="播放"
-                        disabled={songs.length === 0}
+                        disabled={items.length === 0}
                         onClick={playAll}
                     >
                         <Icon name="play" size={16}/>

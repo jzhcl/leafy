@@ -46,7 +46,11 @@ interface SearchData {
 
 /** 单页搜索结果（多插件聚合后，供页面消费） */
 export interface SearchPageResult {
-    songs: leafy.Plugin.Song[]
+    /**
+     * 搜索结果项：歌曲 + 本次搜索的补充信息（歌词命中片段等）。
+     * 页面若要入库，需先剥成 `Plugin.Song` —— 补充信息不属于歌曲本身。
+     */
+    items: leafy.Plugin.SearchItem[]
     /** 各插件 total 之和（用于「共 N 首」展示） */
     total: number
     /** 成功的插件都已到末页；无插件或全失败时为 false，留重试机会 */
@@ -74,7 +78,7 @@ export async function searchSongsByPlugin(
     pluginId?: string,
 ): Promise<SearchPageResult> {
     const kw = keyword.trim()
-    if (!kw) return { songs: [], total: 0, isEnd: true, failed: 0 }
+    if (!kw) return { items: [], total: 0, isEnd: true, failed: 0 }
 
     let data: SearchData
     try {
@@ -87,10 +91,10 @@ export async function searchSongsByPlugin(
         })
     } catch {
         // 请求级错误（scope 指定的插件不存在 / 被禁用 / type 不支持）：作为一次失败，不抛给 UI
-        return { songs: [], total: 0, isEnd: true, failed: 1 }
+        return { items: [], total: 0, isEnd: true, failed: 1 }
     }
 
-    const songs: leafy.Plugin.Song[] = []
+    const items: leafy.Plugin.SearchItem[] = []
     const seen = new Set<string>()
     for (const result of data.results) {
         for (const song of result.items) {
@@ -99,7 +103,7 @@ export async function searchSongsByPlugin(
             const key = `${pid}:${song.pluginSongId}`
             if (seen.has(key)) continue
             seen.add(key)
-            songs.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
+            items.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
         }
     }
 
@@ -109,5 +113,5 @@ export async function searchSongsByPlugin(
     const ok = data.results.filter((r) => !r.error)
     const isEnd = data.results.length === 0 ? true : ok.length > 0 ? ok.every((r) => r.isEnd) : false
 
-    return { songs, total, isEnd, failed: data.failed }
+    return { items, total, isEnd, failed: data.failed }
 }
