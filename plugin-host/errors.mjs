@@ -4,6 +4,7 @@ export const ErrorCode = Object.freeze({
     Disabled: 'E_DISABLED',
     NoCommand: 'E_NO_COMMAND',
     NoSetup: 'E_NO_SETUP',
+    InvalidArg: 'E_INVALID_ARG',
     Activate: 'E_ACTIVATE',
     DuplicateCommand: 'E_DUPLICATE_COMMAND',
     UndeclaredCommand: 'E_UNDECLARED_COMMAND',

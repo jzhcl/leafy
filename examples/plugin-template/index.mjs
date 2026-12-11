@@ -4,7 +4,7 @@
  * 契约：在 setup(ctx) 里用 ctx.registerCommand 注册命令；宿主按 plugin.json 的声明取用。
  * 命令 handler 统一收一个 args 对象，provider handler 也是同一个形状。
  *
- *   search({ keyword, page, pageSize })            → { songs: Song[], total, isEnd }
+ *   search({ keyword, type, page, pageSize })      → { items: Song[], total, isEnd }
  *   searchSuggest({ keyword })                     → { items: string[] }
  *   hotSearch({})                                  → { items: string[] }
  *   getSongLink({ pluginSongId, meta, quality })   → string URL | { [quality]: string }
@@ -51,14 +51,15 @@ export function setup(ctx) {
     /** 插件私有数据：宿主原样存进 meta.plugin[pluginId]，取链取词时原样回传 */
     const privateOf = (meta) => meta?.plugin?.[ctx.pluginId] ?? {}
 
-    ctx.registerCommand('search', ({ keyword = '', page = 1, pageSize = 20 }) => {
+    ctx.registerCommand('search', ({ keyword = '', type = 'song', page = 1, pageSize = 20 }) => {
+        // type 目前只会是 'song'（宿主拦截其它值），保留形参供后续扩展
         const kw = String(keyword).trim().toLowerCase()
         const hits = CATALOG.filter(
             (s) => s.name.toLowerCase().includes(kw) || s.singer.toLowerCase().includes(kw),
         )
         const start = (page - 1) * pageSize
         return {
-            songs: hits.slice(start, start + pageSize),
+            items: hits.slice(start, start + pageSize),
             total: hits.length,
             isEnd: start + pageSize >= hits.length,
         }

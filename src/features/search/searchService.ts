@@ -1,90 +1,66 @@
-import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-client'
+import { pluginClient } from '@renderer/lib/plugin-client'
 
 /**
- * 音乐源插件 search 命令返回契约（见插件开发文档）：
- *   (query, { page, pageSize }) => { songs: leafy.Plugin.Song[], total, isEnd }
- * 兼容两种退化写法：插件直接返回歌曲数组，或返回 { songs } 但不给 total / isEnd
- * （此时按「本页条数 < pageSize」推断已到末页）。
+ * 搜索契约（插件进程 `api.js` 的 search handler）：
  *
- * `Plugin.Song` 与 `leafy.Song` 同构（由 Song 派生），所以这里没有任何字段映射，
- * 只做聚合、去重与 pluginId 注入。
+ *   请求：{ keyword, type, scope, page, pageSize }
+ *   响应：{ code, msg, data: { totalCount, type, page, pageSize, failed, results } }
+ *   results[i]：{ pluginId, name, total, isEnd, error?, items }
+ *
+ * 两种总量的区别（别混）：
+ *   - `results[i].total`：该插件对关键词的**总命中数**（「共 N 首」）
+ *   - `data.totalCount`：本次**实际返回**的条数之和（「已加载 M 首」）
+ *
+ * 这里只做渲染侧的摊平与去重 —— 结果已按插件分组，字段形状与插件返回一致，没有映射。
  */
-interface PluginSearchPayload {
-    success?: boolean
-    songs?: leafy.Plugin.Song[]
-    total?: number
-    isEnd?: boolean
+
+/** 目前只支持歌曲搜索（album / singer 的 items 形状未定） */
+export type SearchType = 'song'
+
+/** 单个插件的搜索结果 */
+export interface PluginSearchResult {
+    pluginId: string
+    /** 插件显示名（插件进程已回落到 pluginId） */
+    name: string
+    /** 该插件对关键词的总命中数（不是本页条数） */
+    total: number
+    /** 该插件是否已到末页 */
+    isEnd: boolean
+    /** 失败时的错误消息；成功时缺省 */
     error?: string
+    /** 本页歌曲 */
+    items: leafy.Plugin.Song[]
 }
 
-type SearchItem = PluginScopedResult<PluginSearchPayload | leafy.Plugin.Song[]>
+/** 插件进程返回的 data */
+interface SearchData {
+    /** 本次实际返回的条数之和 */
+    totalCount: number
+    type: SearchType
+    page: number
+    pageSize: number
+    /** results 中带 error 的项数（≤ results.length） */
+    failed: number
+    results: PluginSearchResult[]
+}
 
-/** 单页搜索结果（多插件聚合后） */
-interface SearchPageResult {
+/** 单页搜索结果（多插件聚合后，供页面消费） */
+export interface SearchPageResult {
     songs: leafy.Plugin.Song[]
     /** 各插件 total 之和（用于「共 N 首」展示） */
     total: number
-    /** 所有插件都已到末页时为 true */
+    /** 成功的插件都已到末页；无插件或全失败时为 false，留重试机会 */
     isEnd: boolean
-    /** 本次请求「失败」的插件数（用于区分「插件挂了」与「真的没结果」） */
+    /** 本次请求「失败」的插件数 */
     failed: number
 }
 
 /** 搜索页分页大小 */
 export const SEARCH_PAGE_SIZE = 20
 
-/** 插件返回是否可用：没返回 / 明确 success:false / 结构不对 都算不可用 */
-function isValidPayload(
-    payload: PluginSearchPayload | leafy.Plugin.Song[] | undefined,
-): payload is PluginSearchPayload | leafy.Plugin.Song[] {
-    if (!payload) return false
-    if (Array.isArray(payload)) return true
-    if (payload.success === false) return false
-    return Array.isArray(payload.songs)
-}
-
-/** 把聚合项的结果收敛为 payload；失败项返回 undefined */
-function payloadOf(item: SearchItem): PluginSearchPayload | leafy.Plugin.Song[] | undefined {
-    if (item.error || !item.result) return undefined
-    return item.result
-}
-
-/**
- * 把单个插件的 search 返回收敛为 leafy.Plugin.Song[]（注入 pluginId、按 songKey 去重）。
- * 返回 { songs, total, isEnd }。
- */
-function normalizePluginResult(
-    payload: PluginSearchPayload | leafy.Plugin.Song[] | undefined,
-    pluginId: string,
-    pageSize: number,
-): { songs: leafy.Plugin.Song[]; total: number; isEnd: boolean } {
-    if (!payload) return { songs: [], total: 0, isEnd: true }
-    const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.songs
-    if (!Array.isArray(list)) return { songs: [], total: 0, isEnd: true }
-
-    const songs: leafy.Plugin.Song[] = []
-    const seen = new Set<string>()
-    for (const song of list) {
-        if (!song || typeof song !== 'object') continue
-        if (typeof song.pluginSongId !== 'string' || typeof song.name !== 'string') continue
-        const pid = song.pluginId || pluginId
-        const key = `${pid}:${song.pluginSongId}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        // 插件返回的歌曲不带 pluginId，宿主在此回填。
-        songs.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
-    }
-
-    const total = Array.isArray(payload) ? list.length : (payload.total ?? list.length)
-    const isEnd = Array.isArray(payload)
-        ? list.length < pageSize
-        : (payload.isEnd ?? list.length < pageSize)
-    return { songs, total, isEnd }
-}
-
 /**
  * 搜索（宿主=客户端）：一次领域请求，插件进程自己决定调哪些插件、是否启用、
- * 返回各插件原始结果；这里只负责渲染侧的合并、去重与分页判断。
+ * 返回各插件结果；这里只负责渲染侧的合并、去重与分页判断。
  *
  * @param keyword 搜索关键词
  * @param page 页码（从 1 开始）
@@ -100,46 +76,38 @@ export async function searchSongsByPlugin(
     const kw = keyword.trim()
     if (!kw) return { songs: [], total: 0, isEnd: true, failed: 0 }
 
-    type Scoped = PluginScopedResult<PluginSearchPayload | leafy.Plugin.Song[]>
-    let r: Scoped[]
+    let data: SearchData
     try {
-        r = await pluginClient.request<Scoped[]>('search', {
-            scope: pluginId ?? 'all',
+        data = await pluginClient.request<SearchData>('search', {
             keyword: kw,
+            type: 'song',
+            scope: pluginId ?? 'all',
             page,
             pageSize,
         })
     } catch {
-        // 请求级错误（指定插件被禁用 / 无此插件）：作为一次失败，不抛给 UI
+        // 请求级错误（scope 指定的插件不存在 / 被禁用 / type 不支持）：作为一次失败，不抛给 UI
         return { songs: [], total: 0, isEnd: true, failed: 1 }
     }
 
     const songs: leafy.Plugin.Song[] = []
     const seen = new Set<string>()
-    let total = 0
-    let allEnd = true
-    let failed = 0
-
-    for (const item of r) {
-        const payload = payloadOf(item)
-        if (!isValidPayload(payload)) {
-            failed++
-            continue
-        }
-        const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.songs
-        if (!Array.isArray(list)) continue
-
-        const normalized = normalizePluginResult(payload, item.pluginId, pageSize)
-        for (const song of normalized.songs) {
-            const pid = song.pluginId || item.pluginId
+    for (const result of data.results) {
+        for (const song of result.items) {
+            // 插件返回的歌曲不带 pluginId，宿主在此回填
+            const pid = song.pluginId || result.pluginId
             const key = `${pid}:${song.pluginSongId}`
             if (seen.has(key)) continue
             seen.add(key)
-            songs.push(song)
+            songs.push(song.pluginId === pid ? song : { ...song, pluginId: pid })
         }
-        total += normalized.total
-        if (!normalized.isEnd) allEnd = false
     }
 
-    return { songs, total, isEnd: allEnd, failed }
+    // 「共 N 首」用各插件 total 之和；失败项 total 为 0，不参与
+    const total = data.results.reduce((n, r) => n + r.total, 0)
+    // 只看成功的插件：全失败时不能判定「到底」，否则会把重试入口一起关掉
+    const ok = data.results.filter((r) => !r.error)
+    const isEnd = data.results.length === 0 ? true : ok.length > 0 ? ok.every((r) => r.isEnd) : false
+
+    return { songs, total, isEnd, failed: data.failed }
 }

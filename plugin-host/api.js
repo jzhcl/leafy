@@ -95,9 +95,9 @@ async function aggregate(scope, command, args) {
     return Promise.all(targets.map(async (p) => {
         try {
             const instance = await plugins.instanceFor(p)
-            return { pluginId: p.id, result: await instance.invoke(command, args) }
+            return { pluginId: p.id, name: p.name ?? p.id, result: await instance.invoke(command, args) }
         } catch (err) {
-            return { pluginId: p.id, error: String(err?.message ?? err).slice(0, 300) }
+            return { pluginId: p.id, name: p.name ?? p.id, error: String(err?.message ?? err).slice(0, 300) }
         }
     }))
 }
@@ -160,9 +160,48 @@ async function contributions() {
 
 // ---------------------------------------------------------------- 业务命令
 
-/** search(keyword, scope?, page?, pageSize?) -> Scoped<leafy.Plugin.SearchResult | leafy.Plugin.Song[]>[] */
-handle('search', async (keyword = '', scope = 'all', page = 1, pageSize = 20) =>
-    success(await aggregate(scope, 'search', { keyword, page, pageSize })))
+/** 目前只支持歌曲搜索；album / singer 留给后续（结果形状不同，见 items） */
+const SEARCH_TYPES = new Set(['song'])
+/** pageSize 上限：不让插件被要求一次返回上千条 */
+const MAX_PAGE_SIZE = 100
+
+/**
+ * search(keyword, type, scope, page, pageSize) -> { totalCount, type, page, pageSize, failed, results }
+ *
+ * results 每项：{ pluginId, name, total, isEnd, error?, items }
+ *  - `total` 是该插件对关键词的总命中数；`totalCount` 是本次实际返回条数之和
+ *  - 失败项固定 `items: []` / `total: 0` / `isEnd: true`，并带 `error`
+ *  - `failed` = results 中带 error 的项数（≤ results.length）
+ */
+handle('search', async (keyword = '', type = 'song', scope = 'all', page = 1, pageSize = 20) => {
+    if (!SEARCH_TYPES.has(type)) {
+        throw new PluginError(ErrorCode.InvalidArg, `暂不支持的搜索类型：${type}`)
+    }
+    const size = Math.min(Math.max(1, Number(pageSize) || 20), MAX_PAGE_SIZE)
+    const scoped = await aggregate(scope, 'search', { keyword, type, page, pageSize: size })
+
+    const results = scoped.map((item) => {
+        if (item.error) {
+            return { pluginId: item.pluginId, name: item.name, total: 0, isEnd: true, error: item.error, items: [] }
+        }
+        const raw = item.result
+        // 兼容两种退化形态：插件直接返回数组；旧契约的 songs 字段（插件迁移到 items 后可删这条）
+        const list = Array.isArray(raw) ? raw : (raw?.items ?? raw?.songs)
+        const items = Array.isArray(list) ? list : []
+        const total = Array.isArray(raw) ? items.length : (raw?.total ?? items.length)
+        const isEnd = Array.isArray(raw) ? items.length < size : (raw?.isEnd ?? items.length < size)
+        return { pluginId: item.pluginId, name: item.name, total, isEnd, items }
+    })
+
+    return success({
+        totalCount: results.reduce((n, r) => n + r.items.length, 0),
+        type,
+        page,
+        pageSize: size,
+        failed: results.filter((r) => r.error).length,
+        results,
+    })
+})
 
 /** searchSuggest(keyword, scope?) -> Scoped<{ items: string[] }>[] */
 handle('searchSuggest', async (keyword = '', scope = 'all') =>
