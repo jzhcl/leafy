@@ -50,12 +50,12 @@ export function createRpcServer({ token, logger, dispatch }) {
                 return
             }
 
-            const { id = null, method, params } = msg ?? {}
+            const { id = null, method, params, config } = msg ?? {}
             const label = String(method ?? '').slice(0, 120)
             // 业务响应由 api.js 构造，本层透传；传输层意外才用 error 字段，
             // Rust 管家据此判定是否重连。
             try {
-                const response = await dispatch(method, params)
+                const response = await dispatch(method, params, config)
                 res.writeHead(200, { 'content-type': 'application/json' })
                 res.end(JSON.stringify({ id, result: response }))
             } catch (err) {

@@ -1,7 +1,7 @@
 import { createRpcServer } from './rpc.mjs'
 import { PluginError, ErrorCode } from './errors.mjs'
 
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 
 /** 全局能力表：api.js 在模块加载时调用 handle() 自注册。 */
 export const METHOD_HANDLERS = new Map()
@@ -77,7 +77,7 @@ export class Server {
     }
 
     /** 查表 → 按形参名展开请求体 → 返回完整结构化响应；异常与 404 都交给 api 格式化。 */
-    async dispatch(method, params) {
+    async dispatch(method, params, config) {
         const started = Date.now()
         const label = String(method ?? '').slice(0, 120)
         const entry = this.map.get(method)
@@ -88,7 +88,11 @@ export class Server {
         }
         try {
             const body = params && typeof params === 'object' ? params : {}
-            const response = await entry.handler(...entry.names.map((name) => body[name]))
+            // `config` 是保留形参名：从信封顶层取，不参与 params 取值。
+            // handler 写 `config` 形参即可拿到；不写就忽略（现阶段只占位）。
+            const response = await entry.handler(
+                ...entry.names.map((name) => (name === 'config' ? config : body[name])),
+            )
             this.logger.info(`RPC ${label} ${Date.now() - started}ms ok`)
             return response
         } catch (err) {

@@ -293,6 +293,7 @@ async fn rpc_once(
     info: &Value,
     method: &str,
     params: Option<Value>,
+    config: Option<Value>,
     app_data: &Path,
 ) -> Result<Value, RpcError> {
     let port = info
@@ -303,7 +304,7 @@ async fn rpc_once(
         .get("token")
         .and_then(Value::as_str)
         .ok_or_else(|| RpcError::Transport("连接信息缺少 token".to_string()))?;
-    let body = json!({ "id": now_ms(), "method": method, "params": params });
+    let body = json!({ "id": now_ms(), "method": method, "params": params, "config": config });
 
     let response = http_client()
         .post(format!("http://127.0.0.1:{port}/rpc"))
@@ -337,9 +338,10 @@ async fn call_inner(
     paths: &HostPaths,
     method: &str,
     params: Option<Value>,
+    config: Option<Value>,
 ) -> CmdResult<Value> {
     let info = ensure_inner(state, paths).await?;
-    match rpc_once(&info, method, params.clone(), &paths.app_data).await {
+    match rpc_once(&info, method, params.clone(), config.clone(), &paths.app_data).await {
         Ok(value) => {
             state.1.store(0, Ordering::SeqCst);
             Ok(value)
@@ -380,7 +382,7 @@ async fn call_inner(
             }
 
             let fresh = ensure_inner(state, paths).await?;
-            match rpc_once(&fresh, method, params, &paths.app_data).await {
+            match rpc_once(&fresh, method, params, config, &paths.app_data).await {
                 Ok(value) => {
                     state.1.store(0, Ordering::SeqCst);
                     Ok(value)
@@ -437,9 +439,10 @@ pub async fn pluginHost_call(
     state: tauri::State<'_, PluginHostState>,
     method: String,
     params: Option<Value>,
+    config: Option<Value>,
 ) -> CmdResult<Value> {
     let paths = HostPaths::for_app(&app)?;
-    call_inner(state.inner(), &paths, &method, params).await
+    call_inner(state.inner(), &paths, &method, params, config).await
 }
 
 /// 应用退出钩子：只停进程，不碰其它状态
@@ -503,8 +506,8 @@ mod tests {
         let mut proc = spawn(&paths).expect("应能拉起插件进程并读到握手行");
         assert!(proc.ready.ready, "握手行 ready 应为 true");
         assert!(proc.ready.port > 0, "端口应已分配");
-        // 协议 3 = setup(ctx) + 运行时注册命令/provider + dispose 生命周期
-        assert_eq!(proc.ready.protocol, 3);
+        // 协议 4 = 请求信封加 config（超时/缓存等配置的占位）
+        assert_eq!(proc.ready.protocol, 4);
         assert!(!proc.ready.token.is_empty());
         assert!(alive(&mut proc), "刚拉起的进程应存活");
 
@@ -563,7 +566,7 @@ mod tests {
             // 进程仍活着但连接已失效：直接把槽里的端口改坏，走真实传输失败分支
             state.0.lock().unwrap().as_mut().unwrap().ready.port = 1;
 
-            let result = call_inner(&state, &paths, "__ping", None)
+            let result = call_inner(&state, &paths, "__ping", None, None)
                 .await
                 .expect("连接失效后应重连并重试成功");
             assert_eq!(result["code"], 200, "应拿到结构化成功响应");
@@ -583,7 +586,7 @@ mod tests {
             let before = ensure_inner(&state, &paths).await.expect("首次 ensure 应成功");
             // 业务失败也走 result（code:400），由渲染端 client 判 code 抛错；
             // Rust 管家只做透明转发，不解析业务 code。
-            let value = call_inner(&state, &paths, "unknown.method", None)
+            let value = call_inner(&state, &paths, "unknown.method", None, None)
                 .await
                 .expect("未知方法应返回结构化业务错误");
             assert_eq!(value["code"], 400);
@@ -625,11 +628,11 @@ setInterval(() => {}, 1000)
         let paths = fake_paths("limit");
         let state = PluginHostState::default();
         for i in 0..3 {
-            let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None))
+            let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None, None))
                 .expect_err("每次重连后仍应失败");
             assert!(err.contains("重连后仍失败"), "第 {} 次：{err}", i + 1);
         }
-        let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None))
+        let err = tauri::async_runtime::block_on(call_inner(&state, &paths, "__ping", None, None))
             .expect_err("第 4 次应停止重连");
         assert!(err.contains("停止尝试"), "应报告停止重连：{err}");
         assert_eq!(state.1.load(Ordering::SeqCst), 3, "计数停在 3");
