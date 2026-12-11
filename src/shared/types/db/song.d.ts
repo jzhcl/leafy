@@ -46,6 +46,15 @@ interface WorkRef {
     kind: WorkKind
     /** 曲目用途，判定见 WorkUsage */
     usage: WorkUsage
+    /**
+     * 源站原文（`中视剧场《红颜花》主题曲`）。
+     *
+     * UI 显示**优先用它**，而不是拿 `kind`/`usage` 重建：
+     * 原文保得住「中视剧场」「TV动画」「原生歌曲」这类归不了类的细节，重建会丢
+     * （`中视剧场《红颜花》主题曲` 重建后只剩 `《红颜花》主题曲`）。
+     * 老数据没有这个字段，读侧仍要能退回重建文案。
+     */
+    sourceText?: string
 }
 
 /** 歌手引用 */
@@ -267,6 +276,15 @@ declare namespace leafy {
          * 省略 = 源站未标注，不等于 clean（clean 版是另一条独立曲目，用 versionsOf 关联）。
          */
         explicit?: boolean
+
+        /**
+         * 是否「原唱」版本（相对各种翻唱而言）。
+         *
+         * 由各插件按自己的判据填：网易云是 `originCoverType === 1`。
+         * 只在**明确为原唱**时写 true；翻唱、未知、源站没标 一律省略 ——
+         * 省略不等于「翻唱」，只是「没证据」，不要用 false 表达。
+         */
+        originalArtist?: boolean
 
         /** 插件私有数据。键必须是自己的 pluginId，避免互相覆盖 */
         plugin?: { [pluginId: string]: Record<string, unknown> }

@@ -31,6 +31,14 @@ declare namespace leafy {
             singerPinyin?: string
             /** 扩展元数据；插件不提供时宿主按 `{}` 落库 */
             meta?: leafy.SongMeta
+            /**
+             * 歌词命中片段（仅搜索期，不落库）。
+             *
+             * 源站在「按歌词搜」时返回的 2~3 行摘要，可含 `<b>` 高亮标记 ——
+             * 原样返回，由渲染层切成安全片段再上屏，插件不要自己剥标签。
+             * 宿主在 `createSongFromPlugin` 里剔除，避免写进 songs 表。
+             */
+            lyricSnippet?: string[]
         }
 
         /** 插件返回的歌词；无歌词时用 { success: false } */
@@ -42,9 +50,9 @@ declare namespace leafy {
             [property: string]: unknown
         }
 
-        /** search 的结果；插件也允许直接返回 Song[] */
+        /** search 的结果；插件也允许直接返回 Song[]。`items` 与宿主响应的字段名保持一致 */
         interface SearchResult {
-            songs: Song[]
+            items: Song[]
             total?: number
             isEnd?: boolean
         }
