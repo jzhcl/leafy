@@ -27,6 +27,8 @@ interface PluginInfo {
     icon: string | null
     /** 安装目录绝对路径 */
     dirPath: string
+    /** 是否随索引刷新自动更新（清单缺省视为开启） */
+    autoUpdate: boolean
     /** 插件目录下存在 page.html 时，其绝对路径 */
     pagePath?: string
     state: PluginState

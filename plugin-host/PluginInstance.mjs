@@ -24,6 +24,8 @@ export class PluginInstance {
         this.providers = []
         this.handle = null
         this.error = null
+        /** 在途业务请求数：invoke 期间 +1，结束 -1。自动更新据此判断「用户正在使用」 */
+        this.inFlight = 0
     }
 
     isDeclaredCommand(command) {
@@ -124,10 +126,13 @@ export class PluginInstance {
         if (!handler) {
             throw new PluginError(ErrorCode.NoCommand, `插件 ${this.id} 未注册命令 ${command}`)
         }
+        this.inFlight++
         try {
             return await withTimeout(handler(args), COMMAND_TIMEOUT, `${this.id}:${command}`)
         } catch (err) {
             throw asPluginError(err, ErrorCode.Internal)
+        } finally {
+            this.inFlight--
         }
     }
 

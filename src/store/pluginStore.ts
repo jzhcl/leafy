@@ -73,3 +73,9 @@ export function computeUpdates(
     }
     return map
 }
+
+// 自动更新发生在插件进程内，渲染端无法被推送，只能轮询 __list 感知
+// （__list 只读本地索引缓存，零外网成本；页面不可见时跳过，回前台下一轮补上）。
+setInterval(() => {
+    if (document.visibilityState === 'visible') void usePluginStore.getState().refresh()
+}, 60_000)

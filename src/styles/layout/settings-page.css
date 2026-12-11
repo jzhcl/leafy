@@ -917,6 +917,17 @@
     gap: 4px;
 }
 
+.plugin-auto-update {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+    font-size: 12px;
+    color: var(--color-text-tertiary);
+    cursor: pointer;
+    user-select: none;
+}
+
 .plugin-del-btn {
     display: inline-flex;
     align-items: center;

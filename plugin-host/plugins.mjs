@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, rm, stat } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import { InstalledCatalog, providerKey } from './installed.mjs'
 import { PluginInstance } from './PluginInstance.mjs'
 import { PluginError, ErrorCode } from './errors.mjs'
@@ -18,6 +18,7 @@ class PluginRegistry {
         this.logger = null
         this.catalog = null
         this.instances = new Map()
+        this.locks = new Map()
     }
 
     /** 由组合根（host.mjs）在接收请求前调用一次。 */
@@ -79,6 +80,7 @@ class PluginRegistry {
             main: entry.main,
             commands,
             providers,
+            autoUpdate: entry.autoUpdate !== false,
         }
     }
 
@@ -153,6 +155,66 @@ class PluginRegistry {
 
     async disposeAll() {
         for (const id of [...this.instances.keys()]) await this.dispose(id)
+    }
+
+    // ---------------------------------------------------------------- 更新辅助
+
+    /** 同一插件的目录 / 实例操作互斥：安装、更新、卸载、开关全部经由它串行。 */
+    withLock(id, fn) {
+        const next = (this.locks.get(id) ?? Promise.resolve()).then(fn, fn)
+        this.locks.set(id, next.catch(() => {}))
+        return next
+    }
+
+    /** 该插件当前在途的业务请求数（实例不存在视为 0）。 */
+    busyCount(id) {
+        return this.instances.get(id)?.inFlight ?? 0
+    }
+
+    /**
+     * 影子实例：按清单条目构建 descriptor 并激活，但不进注册表。
+     * 激活失败原样抛出 —— 注册表与已装目录都不受影响，调用方负责清理新目录。
+     */
+    async activateShadow(entry) {
+        const descriptor = this.descriptorFor(entry)
+        const instance = new PluginInstance({
+            descriptor,
+            dataDir: this.dataDir,
+            logger: this.logger,
+        })
+        await instance.activate()
+        return instance
+    }
+
+    /** 原子切主：新实例顶掉旧实例成为 id 的当前实例，返回旧实例（可能为 null）。 */
+    promote(id, instance) {
+        const prev = this.instances.get(id) ?? null
+        this.instances.set(id, instance)
+        return prev
+    }
+
+    /**
+     * 孤儿目录清理（启动时跑一次）：更新中途崩溃可能留下「新目录已落盘、清单未切换」
+     * 的 <id>@<version> 残骸。只清带 @ 的版本化目录（老式 id 目录不属于本机制），
+     * 且必须不被清单引用；路径越界的一律不碰。
+     */
+    async gcOrphanDirs() {
+        const referenced = new Set((await this.catalog.load()).plugins.map((p) => p.dir))
+        let dirents
+        try {
+            dirents = await readdir(this.pluginsDir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const d of dirents) {
+            if (!d.isDirectory() || !d.name.includes('@') || referenced.has(d.name)) continue
+            const target = resolve(this.pluginsDir, d.name)
+            if (!target.startsWith(resolve(this.pluginsDir) + sep)) continue
+            await rm(target, { recursive: true, force: true }).catch((err) => {
+                this.logger?.warn(`清理孤儿插件目录 ${d.name} 失败`, err)
+            })
+            this.logger?.info(`已清理孤儿插件目录 ${d.name}`)
+        }
     }
 }
 

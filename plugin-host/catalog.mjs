@@ -27,8 +27,10 @@ const SNAPSHOT_FILE = fileURLToPath(new URL('./catalog.snapshot.json', import.me
 
 /** 索引与插件元数据的刷新间隔：6 小时。 */
 export const TTL = 6 * 60 * 60 * 1000
-/** 远端失败后隔多久再试（不是隔一个 TTL）。 */
+/** 失败重试的退避基数：1 分钟起，按连续失败轮数翻倍。 */
 const RETRY_AFTER = 60 * 1000
+/** 失败重试的退避上限：封顶 30 分钟（bounded retry：显式上限 + 成功后清零重计）。 */
+const RETRY_BACKOFF_MAX = 30 * 60 * 1000
 const FETCH_TIMEOUT = 6_000
 const META_TIMEOUT = 10_000
 const MAX_BYTES = 1 << 20
@@ -296,11 +298,12 @@ export async function refreshPluginMeta(cacheFile, pluginId, homeUrl) {
  * 启动后台刷新：读上次刷新时间，距现在超过 TTL 就尽快跑，否则等到过期再跑。
  * 之后每 TTL 一次。返回停止函数。
  */
-export function startCatalogSync({ cacheFile, logger = null }) {
+export function startCatalogSync({ cacheFile, logger = null, onRemoteRefresh = null }) {
     let timer = null
     let stopped = false
     let first = true
     let lastOrigin = null
+    let failStreak = 0 // 连续未拿到远端索引的轮数；拿到 remote 即清零
 
     const schedule = async () => {
         if (stopped) return
@@ -318,23 +321,33 @@ export function startCatalogSync({ cacheFile, logger = null }) {
          * 下次时间以本次结果的 at 为准，不单独读磁盘缓存：
          * 兜底层不写盘，它的 at（= 1 分钟后可重试）只存在于内存里。
          */
-        let at = null
+        let result = null
         try {
-            const c = await readCatalog({ cacheFile })
-            at = c.at
-            if (c.origin !== lastOrigin) {
-                lastOrigin = c.origin
-                const where = c.origin === 'remote' ? '远端' : c.origin === 'cache' ? '磁盘缓存' : '内置快照'
-                logger?.info(`插件索引来源：${where}（${c.plugins.length} 个插件）`)
-                if (c.error) logger?.warn(`远端索引不可用：${c.error}`)
+            result = await readCatalog({ cacheFile })
+            if (result.origin !== lastOrigin) {
+                lastOrigin = result.origin
+                const where = result.origin === 'remote' ? '远端' : result.origin === 'cache' ? '磁盘缓存' : '内置快照'
+                logger?.info(`插件索引来源：${where}（${result.plugins.length} 个插件）`)
+                if (result.error) logger?.warn(`远端索引不可用：${result.error}`)
             }
         } catch (err) {
             logger?.warn('读取插件索引失败', err)
         }
 
-        const age = at ? Date.now() - at : Infinity
-        // 过期（含从没跑过）→ 3 秒后；未过期 → 等剩余时间
-        const wait = age >= TTL ? 3_000 : Math.max(3_000, TTL - age)
+        // 拿到新鲜远端索引后交给调用方做后续事（自动更新扫描），不阻塞刷新循环
+        if (result?.origin === 'remote' && onRemoteRefresh) {
+            void Promise.resolve(onRemoteRefresh(result)).catch(() => {})
+        }
+
+        const age = result ? Date.now() - result.at : Infinity
+        /**
+         * 健康 = 拿到远端，或缓存仍新鲜且不带错误（cache 只在 remote 成功时落盘）。
+         * 不健康的轮次按连续失败数指数退避（1min → 2min → 4min … 封顶 30min）：
+         * 内容性错误（如索引格式不识别）重试也不会成功，不能按固定短间隔整夜打转。
+         */
+        const healthy = result?.origin === 'remote' || (result?.origin === 'cache' && !result.error && age < TTL)
+        failStreak = healthy ? 0 : failStreak + 1
+        const wait = healthy ? Math.max(3_000, TTL - age) : Math.min(RETRY_AFTER * 2 ** (failStreak - 1), RETRY_BACKOFF_MAX)
         timer = setTimeout(async () => {
             if (stopped) return
             try {
@@ -343,6 +356,9 @@ export function startCatalogSync({ cacheFile, logger = null }) {
                 if (c.origin === 'remote' && lastOrigin !== 'remote') {
                     lastOrigin = 'remote'
                     logger?.info(`插件索引已刷新：${c.plugins.length} 个插件`)
+                }
+                if (c.origin === 'remote' && onRemoteRefresh) {
+                    void Promise.resolve(onRemoteRefresh(c)).catch(() => {})
                 }
             } catch (err) {
                 logger?.warn('刷新插件索引失败', err)

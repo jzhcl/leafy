@@ -37,6 +37,13 @@ const logger = new Logger()
 plugins.init({ pluginsDir, dataDir: join(pluginsDir, '.data'), logger })
 logger.info(`插件目录 ${pluginsDir}`)
 
+// ①.5 清理崩溃残留的孤儿版本目录（新目录已落盘、清单未切换的 <id>@<version>）
+try {
+    await plugins.gcOrphanDirs()
+} catch (err) {
+    logger.warn('孤儿插件目录清理失败', err)
+}
+
 // ② 加载 api.js 触发 handle() 自注册，须在 new Server 之前完成
 const { errorResponse, startBackgroundSync } = await import('./api.js')
 // 后台刷新索引与每个插件的元数据（6 小时一次；读上次刷新时间安排，重启不重拉）

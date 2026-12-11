@@ -160,6 +160,55 @@ export function PluginSetting() {
         await refresh()
     }
 
+    const handleToggleAutoUpdate = async (p: PluginInfo, enabled: boolean) => {
+        await pluginClient.request('__setAutoUpdate', { pluginId: p.id, enable: enabled })
+        await refresh()
+    }
+
+    /** 正在检查更新的插件 id 集合：只有对应卡片按钮转「检查中…」 */
+    const [checking, setChecking] = useState<Set<string>>(new Set())
+    /**
+     * 主动检查发现的新版本：id → latest。
+     * __checkUpdate 的缓存写回只在索引缓存已存在时发生（冷启动且索引从未拉成功时没有），
+     * 所以更新按钮不能只依赖 updates（索引缓存比对），检查结果在这里兜底。
+     */
+    const [checked, setChecked] = useState<Record<string, string>>({})
+
+    /**
+     * 主动检查单个插件的远端版本（不等 6 小时索引刷新）。
+     * 发现新版本就记进 checked —— 更新按钮以 checked ?? updates 为准，两条来源都通。
+     */
+    const handleCheckUpdate = async (p: PluginInfo) => {
+        setChecking((prev) => new Set(prev).add(p.id))
+        try {
+            const r = await pluginClient.request<{ local: string; latest: string | null; hasUpdate: boolean }>(
+                '__checkUpdate',
+                { pluginId: p.id },
+            )
+            if (r.hasUpdate && r.latest) {
+                setChecked((prev) => ({ ...prev, [p.id]: r.latest as string }))
+                message.info(`「${p.name}」发现新版本 v${r.latest}，可手动更新`)
+            } else {
+                setChecked((prev) => {
+                    const next = { ...prev }
+                    delete next[p.id]
+                    return next
+                })
+                message.success(`「${p.name}」已是最新版本 v${r.local}`)
+            }
+            await refresh()
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err)
+            message.error(`检查插件「${p.name}」更新失败：${reason}`)
+        } finally {
+            setChecking((prev) => {
+                const next = new Set(prev)
+                next.delete(p.id)
+                return next
+            })
+        }
+    }
+
     const handleToggleCommand = async (p: PluginInfo, command: string, enabled: boolean) => {
         await pluginClient.request('__setCommandEnable', { pluginId: p.id, command, enable: enabled })
         await refresh()
@@ -223,6 +272,11 @@ export function PluginSetting() {
         setBusy(true)
         try {
             const updated = await pluginClient.request<{ name: string; version: string }>('__update', { pluginId: p.id })
+            setChecked((prev) => {
+                const next = { ...prev }
+                delete next[p.id]
+                return next
+            })
             message.success(`已更新插件「${updated.name}」到 v${updated.version}`)
             await refresh()
         } catch (err) {
@@ -265,6 +319,8 @@ export function PluginSetting() {
                                 const isOpen = expanded.has(p.id)
                                 const meta = STATE_META[p.state] ?? STATE_META.disabled
                                 const folder = folderName(p.dirPath)
+                                // 待更新版本：主动检查的结果优先（更新鲜），索引缓存比对兜底
+                                const pendingUpdate = checked[p.id] ?? updates[p.id]
                                 return (
                                     <div
                                         key={p.id}
@@ -304,9 +360,9 @@ export function PluginSetting() {
                                                     >
                                                         {meta.label}
                                                     </span>
-                                                    {updates[p.id] && (
+                                                    {pendingUpdate && (
                                                         <span className="plugin-badge plugin-badge--update">
-                                                            可更新 v{updates[p.id]}
+                                                            可更新 v{pendingUpdate}
                                                         </span>
                                                     )}
                                                 </div>
@@ -499,7 +555,28 @@ export function PluginSetting() {
                                                         )}
 
                                                     <div className="plugin-detail-actions">
-                                                        {updates[p.id] && (
+                                                        <label className="plugin-auto-update">
+                                                            <span>自动更新</span>
+                                                            <Checkbox
+                                                                checked={p.autoUpdate !== false}
+                                                                ariaLabel={`自动更新 ${p.name}`}
+                                                                onChange={(v) =>
+                                                                    void handleToggleAutoUpdate(p, v)
+                                                                }
+                                                            />
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            className="settings-btn settings-btn--sm"
+                                                            disabled={busy || checking.has(p.id)}
+                                                            onClick={() => void handleCheckUpdate(p)}
+                                                        >
+                                                            <Icon name="refresh" size={14}/>
+                                                            <span>
+                                                                {checking.has(p.id) ? '检查中…' : '检查更新'}
+                                                            </span>
+                                                        </button>
+                                                        {pendingUpdate && (
                                                             <button
                                                                 type="button"
                                                                 className="settings-btn settings-btn--sm"
@@ -507,7 +584,7 @@ export function PluginSetting() {
                                                                 onClick={() => void handleUpdate(p)}
                                                             >
                                                                 <Icon name="reload" size={14}/>
-                                                                <span>更新到 v{updates[p.id]}</span>
+                                                                <span>更新到 v{pendingUpdate}</span>
                                                             </button>
                                                         )}
                                                         <button

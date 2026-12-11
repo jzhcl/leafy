@@ -34,7 +34,12 @@ const catalogCache = () => join(plugins.dataDir, 'catalog-cache.json')
 
 /** 启动后台索引刷新（读上次刷新时间安排下一次）；由 host.mjs 调用一次 */
 export function startBackgroundSync() {
-    startCatalogSync({ cacheFile: catalogCache(), logger: plugins.logger })
+    startCatalogSync({
+        cacheFile: catalogCache(),
+        logger: plugins.logger,
+        // D6：只信 remote 来源 —— 每次拿到新鲜远端索引后做一轮自动更新扫描
+        onRemoteRefresh: (c) => runAutoUpdateSweep(c),
+    })
 }
 
 // ---------------------------------------------------------------- 响应构造
@@ -268,12 +273,14 @@ handle('__dir', () => success(plugins.pluginsDir))
 
 /** __setEnable(pluginId, enable) -> true（改清单后立即 dispose 实例） */
 handle('__setEnable', async (pluginId, enable) => {
-    await plugins.catalog.update((catalog) => {
-        const entry = catalog.plugins.find((p) => p.id === pluginId)
-        if (entry) entry.enabled = !!enable
+    await plugins.withLock(pluginId, async () => {
+        await plugins.catalog.update((catalog) => {
+            const entry = catalog.plugins.find((p) => p.id === pluginId)
+            if (entry) entry.enabled = !!enable
+        })
+        // 开关改变即丢弃实例：下次请求重新 setup，不沿用过期的运行态。
+        await plugins.dispose(pluginId)
     })
-    // 开关改变即丢弃实例：下次请求重新 setup，不沿用过期的运行态。
-    await plugins.dispose(pluginId)
     return success(true)
 })
 
@@ -317,34 +324,36 @@ handle('__setProviderEnable', async (providerPluginId, targetPluginId, command, 
  * 目录与私有数据目录都必须落在各自根目录之下，防止 manifest.id 里的路径段越界删除。
  */
 handle('__uninstall', async (pluginId) => {
-    const descriptor = await plugins.find(pluginId)
-    const root = resolve(plugins.pluginsDir)
-    const target = resolve(descriptor.dirPath)
-    const dataRoot = resolve(plugins.dataDir)
-    const dataTarget = resolve(dataRoot, pluginId)
-    const inside = (child, parent) => child !== parent && child.startsWith(parent + sep)
-    if (!inside(target, root) || !inside(dataTarget, dataRoot)) {
-        throw new PluginError(ErrorCode.Internal, `插件 ${pluginId} 的路径越界，拒绝卸载`)
-    }
-
-    await plugins.dispose(pluginId)
-    await rm(target, { recursive: true, force: true })
-    try {
-        await rm(dataTarget, { recursive: true, force: true })
-    } catch (err) {
-        plugins.logger.warn(`卸载 ${pluginId}：私有数据删除失败`, err)
-    }
-    await plugins.catalog.update((catalog) => {
-        catalog.plugins = catalog.plugins.filter((p) => p.id !== pluginId)
-        // provider key 任一段命中该 id 的都清掉，避免别的插件留下指向它的开关
-        for (const p of catalog.plugins) {
-            if (Array.isArray(p.disabledProviders)) {
-                p.disabledProviders = p.disabledProviders.filter((key) => !key.split(':').includes(pluginId))
-            }
+    return await plugins.withLock(pluginId, async () => {
+        const descriptor = await plugins.find(pluginId)
+        const root = resolve(plugins.pluginsDir)
+        const target = resolve(descriptor.dirPath)
+        const dataRoot = resolve(plugins.dataDir)
+        const dataTarget = resolve(dataRoot, pluginId)
+        const inside = (child, parent) => child !== parent && child.startsWith(parent + sep)
+        if (!inside(target, root) || !inside(dataTarget, dataRoot)) {
+            throw new PluginError(ErrorCode.Internal, `插件 ${pluginId} 的路径越界，拒绝卸载`)
         }
+
+        await plugins.dispose(pluginId)
+        await rm(target, { recursive: true, force: true })
+        try {
+            await rm(dataTarget, { recursive: true, force: true })
+        } catch (err) {
+            plugins.logger.warn(`卸载 ${pluginId}：私有数据删除失败`, err)
+        }
+        await plugins.catalog.update((catalog) => {
+            catalog.plugins = catalog.plugins.filter((p) => p.id !== pluginId)
+            // provider key 任一段命中该 id 的都清掉，避免别的插件留下指向它的开关
+            for (const p of catalog.plugins) {
+                if (Array.isArray(p.disabledProviders)) {
+                    p.disabledProviders = p.disabledProviders.filter((key) => !key.split(':').includes(pluginId))
+                }
+            }
+        })
+        plugins.logger.info(`已卸载 ${pluginId}：目录 ${target}`)
+        return success({ success: true })
     })
-    plugins.logger.info(`已卸载 ${pluginId}：目录 ${target}`)
-    return success({ success: true })
 })
 
 // ---------------------------------------------------------------- 安装 / 更新
@@ -353,43 +362,46 @@ handle('__uninstall', async (pluginId) => {
 handle('__install', async (name = '') => {
     const catalog = await readCatalog({ cacheFile: catalogCache() })
     const entry = resolvePlugin(catalog, String(name))
-    // 先查重，避免下载到一半才发现已安装
-    if (await plugins.catalog.find(entry.id)) {
-        throw new PluginError(ErrorCode.Internal, `插件 ${entry.id} 已安装`)
-    }
-
-    const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
-    try {
-        const dir = entry.id
-        const target = InstalledCatalog.safeDir(plugins.pluginsDir, dir)
-        await commitPlugin(source, target, plugins.logger)
-        const installed = {
-            id: manifest.id,
-            name: manifest.name,
-            label: manifest.label,
-            description: manifest.description,
-            version: manifest.version,
-            dir,
-            main: manifest.main,
-            enabled: true,
-            home_url: entry.home_url,
-            download_url: entry.download_url,
-            commands: manifest.commands,
-            providers: manifest.providers,
-            page: manifest.page,
-            disabledCommands: [],
-            disabledProviders: [],
-            installedAt: new Date().toISOString(),
+    return await plugins.withLock(entry.id, async () => {
+        // 先查重，避免下载到一半才发现已安装
+        if (await plugins.catalog.find(entry.id)) {
+            throw new PluginError(ErrorCode.Internal, `插件 ${entry.id} 已安装`)
         }
-        await plugins.catalog.update((list) => {
-            assertUnique(list, installed.id)
-            list.plugins.push(installed)
-        })
-        plugins.logger.info(`已安装插件 ${installed.id} v${installed.version}`)
-        return success(installed)
-    } finally {
-        await rm(staging, { recursive: true, force: true }).catch(() => {})
-    }
+
+        const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
+        try {
+            const dir = entry.id
+            const target = InstalledCatalog.safeDir(plugins.pluginsDir, dir)
+            await commitPlugin(source, target, plugins.logger)
+            const installed = {
+                id: manifest.id,
+                name: manifest.name,
+                label: manifest.label,
+                description: manifest.description,
+                version: manifest.version,
+                dir,
+                main: manifest.main,
+                enabled: true,
+                autoUpdate: true,
+                home_url: entry.home_url,
+                download_url: entry.download_url,
+                commands: manifest.commands,
+                providers: manifest.providers,
+                page: manifest.page,
+                disabledCommands: [],
+                disabledProviders: [],
+                installedAt: new Date().toISOString(),
+            }
+            await plugins.catalog.update((list) => {
+                assertUnique(list, installed.id)
+                list.plugins.push(installed)
+            })
+            plugins.logger.info(`已安装插件 ${installed.id} v${installed.version}`)
+            return success(installed)
+        } finally {
+            await rm(staging, { recursive: true, force: true }).catch(() => {})
+        }
+    })
 })
 
 /**
@@ -421,41 +433,142 @@ function compareVersions(a, b) {
     return 0
 }
 
-/** __update(pluginId) -> leafy.Plugin.InstalledEntry：覆盖源码、重装依赖、保留状态与私有数据 */
-handle('__update', async (pluginId) => {
-    const current = await plugins.catalog.find(pluginId)
-    if (!current) throw new PluginError(ErrorCode.NoPlugin, `插件 ${pluginId} 未安装`)
-    const catalog = await readCatalog({ cacheFile: catalogCache() })
-    const entry = catalog.plugins.find((p) => p.id === pluginId)
-    if (!entry) throw new PluginError(ErrorCode.NoPlugin, `索引里找不到插件 ${pluginId}`)
-
-    const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
-    try {
-        const target = InstalledCatalog.safeDir(plugins.pluginsDir, current.dir)
-        await plugins.dispose(pluginId)
-        await commitPlugin(source, target, plugins.logger)
-        const updated = {
-            ...current,
-            name: manifest.name,
-            label: manifest.label,
-            description: manifest.description,
-            version: manifest.version,
-            main: manifest.main,
-            commands: manifest.commands,
-            providers: manifest.providers,
-            page: manifest.page,
-            home_url: entry.home_url,
-            download_url: entry.download_url,
-            installedAt: new Date().toISOString(),
-        }
-        await plugins.catalog.update((list) => {
-            const i = list.plugins.findIndex((p) => p.id === pluginId)
-            if (i >= 0) list.plugins[i] = updated
-        })
-        plugins.logger.info(`已更新插件 ${pluginId} → v${manifest.version}`)
-        return success(updated)
-    } finally {
-        await rm(staging, { recursive: true, force: true }).catch(() => {})
-    }
+/** __setAutoUpdate(pluginId, enable) -> true：单插件自动更新开关（清单缺省视为开启） */
+handle('__setAutoUpdate', async (pluginId, enable) => {
+    await plugins.catalog.update((catalog) => {
+        const entry = catalog.plugins.find((p) => p.id === pluginId)
+        if (entry) entry.autoUpdate = !!enable
+    })
+    return success(true)
 })
+
+/** 版本号 → 目录名安全段：只留字母数字与 . _ -，其余替换为 - */
+const versionSegment = (version) => String(version).replace(/[^A-Za-z0-9._-]/g, '-')
+
+/**
+ * 更新一个插件（影子实例方案，D1/D5）：
+ * 下载解压到新目录 <id>@<version>（旧目录不动，旧实例继续服务）→ 影子实例激活验证 →
+ * 成功才原子切主（注册表换实例 + 清单 dir 换新）→ 旧实例在途请求自然跑完后停用、删旧目录。
+ * 失败路径：激活失败 → 删影子目录、记 lastFailedVersion（D3），旧插件毫发无损。
+ * auto=true（自动更新路径）时切换前检查在途请求，忙则让路推迟本轮（D2）；
+ * 手动更新是用户点名，照常切换。
+ */
+export async function updatePlugin(pluginId, { auto = false } = {}) {
+    return await plugins.withLock(pluginId, async () => {
+        const current = await plugins.catalog.find(pluginId)
+        if (!current) throw new PluginError(ErrorCode.NoPlugin, `插件 ${pluginId} 未安装`)
+        const catalog = await readCatalog({ cacheFile: catalogCache() })
+        const entry = catalog.plugins.find((p) => p.id === pluginId)
+        if (!entry) throw new PluginError(ErrorCode.NoPlugin, `索引里找不到插件 ${pluginId}`)
+
+        const liveDir = InstalledCatalog.safeDir(plugins.pluginsDir, current.dir)
+        const { manifest, source, staging } = await preparePlugin(entry, plugins.logger)
+        try {
+            const dir = `${pluginId}@${versionSegment(manifest.version)}`
+            const target = InstalledCatalog.safeDir(plugins.pluginsDir, dir)
+            if (target === liveDir) {
+                throw new PluginError(
+                    ErrorCode.Internal,
+                    `插件 ${pluginId} 已在 v${manifest.version}（目录相同），无法原地更新；如需重装请先卸载`,
+                )
+            }
+            // 暂存目录整体移入新版本目录：老目录不动；目标若有崩溃残骸，commitPlugin 会先备份再换
+            await commitPlugin(source, target, plugins.logger)
+            const updated = {
+                ...current,
+                name: manifest.name,
+                label: manifest.label,
+                description: manifest.description,
+                version: manifest.version,
+                dir,
+                main: manifest.main,
+                commands: manifest.commands,
+                providers: manifest.providers,
+                page: manifest.page,
+                home_url: entry.home_url,
+                download_url: entry.download_url,
+                installedAt: new Date().toISOString(),
+                // 新版本激活成功后清掉旧版本的失败记录（JSON 序列化会丢弃 undefined）
+                lastFailedVersion: undefined,
+            }
+
+            // ① 影子实例先激活验证：这一步之前旧插件全程可用、目录未动
+            let shadow
+            try {
+                shadow = await plugins.activateShadow(updated)
+            } catch (err) {
+                await rm(target, { recursive: true, force: true }).catch(() => {})
+                await plugins.catalog.update((list) => {
+                    const e = list.plugins.find((p) => p.id === pluginId)
+                    if (e) e.lastFailedVersion = manifest.version
+                })
+                plugins.logger.warn(`插件 ${pluginId} 更新到 v${manifest.version} 激活失败，已回滚`, err)
+                throw err
+            }
+
+            // ② 自动更新让路：切换前有在途请求就推迟，下轮索引刷新再试
+            if (auto && plugins.busyCount(pluginId) > 0) {
+                await shadow.dispose()
+                await rm(target, { recursive: true, force: true }).catch(() => {})
+                return { deferred: true }
+            }
+
+            // ③ 原子切主：注册表换实例 → 清单换目录 → 旧实例停用、旧目录删除
+            const prev = plugins.promote(pluginId, shadow)
+            await plugins.catalog.update((list) => {
+                const i = list.plugins.findIndex((p) => p.id === pluginId)
+                if (i >= 0) list.plugins[i] = updated
+            })
+            plugins.logger.info(`已更新插件 ${pluginId} → v${manifest.version}（目录 ${dir}）`)
+            if (prev) {
+                await prev.dispose().catch((err) => plugins.logger.warn(`旧实例停用失败：${pluginId}`, err))
+            }
+            // 旧目录删除不依赖旧实例存在：插件从未激活过（prev 为 null）也要清
+            await rm(liveDir, { recursive: true, force: true }).catch((err) =>
+                plugins.logger.warn(`旧插件目录删除失败：${liveDir}`, err))
+            return { deferred: false, entry: updated }
+        } finally {
+            await rm(staging, { recursive: true, force: true }).catch(() => {})
+        }
+    })
+}
+
+/** __update(pluginId) -> leafy.Plugin.InstalledEntry：手动更新走同一条影子实例链路 */
+handle('__update', async (pluginId) => {
+    const r = await updatePlugin(String(pluginId))
+    return success(r.entry)
+})
+
+let sweepRunning = false
+
+/**
+ * 自动更新扫描（D2/D3/D6）：只在拿到新鲜远端索引后跑（origin === 'remote'）。
+ * 插件逐个串行处理，互斥由 withLock 保证；整个扫描重入安全（进行中直接跳过）。
+ * 禁用的插件不打扰（用户关掉了它），手动更新仍然可用。
+ */
+export async function runAutoUpdateSweep(catalog) {
+    if (!catalog || catalog.origin !== 'remote' || sweepRunning) return
+    sweepRunning = true
+    try {
+        const { plugins: installed } = await plugins.catalog.load()
+        for (const entry of installed) {
+            if (entry.autoUpdate === false) continue
+            if (entry.enabled === false) continue
+            const latest = catalog.plugins.find((p) => p.id === entry.id)?.version
+            if (!latest || compareVersions(latest, entry.version) <= 0) continue
+            // D3：该版本激活失败过就不再自动重试，等出下个版本
+            if (entry.lastFailedVersion === latest) continue
+            try {
+                const r = await updatePlugin(entry.id, { auto: true })
+                if (r?.deferred) {
+                    plugins.logger.info(`自动更新 ${entry.id} 推迟：用户正在使用，下轮索引刷新再试`)
+                }
+            } catch (err) {
+                plugins.logger.warn(`自动更新 ${entry.id} 失败`, err)
+            }
+        }
+    } finally {
+        sweepRunning = false
+    }
+}
 
