@@ -1,4 +1,4 @@
-import { pluginClient, type PluginScopedResult } from '@renderer/lib/plugin-client'
+import { pluginClient } from '@renderer/lib/plugin-client'
 import { isOk } from '@shared/result'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { usePlaylistStore } from '@renderer/store'
@@ -40,42 +40,16 @@ export interface SuggestionGroup {
  */
 type SuggestCommand = 'searchSuggest' | 'hotSearch'
 
-/**
- * 插件命令的业务返回就是响应数据本身；请求失败在这里按「无建议」处理。
- */
-interface PluginSuggestPayload {
-    success?: boolean
-    items?: string[]
-    error?: string
-}
 
-/**
- * 领域请求：一次调用拿到各插件原始结果（插件进程自行判断启用状态），
- * 宿主只负责合并 items、按首次出现顺序去重。单个插件失败静默跳过。
- */
-async function aggregatePluginItems(command: SuggestCommand, keyword?: string): Promise<string[]> {
-    type Scoped = PluginScopedResult<PluginSuggestPayload | string[]>
-    let entries: Scoped[]
+async function fetchPluginSuggestions(command: SuggestCommand, keyword?: string): Promise<string[]> {
     try {
-        entries = command === 'hotSearch'
-            ? await pluginClient.request<Scoped[]>('hotSearch', {})
-            : await pluginClient.request<Scoped[]>('searchSuggest', { keyword: keyword ?? '', scope: 'all' })
+        const data = command === 'hotSearch'
+            ? await pluginClient.request<leafy.Plugin.SuggestResult>('hotSearch', {})
+            : await pluginClient.request<leafy.Plugin.SuggestResult>('searchSuggest', { keyword: keyword ?? '', scope: 'all' })
+        return (data?.items ?? []).filter((t) => typeof t === 'string' && t.trim())
     } catch {
         return []
     }
-
-    const items: string[] = []
-    for (const entry of entries) {
-        if (entry.error || !entry.result) continue
-        const payload = entry.result
-        // 契约为 { items }，同时兼容插件直接返回字符串数组的退化写法
-        const list = Array.isArray(payload) ? payload : payload.success === false ? [] : payload.items
-        if (!Array.isArray(list)) continue
-        for (const t of list) {
-            if (typeof t === 'string' && t.trim()) items.push(t)
-        }
-    }
-    return [...new Set(items)]
 }
 
 /** 插件词条 → 建议项 */
@@ -160,7 +134,7 @@ export async function fetchSuggestions(query: string): Promise<SuggestionGroup[]
     if (!kw) return []
 
     const [pluginItems, localItems] = await Promise.all([
-        aggregatePluginItems('searchSuggest', kw),
+        fetchPluginSuggestions('searchSuggest', kw),
         fetchLocalSuggestions(kw),
     ])
 
@@ -173,7 +147,7 @@ export async function fetchSuggestions(query: string): Promise<SuggestionGroup[]
 
 /** 无输入文本时的热门搜索 */
 export async function fetchHotSearch(): Promise<SuggestionGroup[]> {
-    const items = await aggregatePluginItems('hotSearch')
+    const items = await fetchPluginSuggestions('hotSearch')
     if (items.length === 0) return []
     return [{ key: 'plugin', title: '热门搜索', items: toPluginSuggestions(items) }]
 }

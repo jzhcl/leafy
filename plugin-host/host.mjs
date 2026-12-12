@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { Logger } from './Context.mjs'
 import { plugins } from './plugins.mjs'
 import { Server, PROTOCOL } from './server.mjs'
+import { startCatalogSync } from './catalog.mjs'
 
 function argOf(name, fallback = '') {
     const i = process.argv.indexOf(`--${name}`)
@@ -45,9 +46,15 @@ try {
 }
 
 // ② 加载 api.js 触发 handle() 自注册，须在 new Server 之前完成
-const { errorResponse, startBackgroundSync } = await import('./api.js')
-// 后台刷新索引与每个插件的元数据（6 小时一次；读上次刷新时间安排，重启不重拉）
-startBackgroundSync()
+const { errorResponse, catalogCache } = await import('./api.js')
+const { runAutoUpdateSweep } = await import('./autoUpdate.mjs')
+// 后台刷新索引与每个插件的元数据（6 小时一次；读上次刷新时间安排，重启不重拉）。
+startCatalogSync({
+    cacheFile: catalogCache(),
+    logger,
+    // 只信 remote 来源 —— 每次拿到新鲜远端索引后做一轮自动更新扫描
+    onRemoteRefresh: (c) => void runAutoUpdateSweep(c),
+})
 
 // ③ server 的失败响应由 api 的 errorResponse 格式化
 const server = new Server({ token, logger, formatError: errorResponse })

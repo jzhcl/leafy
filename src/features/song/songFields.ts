@@ -2,11 +2,7 @@ import { pinyin } from 'pinyin-pro'
 import { formatSize } from '@shared/format'
 
 /**
- * 歌曲字段派生（纯函数，无 IO）。
- *
- * 同构化之后，插件返回的字段名与 `leafy.Song` 完全一致，**不再需要字段映射**；
- * 这里只剩「宿主补全」两件事：拼音（插件可缺省）与音质展示串（由 meta.qualityInfo 派生）。
- * 因此这里仍是唯一依赖 `pinyin-pro` 的地方。
+ * 歌曲字段派生。
  */
 
 /** 拼音（不带声调）；空值返回空串 —— Song 的拼音字段是必填 */
@@ -30,13 +26,7 @@ export function buildLocalSongFields(fields: {
     }
 }
 
-/**
- * 音质数值事实 → 展示档位。
- *
- * `Song.supportQualities` 的唯一生产者：入库与搜索页都走这里，
- * 避免 `size` 与 `meta.qualityInfo.bytes` 各算一遍产生不一致。
- * 没有 qualityInfo（插件没给 / 本地解析失败）→ 空数组，不占位。
- */
+/** 音质数值事实 → 展示档位 */
 export function deriveSupportQualities(
     info?: QualityInfo[],
 ): leafy.Song['supportQualities'] {

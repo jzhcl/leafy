@@ -13,9 +13,9 @@ import { compareVersion } from '@shared/utils'
  */
 interface PluginStoreState {
     /** 可安装列表 */
-    catalog: PluginCatalogEntry[]
+    catalog: leafy.Plugin.CatalogEntry[]
     /** 已安装列表 */
-    installed: PluginInfo[]
+    installed: leafy.Plugin.Info[]
     /** 是否已经拉过至少一次（失败也算拉过，用于区分「加载中」与「索引不可用」） */
     loaded: boolean
     refresh: () => Promise<void>
@@ -35,7 +35,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         if (inflight) return inflight
         inflight = (async () => {
             try {
-                const r = await pluginClient.request<PluginListResult>('__list')
+                const r = await pluginClient.request<leafy.Plugin.ListResult>('__list')
                 set({
                     catalog: r.plugins ?? [],
                     installed: r.installed_plugins ?? [],
@@ -63,8 +63,8 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
  * 由宿主自己比对「可安装列表的最新版本」与「已安装的当前版本」，不依赖插件进程的标记。
  */
 export function computeUpdates(
-    catalog: PluginCatalogEntry[],
-    installed: PluginInfo[],
+    catalog: leafy.Plugin.CatalogEntry[],
+    installed: leafy.Plugin.Info[],
 ): Record<string, string> {
     const map: Record<string, string> = {}
     for (const p of installed) {

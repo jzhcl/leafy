@@ -9,17 +9,17 @@ import { openExternal } from '@renderer/lib/system'
 import { message } from '@renderer/lib/message'
 import { usePluginStore, computeUpdates } from '@renderer/store/pluginStore'
 
-const STATE_META: Record<PluginState, { label: string; tone: string }> = {
+const STATE_META: Record<leafy.Plugin.State, { label: string; tone: string }> = {
     enabled: { label: '已启用', tone: 'active' },
     disabled: { label: '已禁用', tone: 'inactive' },
     error: { label: '异常', tone: 'error' },
 }
 
 /** 命令 / 提供者的开关直接内联在条目里 */
-const isCommandEnabled = (p: PluginInfo, command: string): boolean =>
+const isCommandEnabled = (p: leafy.Plugin.Info, command: string): boolean =>
     p.commands.find((c) => c.command === command)?.enable !== false
 
-const isProviderEnabled = (p: PluginInfo, toPluginId: string, command: string): boolean =>
+const isProviderEnabled = (p: leafy.Plugin.Info, toPluginId: string, command: string): boolean =>
     p.providers.find((pr) => pr.toPluginId === toPluginId && pr.command === command)?.enable !== false
 
 /** 插件图标：图标是图片文件或 svg 文件，直接用 img 渲染；加载失败静默隐藏 */
@@ -118,7 +118,7 @@ export function PluginSetting() {
      * 关闭时只关 open、目标留着 —— Radix 的关闭动画期间面板仍在渲染，
      * 这时若把目标/统计清空，内容会在退出动画里闪成占位文案。
      */
-    const [confirmTarget, setConfirmTarget] = useState<PluginInfo | null>(null)
+    const [confirmTarget, setConfirmTarget] = useState<leafy.Plugin.Info | null>(null)
     const [confirmOpen, setConfirmOpen] = useState(false)
     const [stats, setStats] = useState<PluginDataStats | null>(null)
     const targetId = confirmTarget?.id ?? null
@@ -155,12 +155,12 @@ export function PluginSetting() {
         await openDirInExplorer(dir)
     }
 
-    const handleTogglePlugin = async (p: PluginInfo, enabled: boolean) => {
+    const handleTogglePlugin = async (p: leafy.Plugin.Info, enabled: boolean) => {
         await pluginClient.request('__setEnable', { pluginId: p.id, enable: enabled })
         await refresh()
     }
 
-    const handleToggleAutoUpdate = async (p: PluginInfo, enabled: boolean) => {
+    const handleToggleAutoUpdate = async (p: leafy.Plugin.Info, enabled: boolean) => {
         await pluginClient.request('__setAutoUpdate', { pluginId: p.id, enable: enabled })
         await refresh()
     }
@@ -178,7 +178,7 @@ export function PluginSetting() {
      * 主动检查单个插件的远端版本（不等 6 小时索引刷新）。
      * 发现新版本就记进 checked —— 更新按钮以 checked ?? updates 为准，两条来源都通。
      */
-    const handleCheckUpdate = async (p: PluginInfo) => {
+    const handleCheckUpdate = async (p: leafy.Plugin.Info) => {
         setChecking((prev) => new Set(prev).add(p.id))
         try {
             const r = await pluginClient.request<{ local: string; latest: string | null; hasUpdate: boolean }>(
@@ -209,13 +209,13 @@ export function PluginSetting() {
         }
     }
 
-    const handleToggleCommand = async (p: PluginInfo, command: string, enabled: boolean) => {
+    const handleToggleCommand = async (p: leafy.Plugin.Info, command: string, enabled: boolean) => {
         await pluginClient.request('__setCommandEnable', { pluginId: p.id, command, enable: enabled })
         await refresh()
     }
 
     const handleToggleProvider = async (
-        p: PluginInfo,
+        p: leafy.Plugin.Info,
         targetPlugin: string,
         command: string,
         enabled: boolean,
@@ -226,12 +226,12 @@ export function PluginSetting() {
         await refresh()
     }
 
-    const openConfirm = (p: PluginInfo) => {
+    const openConfirm = (p: leafy.Plugin.Info) => {
         setConfirmTarget(p)
         setConfirmOpen(true)
     }
 
-    const handleUninstall = async (p: PluginInfo) => {
+    const handleUninstall = async (p: leafy.Plugin.Info) => {
         setBusy(true)
         try {
             await pluginClient.request('__uninstall', { pluginId: p.id })
@@ -250,7 +250,7 @@ export function PluginSetting() {
         if (url) await openExternal(url)
     }
 
-    const handleInstall = async (entry: PluginCatalogEntry) => {
+    const handleInstall = async (entry: leafy.Plugin.CatalogEntry) => {
         setInstalling((prev) => new Set(prev).add(entry.id))
         try {
             const installed = await pluginClient.request<{ id: string; name: string }>('__install', { name: entry.id })
@@ -268,7 +268,7 @@ export function PluginSetting() {
         }
     }
 
-    const handleUpdate = async (p: PluginInfo) => {
+    const handleUpdate = async (p: leafy.Plugin.Info) => {
         setBusy(true)
         try {
             const updated = await pluginClient.request<{ name: string; version: string }>('__update', { pluginId: p.id })

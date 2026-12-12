@@ -11,7 +11,6 @@ import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
 import { usePlaylistStore } from '@renderer/store'
-import { usePluginStore } from '@renderer/store/pluginStore'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { player } from '@renderer/features/player/player'
 import { songKey, type QueueEntry } from '@renderer/features/song/songKey'
@@ -88,10 +87,9 @@ export function SearchPage() {
     const [contributions, setContributions] = useState<{
         commands: Array<{ pluginId?: string; command?: string }>
     }>({ commands: [] })
-    // 清单走共享 store（不重复请求）；贡献点仍需单独取
-    const plugins = usePluginStore((s) => s.installed)
+    // 插件名称随搜索结果返回；这里只缓存 id → name，供 Tab 使用
+    const [pluginNames, setPluginNames] = useState<Record<string, string>>({})
     useEffect(() => {
-        void usePluginStore.getState().ensure()
         let cancelled = false
         void pluginClient.request<{ commands: Array<{ pluginId?: string; command?: string }> }>('__contributions')
             .then((c) => { if (!cancelled) setContributions(c) })
@@ -149,17 +147,11 @@ export function SearchPage() {
     const showTabs = searchPluginIds.length >= 2
     const hasSearchPlugins = searchPluginIds.length > 0
 
-    const pluginNameMap = useMemo(() => {
-        const m = new Map<string, string>()
-        for (const p of plugins) m.set(p.id, p.name)
-        return m
-    }, [plugins])
-
     const tabs = useMemo(() => {
         const arr: { value: string; label: string }[] = [{ value: 'all', label: '综合' }]
-        for (const pid of searchPluginIds) arr.push({ value: pid, label: pluginNameMap.get(pid) ?? pid })
+        for (const pid of searchPluginIds) arr.push({ value: pid, label: pluginNames[pid] ?? pid })
         return arr
-    }, [searchPluginIds, pluginNameMap])
+    }, [searchPluginIds, pluginNames])
 
     // 激活 Tab 若指向已不可用的插件（被禁用/移除）→ 回落到综合
     useEffect(() => {
@@ -210,6 +202,19 @@ export function SearchPage() {
                     : searchSongsByPlugin(keyword, page, SEARCH_PAGE_SIZE, tab))
                 if (seq !== reqRef.current) return // 已被更新的请求覆盖
                 setFailedPlugins(r.failed)
+                if (r.plugins.length > 0) {
+                    setPluginNames((prev) => {
+                        const next = { ...prev }
+                        let changed = false
+                        for (const p of r.plugins) {
+                            if (p.name && next[p.pluginId] !== p.name) {
+                                next[p.pluginId] = p.name
+                                changed = true
+                            }
+                        }
+                        return changed ? next : prev
+                    })
+                }
                 // 翻页没有进展：本页 0 首、插件仍称未到底 ⇒ 页脚改为「重试」。
                 // 首页 0 首归空态管，不设 stalled。
                 setStalled(page > 1 && r.items.length === 0 && !r.isEnd)
@@ -369,12 +374,14 @@ export function SearchPage() {
      * 走 useStableRows：未变化的行复用旧对象身份，这样列的 memo 才生效 ——
      * 点喜欢只重渲染那 1 行，而不是全表。
      */
+    const rowKeyOf = (s: leafy.Plugin.SearchItem) => songKey(s.pluginId ?? '', s.pluginSongId)
+
     const rows = useStableRows<leafy.Plugin.SearchItem, SearchRow>(
         items,
-        (s) => songKey(s.pluginId ?? '', s.pluginSongId),
-        (s) => existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId)),
+        rowKeyOf,
+        (s) => existingMap.get(rowKeyOf(s)),
         (s) => {
-            const existing = existingMap.get(songKey(s.pluginId ?? '', s.pluginSongId))
+            const existing = existingMap.get(rowKeyOf(s))
             // 搜索补充信息单独拎出来：`song` 会被入库，不该带搜索态数据
             const { lyricSnippet, ...song } = s
             return {

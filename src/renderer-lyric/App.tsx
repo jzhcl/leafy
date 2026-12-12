@@ -55,8 +55,6 @@ export function App() {
 
     return (
         <div className={rootClass} style={style}>
-            {/* 底色与边框画在内容层，边界与可交互区天然重合；画在外层时边框会落在
-                content box 之外，和底色对不齐。 */}
             <div className="lyric-panel">
                 <LyricView
                     lines={lines}

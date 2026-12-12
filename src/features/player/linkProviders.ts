@@ -153,7 +153,6 @@ export async function requestPluginLink(
     try {
         value = await pluginClient.request<unknown>('getSongLink', {
             pluginId: song.pluginId,
-            // meta 里不再有插件侧主键（旧设计存的是整个插件对象快照），必须显式带上
             pluginSongId: song.pluginSongId,
             meta: song.meta,
             quality: targetQuality,

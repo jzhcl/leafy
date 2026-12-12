@@ -20,12 +20,9 @@ import { enqueueCover } from './coverPipeline'
  * 歌曲入库：把「插件返回的歌曲」或「本地音频文件」变成库里的行。
  *
  *  - 按自然键查重（插件 = pluginId + pluginSongId；本地 = 'local' + 文件路径），
- *    已存在就走更新而不是插入
+ *    已存在就走更新
  *  - 创建路径零封面 IO：只写「待物化」状态，落盘交给封面管道
- *  - 插入新歌必须发 `SONG.CREATED`（列表页靠它插行）；已存在的歌走 `SONG.UPDATED`
- *
- * 插件数据与 `leafy.Song` 同构（`Plugin.Song` 由 `Song` 派生），所以这里没有字段映射，
- * 只有三项宿主补全：拼音兜底、时长取整、音质展示串派生。
+ *  - 插入新歌发 `SONG.CREATED`（列表页靠它插行）；已存在的歌走 `SONG.UPDATED`
  */
 
 /**

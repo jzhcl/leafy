@@ -19,12 +19,7 @@ export const toQueueRef = (song: leafy.Song): QueueRef => ({
     pluginSongId: song.pluginSongId,
 })
 
-/**
- * 判定队列项是否为「已落库」形态。
- *
- * 注意：`Plugin.Song` 与 `leafy.Song` 同构后也有 `pluginSongId`，不能再靠它判别；
- * 库内 `id` 只有已落库形态才有，是唯一可靠的判据。
- */
+/** 判定队列项是否为「已落库」形态 */
 export const isQueueRef = (entry: QueueEntry): entry is QueueRef => {
     return typeof (entry as QueueRef).id === 'string'
 }

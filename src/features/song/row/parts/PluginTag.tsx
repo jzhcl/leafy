@@ -19,7 +19,6 @@ interface PluginTagProps {
 
 function PluginTagImpl({ pluginId }: PluginTagProps) {
     const enabled = useSettingsStore((s) => s.settings['playlist.showPluginTag'])
-    // 读共享 store，不主动请求：清单在进入插件页 / 搜索页时拉过一次，这里只消费
     const plugins = usePluginStore((s) => s.installed)
     const labels = useMemo(
         () => Object.fromEntries(plugins.map((p) => [p.id, p.label || p.name])),

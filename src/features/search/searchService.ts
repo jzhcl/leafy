@@ -29,7 +29,7 @@ export interface PluginSearchResult {
     /** 失败时的错误消息；成功时缺省 */
     error?: string
     /** 本页歌曲 */
-    items: leafy.Plugin.Song[]
+    items: leafy.Plugin.SearchItem[]
 }
 
 /** 插件进程返回的 data */
@@ -57,6 +57,8 @@ export interface SearchPageResult {
     isEnd: boolean
     /** 本次请求「失败」的插件数 */
     failed: number
+    /** 本次结果涉及的插件（id + 名称），供 Tab 显示 */
+    plugins: Array<{ pluginId: string; name: string }>
 }
 
 /** 搜索页分页大小 */
@@ -78,7 +80,7 @@ export async function searchSongsByPlugin(
     pluginId?: string,
 ): Promise<SearchPageResult> {
     const kw = keyword.trim()
-    if (!kw) return { items: [], total: 0, isEnd: true, failed: 0 }
+    if (!kw) return { items: [], total: 0, isEnd: true, failed: 0, plugins: [] }
 
     let data: SearchData
     try {
@@ -91,7 +93,7 @@ export async function searchSongsByPlugin(
         })
     } catch {
         // 请求级错误（scope 指定的插件不存在 / 被禁用 / type 不支持）：作为一次失败，不抛给 UI
-        return { items: [], total: 0, isEnd: true, failed: 1 }
+        return { items: [], total: 0, isEnd: true, failed: 1, plugins: [] }
     }
 
     const items: leafy.Plugin.SearchItem[] = []
@@ -107,11 +109,16 @@ export async function searchSongsByPlugin(
         }
     }
 
+    // 成功的插件自带 id + 名称，页面用它渲染 Tab
+    const plugins = data.results
+        .filter((r) => !r.error)
+        .map((r) => ({ pluginId: r.pluginId, name: r.name }))
+
     // 「共 N 首」用各插件 total 之和；失败项 total 为 0，不参与
     const total = data.results.reduce((n, r) => n + r.total, 0)
     // 只看成功的插件：全失败时不能判定「到底」，否则会把重试入口一起关掉
     const ok = data.results.filter((r) => !r.error)
     const isEnd = data.results.length === 0 ? true : ok.length > 0 ? ok.every((r) => r.isEnd) : false
 
-    return { items, total, isEnd, failed: data.failed }
+    return { items, total, isEnd, failed: data.failed, plugins }
 }

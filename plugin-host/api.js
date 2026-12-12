@@ -1,17 +1,13 @@
 /**
- * 插件进程对外 API —— 业务层：聚合、provider 链、启用判断、开关写入、贡献点、响应构造。
- * 模块级单例 plugins 提供全部插件及其状态；顶层 handle() 注册对外能力。
+ * 插件进程对外 API。
  *
  * 契约：
- *  - 业务命令用裸名（对应插件注册的同名命令）；内置命令一律 `__` 前缀。
+ *  - 内置命令一律 `__` 前缀。
  *  - 请求体是对象，键名 = handler 形参名，默认值在形参上声明。
- *  - 响应 { code: 200, msg, data } / { code: 400, msg } 在本文件构造，rpc 只透传。
- *  - 根 package.json 为 type:module，本文件用 .js 扩展名即 ESM。
+ *  - 响应 { code: 200, msg, data } / { code: 400, msg }。
  *
- * 类型归属：__list 的返回形状在 src/shared/types/plugin.d.ts（渲染端消费），
- * 插件业务契约（Song / SongLyric / SearchResult / SongLink）在 plugin-host/types/index.d.ts。
- * 本文件只写「每个请求 → data 形状」，不重复字段定义。
- * 下面的 Scoped<T> 只是签名简写：{ pluginId, result?: T, error?: string }[]（aggregate 的返回）。
+ * 类型：对外 data 形状统一定义在
+ * plugin-host/types/index.d.ts 的 leafy.Plugin 命名空间；本文件不重复字段定义。
  *
  * 当前不返回的字段（别当契约用）：
  *  - 分类搜索：song | album | playlist | mv | lyric，各类结果形状不同
@@ -25,22 +21,13 @@ import { plugins } from './plugins.mjs'
 import { InstalledCatalog, assertUnique, providerKey } from './installed.mjs'
 import { preparePlugin, commitPlugin } from './installer.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
-import { readCatalog, peekCatalog, startCatalogSync, refreshPluginMeta, resolvePlugin } from './catalog.mjs'
+import { readCatalog, peekCatalog, refreshPluginMeta, resolvePlugin } from './catalog.mjs'
+import { compareVersions } from './utils.mjs'
 
 const PROVIDER_TIMEOUT = 30_000
 
-/** 索引缓存的落盘位置：__list / __install / __update 与后台刷新共用 */
-const catalogCache = () => join(plugins.dataDir, 'catalog-cache.json')
-
-/** 启动后台索引刷新（读上次刷新时间安排下一次）；由 host.mjs 调用一次 */
-export function startBackgroundSync() {
-    startCatalogSync({
-        cacheFile: catalogCache(),
-        logger: plugins.logger,
-        // D6：只信 remote 来源 —— 每次拿到新鲜远端索引后做一轮自动更新扫描
-        onRemoteRefresh: (c) => runAutoUpdateSweep(c),
-    })
-}
+/** 索引缓存的落盘位置 */
+export const catalogCache = () => join(plugins.dataDir, 'catalog-cache.json')
 
 // ---------------------------------------------------------------- 响应构造
 
@@ -105,6 +92,24 @@ async function aggregate(scope, command, args) {
             return { pluginId: p.id, name: p.name ?? p.id, error: String(err?.message ?? err).slice(0, 300) }
         }
     }))
+}
+
+function collectSuggestItems(scoped) {
+    const seen = new Set()
+    const items = []
+    for (const entry of scoped) {
+        if (entry.error || !entry.result) continue
+        const raw = entry.result
+        // 兼容插件直接返回字符串数组、以及旧契约的 { success: false }
+        const list = Array.isArray(raw) ? raw : raw.success === false ? [] : raw.items
+        if (!Array.isArray(list)) continue
+        for (const text of list) {
+            if (typeof text !== 'string' || !text.trim() || seen.has(text)) continue
+            seen.add(text)
+            items.push(text)
+        }
+    }
+    return items
 }
 
 /** 链解析：provider 按 priority 降序试，第一个成功即返回；全败后回退原命令。 */
@@ -208,13 +213,13 @@ handle('search', async (keyword = '', type = 'song', scope = 'all', page = 1, pa
     })
 })
 
-/** searchSuggest(keyword, scope?) -> Scoped<{ items: string[] }>[] */
+/** searchSuggest(keyword, scope?) -> leafy.Plugin.SuggestResult */
 handle('searchSuggest', async (keyword = '', scope = 'all') =>
-    success(await aggregate(scope, 'searchSuggest', { keyword })))
+    success({ items: collectSuggestItems(await aggregate(scope, 'searchSuggest', { keyword })) }))
 
-/** hotSearch(scope?) -> Scoped<{ items: string[] }>[] */
+/** hotSearch(scope?) -> leafy.Plugin.SuggestResult */
 handle('hotSearch', async (scope = 'all') =>
-    success(await aggregate(scope, 'hotSearch', {})))
+    success({ items: collectSuggestItems(await aggregate(scope, 'hotSearch', {})) }))
 
 /**
  * getSongLink(pluginId, pluginSongId, meta, quality?) -> leafy.Plugin.SongLink
@@ -422,17 +427,6 @@ handle('__checkUpdate', async (pluginId = '') => {
     return success({ id, local: entry.version, latest, hasUpdate })
 })
 
-/** 版本比较：三段数字，与渲染端 compareVersion 同规则 */
-function compareVersions(a, b) {
-    const pa = String(a).split('.')
-    const pb = String(b).split('.')
-    for (let i = 0; i < 3; i++) {
-        const d = (Number(pa[i]) || 0) - (Number(pb[i]) || 0)
-        if (d !== 0) return d
-    }
-    return 0
-}
-
 /** __setAutoUpdate(pluginId, enable) -> true：单插件自动更新开关（清单缺省视为开启） */
 handle('__setAutoUpdate', async (pluginId, enable) => {
     await plugins.catalog.update((catalog) => {
@@ -539,36 +533,4 @@ handle('__update', async (pluginId) => {
     return success(r.entry)
 })
 
-let sweepRunning = false
-
-/**
- * 自动更新扫描（D2/D3/D6）：只在拿到新鲜远端索引后跑（origin === 'remote'）。
- * 插件逐个串行处理，互斥由 withLock 保证；整个扫描重入安全（进行中直接跳过）。
- * 禁用的插件不打扰（用户关掉了它），手动更新仍然可用。
- */
-export async function runAutoUpdateSweep(catalog) {
-    if (!catalog || catalog.origin !== 'remote' || sweepRunning) return
-    sweepRunning = true
-    try {
-        const { plugins: installed } = await plugins.catalog.load()
-        for (const entry of installed) {
-            if (entry.autoUpdate === false) continue
-            if (entry.enabled === false) continue
-            const latest = catalog.plugins.find((p) => p.id === entry.id)?.version
-            if (!latest || compareVersions(latest, entry.version) <= 0) continue
-            // D3：该版本激活失败过就不再自动重试，等出下个版本
-            if (entry.lastFailedVersion === latest) continue
-            try {
-                const r = await updatePlugin(entry.id, { auto: true })
-                if (r?.deferred) {
-                    plugins.logger.info(`自动更新 ${entry.id} 推迟：用户正在使用，下轮索引刷新再试`)
-                }
-            } catch (err) {
-                plugins.logger.warn(`自动更新 ${entry.id} 失败`, err)
-            }
-        }
-    } finally {
-        sweepRunning = false
-    }
-}
 

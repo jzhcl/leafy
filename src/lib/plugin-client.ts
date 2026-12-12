@@ -28,15 +28,6 @@ export interface PluginRequestConfig {
     cache?: boolean
 }
 
-/** 聚合响应的一项：成功带 result，失败带 error */
-export interface PluginScopedResult<T = unknown> {
-    pluginId: string
-    /** 插件显示名；取不到时由插件进程回落到 pluginId */
-    name?: string
-    result?: T
-    error?: string
-}
-
 export const pluginClient = {
     async request<T>(api: string, params?: unknown, config?: PluginRequestConfig): Promise<T> {
         const response = await tauriInvoke<PluginResponse<T>>('pluginHost_call', {
