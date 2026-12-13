@@ -74,7 +74,7 @@ declare namespace leafy {
         /** 插件运行状态：启用 / 禁用 / 异常（安装后默认启用） */
         type State = 'enabled' | 'disabled' | 'error'
 
-        /** 可安装的一个插件（__list 的 plugins[]） */
+        /** 可安装的一个插件（__list 返回的数组元素） */
         interface CatalogEntry {
             id: string
             name: string
@@ -86,14 +86,18 @@ declare namespace leafy {
             icon: string | null
         }
 
-        /** 已安装的一个插件（__list 的 installed_plugins[]） */
+        /** 已安装的一个插件（host:snapshot 的 installed[]） */
         interface Info {
             id: string
             name: string
-            /** 插件标识，界面显示优先用 label || name */
-            label?: string
+            /** 歌曲展示「所属插件」时的标签；缺省回落到 name（过长时渲染端截断） */
+            alias?: string
             /** 当前版本 */
             version: string
+            /** 版本发布时间；暂不接数据源，恒为 null */
+            versionPublishedAt: string | null
+            /** 安装时间 */
+            installedAt?: string
             description: string
             home_url: string
             /** 图标地址；暂用远端地址，无图标时为 null */
@@ -112,12 +116,69 @@ declare namespace leafy {
             providers: { toPluginId: string; command: string; title: string; enable: boolean }[]
         }
 
-        /** __list 的返回 */
-        interface ListResult {
-            /** 可安装列表（索引缓存，零外网请求） */
-            plugins: CatalogEntry[]
-            /** 已安装列表 */
-            installed_plugins: Info[]
+        /** host:snapshot 的载荷 */
+        interface HostSnapshot {
+            /** node 来源：system = 主机自带，bundled = 应用自行安装 */
+            runtimeKind: 'system' | 'bundled' | 'unknown'
+            /** 插件进程实际运行的 Node 版本，如 v22.14.0 */
+            nodeVersion: string
+            /** 已安装插件全量列表 */
+            installed: Info[]
         }
+
+        /** __checkUpdate 的单项结果 */
+        interface UpdateCheckItem {
+            id: string
+            /** 检查时的本地版本；渲染侧据此判断结论是否已过期 */
+            local: string
+            /** 远端最新版本；拿不到时为 null */
+            latest: string | null
+            /** 最新版本发布时间；暂不接数据源，恒为 null */
+            latestPublishedAt: string | null
+            hasUpdate: boolean
+            /** 检查失败原因（缺主页地址 / 网络失败 / 远端没给版本号）；成功时为 null */
+            error: string | null
+        }
+
+        /** 一次自动更新成功的记录 */
+        interface AutoUpdateRecord {
+            pluginId: string
+            fromVersion: string
+            toVersion: string
+            /** 更新时间 */
+            updatedAt: string
+            /** 标注为自动更新 */
+            auto: true
+        }
+
+        /** 检查更新结果：host:updateCheck 推送与 __checkUpdate 返回共用同一形状 */
+        interface UpdateCheckResult {
+            /** 检查时间 */
+            checkedAt: string
+            results: UpdateCheckItem[]
+            /** 只在 6 小时自动推送时有值；主动检查返回不带此字段 */
+            autoUpdates?: AutoUpdateRecord[]
+        }
+
+        /** 更新日志的一个版本块 */
+        interface ChangelogEntry {
+            version: string
+            /** 标题里的 YYYY-MM-DD；没写日期时为 null */
+            date: string | null
+            /** 该版本的正文（原文，未渲染） */
+            body: string
+        }
+
+        /** __changelog 的返回 */
+        interface ChangelogResult {
+            id: string
+            /** ok = 有内容；empty = 插件没写更新日志；unavailable = 拿不到 */
+            status: 'ok' | 'empty' | 'unavailable'
+            /** 按原文顺序，最新版本在前是约定 */
+            entries: ChangelogEntry[]
+            /** status 为 unavailable 时的原因 */
+            reason?: string
+        }
+
     }
 }

@@ -69,8 +69,9 @@ class PluginRegistry {
         return {
             id: entry.id,
             name: entry.name ?? entry.id,
-            label: entry.label,
+            alias: entry.alias ?? entry.label,
             version: entry.version ?? '0.0.0',
+            installedAt: entry.installedAt,
             description: entry.description,
             home_url: entry.home_url ?? '',
             state: entry.enabled === false ? 'disabled' : 'enabled',

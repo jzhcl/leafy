@@ -9,7 +9,6 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -b",
-    "sync:catalog": "node scripts/sync-catalog.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

@@ -105,7 +105,7 @@ async function readManifest(dir) {
     return {
         id,
         name: str(m.name) || id,
-        label: str(m.label) || undefined,
+        alias: str(m.alias ?? m.label) || undefined,
         description: str(m.description),
         version: str(m.version) || '0.0.0',
         main,
