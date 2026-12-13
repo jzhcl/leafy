@@ -694,8 +694,10 @@
     }
 }
 
-/* 插件视图：外壳盒尺寸 = 插件声明尺寸，上限用 max-* 让窗口 resize 自动跟随 */
+/* 插件视图：外壳盒尺寸由调用方的 contentStyle 给出（自适应上限），
+   这里只负责让 iframe 的 100% 宽高有可参照的高度链。 */
 .modal--plugin-view.modal-container {
+    display: flex;
     min-width: 0;
     overflow: hidden;
     max-width: calc(100vw - 48px);
@@ -704,6 +706,9 @@
 
 .plugin-view-frame {
     display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    border: none;
 }
 
 iframe {

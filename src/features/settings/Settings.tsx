@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { AppLink } from '@renderer/components/ui/AppLink'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
+import { PluginPageModal } from './PluginPageModal'
 
 interface NavItem {
     id: string
@@ -41,6 +42,7 @@ export function Settings() {
                                 <AppLink
                                     to={s.path}
                                     draggable={false}
+                                    activePrefix={s.id === 'plugin'}
                                     className={({ isActive }) =>
                                         isActive ? 'settings-nav-item is-active' : 'settings-nav-item'
                                     }
@@ -70,6 +72,7 @@ export function Settings() {
                     </Suspense>
                 </ScrollArea>
             </main>
+            <PluginPageModal />
         </div>
     )
 }

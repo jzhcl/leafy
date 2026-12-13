@@ -15,6 +15,7 @@ const DesktopLyricSetting = lazy(() => import('@renderer/features/settings/Deskt
 const LocalDownloadSetting = lazy(() => import('@renderer/features/settings/LocalDownloadSetting').then((m) => ({ default: m.LocalDownloadSetting })))
 const HotkeySetting = lazy(() => import('@renderer/features/settings/HotkeySetting').then((m) => ({ default: m.HotkeySetting })))
 const PluginSetting = lazy(() => import('@renderer/features/settings/PluginSetting').then((m) => ({ default: m.PluginSetting })))
+const PluginDetail = lazy(() => import('@renderer/features/settings/PluginDetail').then((m) => ({ default: m.PluginDetail })))
 const AboutSetting = lazy(() => import('@renderer/features/settings/AboutSetting').then((m) => ({ default: m.AboutSetting })))
 
 // 路由表
@@ -40,6 +41,7 @@ export const router = createHashRouter([
                     { path: 'local-download', element: <LocalDownloadSetting /> },
                     { path: 'hotkey', element: <HotkeySetting /> },
                     { path: 'plugin', element: <PluginSetting /> },
+                    { path: 'plugin/:id', element: <PluginDetail /> },
                     { path: 'about', element: <AboutSetting /> },
                 ],
             },

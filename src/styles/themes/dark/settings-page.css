@@ -182,94 +182,167 @@
     color: var(--color-primary);
 }
 
-/* 插件管理：卡片只靠底色与阴影分层 */
-.plugin-item {
-    border-color: transparent;
-    background-color: var(--color-surface);
-    box-shadow: var(--shadow-card);
+/* 插件页（总览 + 详情）：几何在 layout/settings-page.css。
+   卡片靠底色分层（比分组壳亮一级），不用描边。 */
+
+/* 已安装列表：行间分割线，hover 提示整行可点 */
+.plugin-row {
+    border-bottom-color: var(--color-divider);
 }
 
-.plugin-item.is-error {
-    background-color: rgba(var(--color-danger-rgb), 0.06);
+.plugin-row:hover {
+    background-color: rgba(255, 255, 255, 0.05);
 }
 
-.plugin-item-name {
+.plugin-row.is-error {
+    background-color: rgba(var(--color-danger-rgb), 0.08);
+}
+
+.plugin-row-icon,
+.plugin-card-icon,
+.plugin-hero-icon {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.plugin-row-name,
+.plugin-card-name,
+.plugin-hero-name {
     color: var(--color-text-primary);
 }
 
-.plugin-item-version,
-.plugin-item-desc {
+.plugin-row-version,
+.plugin-row-desc,
+.plugin-card-desc,
+.plugin-card-version,
+.plugin-runtime-text {
     color: var(--color-text-tertiary);
 }
 
-/* 状态徽章：绿=运行中 / 主色=未启用 / 灰=已停用 / 红=异常 */
-.plugin-badge--active {
-    background-color: rgba(120, 199, 149, 0.12);
-    color: rgb(120, 199, 149);
-}
-
-.plugin-badge--inactive {
-    background-color: rgba(255, 255, 255, 0.08);
-    color: var(--color-text-tertiary);
-}
-
-.plugin-badge--error {
-    background-color: rgba(var(--color-danger-rgb), 0.14);
+.plugin-row-error {
     color: var(--color-danger);
 }
 
-.plugin-badge--update {
-    background-color: var(--color-tint-12);
+/* 更新结论三态：已是最新（灰底）/ 有新版本（主色淡底）/ 无法检查（描边） */
+.plugin-tag--ok {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-secondary);
+}
+
+.plugin-tag--update {
+    background-color: rgba(var(--color-primary-rgb), 0.16);
     color: var(--color-accent);
+}
+
+.plugin-tag--failed {
+    border-color: rgba(255, 255, 255, 0.16);
+    color: var(--color-text-tertiary);
+}
+
+.plugin-row-update {
+    color: var(--color-accent);
+}
+
+.plugin-row-update:hover:not(:disabled) {
+    background-color: rgba(var(--color-primary-rgb), 0.16);
+}
+
+.plugin-row-entry {
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--color-text-secondary);
+}
+
+.plugin-row-entry:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    color: var(--color-text-primary);
+}
+
+.plugin-runtime {
+    border-top-color: var(--color-divider);
+}
+
+/* 发现卡片：比分组壳亮一级 */
+.plugin-card {
+    border-color: transparent;
+    background-color: var(--color-surface-raised);
+}
+
+.plugin-card:hover {
+    background-color: var(--color-surface-raised-hover);
+}
+
+/* 详情页 */
+.plugin-back-link,
+.plugin-hero-link,
+.plugin-changelog-more {
+    color: var(--color-accent);
+    background: transparent;
+}
+
+.plugin-hero-desc,
+.plugin-relations,
+.plugin-version-line {
+    color: var(--color-text-primary);
+}
+
+.plugin-version-latest,
+.plugin-hint,
+.plugin-changelog-date,
+.plugin-changelog-empty {
+    color: var(--color-text-tertiary);
+}
+
+.plugin-changelog-version {
+    color: var(--color-text-primary);
+}
+
+.plugin-changelog-sub {
+    color: var(--color-text-secondary);
+}
+
+.plugin-changelog-list,
+.plugin-changelog-p {
+    color: var(--color-text-secondary);
+}
+
+.plugin-line {
+    border-bottom-color: var(--color-divider);
+}
+
+.plugin-line-name {
+    color: var(--color-text-primary);
+}
+
+.plugin-line-hint {
+    color: var(--color-text-tertiary);
+}
+
+.plugin-remove-btn {
+    color: var(--color-danger);
+}
+
+.plugin-remove-btn:hover:not(:disabled) {
+    text-decoration: underline;
 }
 
 .plugin-error {
     color: var(--color-danger);
 }
 
-.plugin-detail-inner {
-    border-top-color: var(--color-divider);
-}
-
-.plugin-subsection-title {
-    color: var(--color-text-secondary);
-}
-
-.plugin-row {
-    border-bottom-color: var(--color-divider);
-}
-
-.plugin-row-name {
-    color: var(--color-text-primary);
-}
-
-.plugin-row-cmd {
-    color: var(--color-text-tertiary);
-}
-
-.plugin-detail-empty,
-.plugin-meta-key,
-.plugin-note {
-    color: var(--color-text-tertiary);
-}
-
-.plugin-meta-link {
-    color: var(--color-primary);
-    background: transparent;
-}
-
-.plugin-del-btn {
-    color: var(--color-danger);
-    background-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--color-danger);
-}
-
-.plugin-del-btn:hover:not(:disabled) {
-    background-color: rgba(var(--color-danger-rgb), 0.08);
-}
-
 .plugin-empty .icon {
     color: var(--color-text-tertiary);
+}
+
+/* 启停按钮：禁用态绿底白字，启用态透明底绿边框绿字 */
+.plugin-enable-btn--off {
+    background-color: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--color-text-inverse);
+}
+
+.plugin-enable-btn--on {
+    background-color: transparent;
+    border-color: var(--color-success);
+    color: var(--color-success);
 }
 
 /* 卸载确认 */
