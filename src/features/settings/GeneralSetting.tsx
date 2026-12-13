@@ -20,6 +20,7 @@ const PLAY_QUALITY_OPTIONS: SelectOption<Quality>[] = QUALITY_OPTIONS.map((q) =>
 //  - player.preferredQuality：被 songLinkService 消费（所有歌曲共用的首选播放音质）。
 //  - player.autoSkipOnError：被 features/player/autoSkip.ts 消费（播放失败自动切下一首）。
 //  - hotkey.mediaKeys.enable：由主进程 globalShortcut 注册（键盘媒体键）。
+//  - plugin.autoStart：渲染端启动后据此发 __ping 拉起插件进程（main.tsx 消费）。
 export function GeneralSetting() {
     const useSongCoverAsFallback = useSettingsStore((s) => s.settings['playlist.useSongCoverAsFallback'])
     const showPluginTag = useSettingsStore((s) => s.settings['playlist.showPluginTag'])
@@ -27,6 +28,7 @@ export function GeneralSetting() {
     const preferredQuality = useSettingsStore((s) => s.settings['player.preferredQuality'])
     const autoSkipOnError = useSettingsStore((s) => s.settings['player.autoSkipOnError'])
     const mediaKeys = useSettingsStore((s) => s.settings['hotkey.mediaKeys.enable'])
+    const autoStartPlugin = useSettingsStore((s) => s.settings['plugin.autoStart'])
     const setSetting = useSettingsStore((s) => s.setSetting)
 
     // window.closeToTray 是主进程设置，需经 IPC 读写。
@@ -87,6 +89,21 @@ export function GeneralSetting() {
                                 checked={closeToTray}
                                 disabled={loading}
                                 onChange={handleCloseToTray}
+                            />
+                        </div>
+                    </label>
+
+                    <label className="settings-item settings-item--toggle">
+                        <div className="settings-item-label">
+                            <span className="settings-item-name">自动启动插件进程</span>
+                            <span className="settings-item-hint">
+                                启动后即加载插件；关闭时等首次用到插件功能再加载，下次启动生效
+                            </span>
+                        </div>
+                        <div className="settings-item-action">
+                            <Checkbox
+                                checked={autoStartPlugin}
+                                onChange={(v) => setSetting('plugin.autoStart', v)}
                             />
                         </div>
                     </label>

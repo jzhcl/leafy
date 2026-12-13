@@ -11,7 +11,6 @@ import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
 import { usePlaylistStore } from '@renderer/store'
-import { pluginClient } from '@renderer/lib/plugin-client'
 import { player } from '@renderer/features/player/player'
 import { songKey, type QueueEntry } from '@renderer/features/song/songKey'
 import { deriveSupportQualities } from '@renderer/features/song/songFields'
@@ -38,7 +37,8 @@ import { LP_EVENT } from '@shared/event'
 
 /**
  * 搜索结果筛选项：
- * - 0 个插件支持 search → 提示「请先安装或启用支持在线搜索的插件」，不发起搜索；
+ * - 首屏一律以 scope='all' 发起搜索，再由响应 plugins[] 知道有哪些插件支持 search；
+ * - 0 个插件 / 插件全失败 / 都成功但无结果：三种空态从首屏响应区分；
  * - 仅 1 个插件支持 → 不显示 Tab 栏（综合结果即该插件结果）；
  * - ≥2 个插件支持 → 显示 Tab 栏，首项「综合」，其余各插件，默认在「综合」。
  *
@@ -83,28 +83,22 @@ export function SearchPage() {
     const kw = q.trim()
     const navigateTo = useNavigateTo()
 
-    // 支持 search 命令的插件 id：来自插件进程按启用状态过滤后的 contributions。
-    const [contributions, setContributions] = useState<{
-        commands: Array<{ pluginId?: string; command?: string }>
-    }>({ commands: [] })
+    // 支持 search 的插件 id：来自首屏「综合」搜索响应的 plugins[]
+    const [searchPluginIds, setSearchPluginIds] = useState<string[]>([])
+    // 首屏综合搜索是否已完成：用来区分「还没搜」与「搜了但没有可用插件」
+    const [hasSearched, setHasSearched] = useState(false)
     // 插件名称随搜索结果返回；这里只缓存 id → name，供 Tab 使用
     const [pluginNames, setPluginNames] = useState<Record<string, string>>({})
-    useEffect(() => {
-        let cancelled = false
-        void pluginClient.request<{ commands: Array<{ pluginId?: string; command?: string }> }>('__contributions')
-            .then((c) => { if (!cancelled) setContributions(c) })
-            .catch(() => { if (!cancelled) setContributions({ commands: [] }) })
-        return () => { cancelled = true }
-    }, [])
-    const searchPluginIds = useMemo(() => {
-        const ids = new Set<string>()
-        for (const c of contributions.commands ?? []) {
-            const cmd = c as { pluginId?: string; command?: string }
-            if (cmd.command === 'search' && cmd.pluginId) ids.add(cmd.pluginId)
-        }
-        return [...ids]
-    }, [contributions])
     const playlists = usePlaylistStore((s) => s.playlists)
+
+    const showTabs = searchPluginIds.length >= 2
+    const hasSearchPlugins = searchPluginIds.length > 0
+
+    const tabs = useMemo(() => {
+        const arr: { value: string; label: string }[] = [{ value: 'all', label: '综合' }]
+        for (const pid of searchPluginIds) arr.push({ value: pid, label: pluginNames[pid] ?? pid })
+        return arr
+    }, [searchPluginIds, pluginNames])
 
     const [items, setItems] = useState<leafy.Plugin.SearchItem[]>([])
     const [total, setTotal] = useState(0)
@@ -139,19 +133,10 @@ export function SearchPage() {
     const reqRef = useRef(0)
     // 请求在途守卫：触底事件高频触发，避免同一页被重复请求
     const inFlightRef = useRef(false)
-    // 同「关键词|插件集合」只发起一次首屏搜索
+    // 同一个关键词只发起一次首屏搜索
     const lastKeyRef = useRef<string | null>(null)
     // 懒加载哨兵：放在列表尾部，由 IntersectionObserver 观察
     const sentinelRef = useRef<HTMLDivElement>(null)
-
-    const showTabs = searchPluginIds.length >= 2
-    const hasSearchPlugins = searchPluginIds.length > 0
-
-    const tabs = useMemo(() => {
-        const arr: { value: string; label: string }[] = [{ value: 'all', label: '综合' }]
-        for (const pid of searchPluginIds) arr.push({ value: pid, label: pluginNames[pid] ?? pid })
-        return arr
-    }, [searchPluginIds, pluginNames])
 
     // 激活 Tab 若指向已不可用的插件（被禁用/移除）→ 回落到综合
     useEffect(() => {
@@ -202,6 +187,10 @@ export function SearchPage() {
                     : searchSongsByPlugin(keyword, page, SEARCH_PAGE_SIZE, tab))
                 if (seq !== reqRef.current) return // 已被更新的请求覆盖
                 setFailedPlugins(r.failed)
+                if (tab === 'all' && page === 1) {
+                    setSearchPluginIds(r.plugins.map((p) => p.pluginId))
+                    setHasSearched(true)
+                }
                 if (r.plugins.length > 0) {
                     setPluginNames((prev) => {
                         const next = { ...prev }
@@ -302,32 +291,32 @@ export function SearchPage() {
         inFlightRef.current = false // 允许新搜索立即覆盖在途请求
     }, [])
 
-    // query 或可用插件集合变化：重置缓存并发起综合首屏搜索
+    // 关键词变化：重置缓存并发起综合首屏搜索
     useEffect(() => {
-        if (!kw || !hasSearchPlugins) {
+        if (!kw) {
             resetAll()
             // 空关键词也要复位去重键：否则「清空 → 再搜同一个词」会被 lastKeyRef 挡住
             lastKeyRef.current = null
+            setHasSearched(false)
+            setSearchPluginIds([])
             return
         }
-        // 同「关键词|插件集合」不重复发起
-        const key = `${kw}|${searchPluginIds.join(',')}`
-        if (lastKeyRef.current === key) return
-        lastKeyRef.current = key
+        if (lastKeyRef.current === kw) return
+        lastKeyRef.current = kw
 
         resetAll()
         void runSearch('all', kw, 1)
-    }, [kw, runSearch, hasSearchPlugins, searchPluginIds, resetAll])
+    }, [kw, runSearch, resetAll])
 
     /** 首屏失败后重试：复位去重键与缓存，按当前 Tab 重发首屏 */
     const retrySearch = useCallback(() => {
-        if (!kw || !hasSearchPlugins) return
+        if (!kw) return
         lastKeyRef.current = null
         resetAll()
         // 重试「用户正在看的这个 Tab」：固定重发 'all' 时，单插件 Tab 上的失败只会填
         // 'all' 的缓存，而 rebuild 按当前 Tab 取数 ⇒ 界面上什么都不会变
         void runSearch(activeTabRef.current, kw, 1)
-    }, [kw, hasSearchPlugins, resetAll, runSearch])
+    }, [kw, resetAll, runSearch])
 
     /** 翻页没有进展后重试：重发「当前显示窗的下一页」 */
     const retryLoadMore = useCallback(() => {
@@ -336,11 +325,8 @@ export function SearchPage() {
         void runSearch(activeTabRef.current, kw, displayPageRef.current + 1)
     }, [kw, runSearch])
 
-    /** 关键词 + 插件集合：变了就重置回填 */
-    const searchKey = useMemo(
-        () => `${kw}|${searchPluginIds.join(',')}`,
-        [kw, searchPluginIds],
-    )
+    /** 关键词变了就重置回填 */
+    const searchKey = kw
 
     /** 已入库歌曲的回填（id / isLiked）：只查增量，且新结果按 key 合并进旧 Map */
     const { map: existingMap, patchLikeById } = useExistingBackfill(items, searchKey)
@@ -513,20 +499,25 @@ export function SearchPage() {
         [playlists],
     )
 
+    const noSearchPlugins = hasSearched && !loading && !hasSearchPlugins && failedPlugins === 0
+    const allPluginsFailed = hasSearched && !loading && !hasSearchPlugins && failedPlugins > 0
+
     const emptyText = loading
         ? '搜索中…'
-        : !hasSearchPlugins
-            ? '请先安装或启用支持在线搜索的插件'
-            : !kw
-                ? '输入关键词开始搜索'
-                : items.length > 0
-                    ? ''
-                    : failedPlugins > 0
-                        ? '搜索失败：插件没有返回结果'
-                        : '无搜索结果'
+        : !kw
+            ? '输入关键词开始搜索'
+            : items.length > 0
+                ? ''
+                : allPluginsFailed
+                    ? '搜索失败：插件没有返回结果'
+                    : noSearchPlugins
+                        ? '请先安装或启用支持在线搜索的插件'
+                        : failedPlugins > 0
+                            ? '搜索失败：插件没有返回结果'
+                            : '无搜索结果'
 
-    /** 首屏全失败才给重试：真没结果时重试没有意义 */
-    const canRetry = !loading && !!kw && hasSearchPlugins && items.length === 0 && failedPlugins > 0
+    /** 首屏失败才给重试：真没结果或没插件时重试没有意义 */
+    const canRetry = !loading && !!kw && items.length === 0 && failedPlugins > 0
 
     // 表体末尾：加载中 / 已加载全部 / 本页无进展（可重试）
     const footer = stalled ? (

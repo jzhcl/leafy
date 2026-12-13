@@ -1,7 +1,9 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { rlog } from '@renderer/lib/log'
 
 /**
- * 插件域唯一客户端 —— 渲染端所有插件请求都从这里发出。
+ * 插件域唯一客户端 —— 渲染端所有插件请求都从这里发出，也在这里接插件主动推送。
  *
  * 请求-响应：渲染端指定 api 与请求体，插件状态与状态判断、聚合、provider 链都在插件进程；
  * Rust 管家透明转发并管理进程生死，渲染端只拿响应渲染。
@@ -9,8 +11,16 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core'
  * 响应：插件进程 api 层构造 { code: 200, msg, data } / { code: 400, msg }；
  * 非 200 在这里抛错，需要 Result 的业务层自行 try/catch。
  *
+ * 反向推送：插件进程 → Rust → 主窗事件 `leafy:plugin-push` → 本模块的 handler。
+ * handler 必须返回响应（同步值或 Promise），结果经 `pluginHost_ack` 按 id 传回插件；
+ * 没装 handler / 没返回 / 主窗未就绪由 Rust 侧 3s 超时回失败结果并记日志。
+ *
+ * 管家侧的「未就绪」响应固定 { code: 500, msg, data }，msg 三态：
+ *  - launching：进程正在启动 → 隔 1 秒自动重试，最多 3 次
+ *  - preparing：正在准备 Node 运行时（可能分钟级）→ 抛友好错误，不重试
+ *  - failed：连续启动失败已熔断 → 抛错并带上原因
+ *
  * 请求信封固定三段：method（方法名）/ params（业务参数）/ config（请求配置）。
- * config 现阶段只占位（超时、缓存等），插件进程不消费。
  */
 
 /** 服务端结构化响应 */
@@ -20,24 +30,107 @@ interface PluginResponse<T> {
     data?: T
 }
 
-/** 请求配置：现阶段只占位，插件进程不消费 */
 export interface PluginRequestConfig {
     /** 单次调用超时（毫秒）；缺省用插件进程的默认值 */
     timeout?: number
-    /** 是否允许复用缓存结果；缺省 false */
-    cache?: boolean
+    /** 结果在插件进程内存里缓存的秒数；缺省不缓存 */
+    cache?: number
+    /**
+     * 收到 launching 时是否自动延迟重试；缺省 true。
+     * 预热 __ping 这类「只为拉起、不等结果」的调用置 false，避免重复请求。
+     */
+    retryOnLaunching?: boolean
 }
+
+/** launching 自动重试：间隔 1 秒，最多 3 次 */
+const RETRY_DELAY_MS = 1000
+const MAX_LAUNCH_RETRIES = 3
+
+/** 插件推送的处理器：须返回响应，结果会回到插件进程 */
+export type PluginPushHandler = (params: unknown) => unknown | Promise<unknown>
+
+/** 主窗收到的插件推送事件名，与 Rust `plugin_host::PUSH_EVENT` 对齐 */
+const PUSH_EVENT = 'leafy:plugin-push'
+
+interface PluginPushMessage {
+    id: number
+    method: string
+    params: unknown
+}
+
+/**
+ * 模块级注册表：与 installTauriApi 一样在模块求值时就位，
+ * 避免插件进程就绪推送早于 React 挂载 / StrictMode 双挂载带来的注册窗口。
+ */
+const pushHandlers = new Map<string, PluginPushHandler>()
+
+const errorText = (err: unknown): string =>
+    typeof err === 'string' ? err : err instanceof Error ? err.message : String(err)
+
+void listen<PluginPushMessage>(PUSH_EVENT, (event) => {
+    const { id, method, params } = event.payload
+    const handler = pushHandlers.get(method)
+    // 没装 handler：不回执，由 Rust 侧 3s 超时回失败结果并记日志
+    if (!handler) return
+    void (async () => {
+        try {
+            const result = await handler(params)
+            await tauriInvoke('pluginHost_ack', { id, result: result ?? null })
+        } catch (err) {
+            // handler 抛错也要回执：把原因明确传回插件，而不是等超时
+            await tauriInvoke('pluginHost_ack', { id, error: errorText(err) })
+                .catch((e) => rlog.warn(`[plugin] 推送回执失败：${errorText(e)}`))
+        }
+    })()
+}).catch((err) => rlog.warn(`[plugin] 推送监听注册失败：${errorText(err)}`))
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export const pluginClient = {
     async request<T>(api: string, params?: unknown, config?: PluginRequestConfig): Promise<T> {
-        const response = await tauriInvoke<PluginResponse<T>>('pluginHost_call', {
-            method: api,
-            params: params ?? null,
-            config: config ?? {},
-        })
-        if (!response || response.code !== 200) {
+        const retryOnLaunching = config?.retryOnLaunching !== false
+        for (let attempt = 0; ; attempt++) {
+            const response = await tauriInvoke<PluginResponse<T>>('pluginHost_call', {
+                method: api,
+                params: params ?? null,
+                config: config ?? {},
+            })
+            if (response?.code === 200) return response.data as T
+
+            if (response?.code === 500) {
+                if (response.msg === 'launching' && retryOnLaunching && attempt < MAX_LAUNCH_RETRIES) {
+                    await sleep(RETRY_DELAY_MS)
+                    continue
+                }
+                if (response.msg === 'launching') {
+                    throw new Error(`插件进程启动超时：${api}`)
+                }
+                if (response.msg === 'preparing') {
+                    throw new Error('插件正在准备运行时，请稍后重试')
+                }
+
+                throw new Error(`插件进程启动失败：${typeof response.data === 'string' ? response.data : '未知原因'}`)
+            }
+
             throw new Error(response?.msg ?? `插件请求失败：${api}`)
         }
-        return response.data as T
+    },
+
+    /** 注册一个插件推送处理器。同名重复注册覆盖；返回取消注册函数 */
+    handle(method: string, handler: PluginPushHandler): () => void {
+        pushHandlers.set(method, handler)
+        return () => {
+            if (pushHandlers.get(method) === handler) pushHandlers.delete(method)
+        }
+    },
+
+    /**
+     * 预热：只为拉起进程，不等结果。launching / preparing 都是预期内的响应，
+     * 静默忽略；真正的启动失败由后续业务请求暴露。
+     */
+    warmup(): void {
+        void this.request('__ping', undefined, { retryOnLaunching: false }).catch((err) => {
+            rlog.debug(`[plugin] 预热未就绪（预期内）：${String(err)}`)
+        })
     },
 }

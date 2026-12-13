@@ -188,7 +188,7 @@ function makeListener(channel: string, cb: (...args: unknown[]) => void, once: b
     return close
 }
 
-const TOPIC_EVENT = 'lp:topic'
+const TOPIC_EVENT = 'leafy:topic'
 interface TopicMessage { topic: string; channel: string; args?: unknown[] }
 
 function inferPlatform(): 'darwin' | 'win32' | 'linux' {

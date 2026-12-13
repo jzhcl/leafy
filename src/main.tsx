@@ -15,6 +15,7 @@ import { createPlaylist, trimSongPlayedStats } from '@renderer/lib/db'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { loadAllPlaylists } from '@renderer/features/playlist/playlistService'
 import { pluginClient } from '@renderer/lib/plugin-client'
+import '@renderer/store/pluginStore'
 import { restorePlayback } from '@renderer/features/player/player'
 import { initHotkeys } from '@renderer/features/hotkeys/hotkeys'
 import { initDownload } from '@renderer/features/download/downloadService'
@@ -130,9 +131,9 @@ function initAfterUi(): void {
     void trimSongPlayedStats()
     rlog.debug('[startup] 后台：播放记录裁剪已派发')
     // 插件进程预热：设置开启时发一次 __ping；拉起与重连由 Rust 管家决定。
-    // 未开启时，首次插件请求由管家按需拉起。
+    // 未开启时，首次插件请求由管家按需拉起。launching/preparing 属预期，warmup 内部静默。
     if (useSettingsStore.getState().settings['plugin.autoStart']) {
-        void pluginClient.request('__ping').catch((err) => rlog.warn(`[plugin] 插件进程预热失败：${String(err)}`))
+        pluginClient.warmup()
         rlog.debug('[startup] 后台：插件进程预热请求已派发')
     }
     // 本地文件检查：启动时扫一次（节流档位取设置）。

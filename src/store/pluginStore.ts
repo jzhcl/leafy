@@ -1,46 +1,90 @@
 import { create } from 'zustand'
 import { pluginClient } from '@renderer/lib/plugin-client'
-import { compareVersion } from '@shared/utils'
 
 /**
- * 插件清单的共享缓存。
+ * 插件展示信息的共享缓存（内存态，不持久化、不参与业务链路）。
  *
- * __list 一次返回两份列表：可安装（plugins）与已安装（installed_plugins）。
- * 多个页面（插件页、搜索页、歌曲行标签）都需要它，这里收成一份：
- *  - 首次需要时拉取一次，之后复用；
- *  - 变更操作（安装/卸载/开关/更新）后调用 refresh 覆盖；
- *  - 并发调用合并成一次请求。
+ * 两份数据来源泾渭分明：
+ *  - catalog：宿主进入插件设置页时发 __list（config.cache=21600 秒）拉取可安装列表；
+ *  - installed / runtimeKind / nodeVersion / checked：由插件进程主动推送
+ *    host:snapshot（全量）与 host:updateCheck，宿主不再自己刷新。
+ *
+ * 清单变更（安装/更新/卸载/各种开关）后由插件进程推全量，故这里没有任何 refresh-after-mutation。
  */
+
+/** __list 请求携带的内存缓存时长：6 小时 */
+const CATALOG_CACHE_SECONDS = 21600
+
+/** 一次全量检查里单个插件的结论 */
+export interface CheckRecord {
+    /** 检查时的本地版本；插件之后更新过这条结论就作废 */
+    local: string
+    latest: string | null
+    hasUpdate: boolean
+    /** 检查失败原因；成功时不带 */
+    error?: string
+}
+
+/** 某插件当前的更新结论 */
+export type CheckState =
+    | { kind: 'unknown' }
+    | { kind: 'failed'; reason: string }
+    | { kind: 'latest' }
+    | { kind: 'update'; latest: string }
+
+/** 检查更新快照（含自动更新记录，仅推送时才有） */
+export interface CheckSnapshot {
+    at: string
+    results: Record<string, CheckRecord>
+    autoUpdates: leafy.Plugin.AutoUpdateRecord[]
+}
+
 interface PluginStoreState {
-    /** 可安装列表 */
+    /** 可安装列表（__list 返回） */
     catalog: leafy.Plugin.CatalogEntry[]
-    /** 已安装列表 */
+    /** 已安装列表（host:snapshot 推送） */
     installed: leafy.Plugin.Info[]
-    /** 是否已经拉过至少一次（失败也算拉过，用于区分「加载中」与「索引不可用」） */
+    /** node 来源：system = 主机自带，bundled = 应用自行安装 */
+    runtimeKind: leafy.Plugin.HostSnapshot['runtimeKind']
+    /** 插件进程实际运行的 Node 版本 */
+    nodeVersion: string
+    /** 是否已经拉过至少一次 catalog（失败也算，用于区分「加载中」与「索引不可用」） */
     loaded: boolean
+    /** 最近一次检查更新结论 */
+    checked: CheckSnapshot | null
+    /** 打开的插件自定义页 id；null = 关闭 */
+    pagePluginId: string | null
+    /** 每次进入插件设置页都发一次 __list；插件进程侧按 config.cache 决定要不要访问外网 */
     refresh: () => Promise<void>
-    /** 已有数据就复用，否则拉一次；页面进入时用 */
-    ensure: () => Promise<void>
+    /** 应用 host:snapshot 全量推送 */
+    applySnapshot: (snapshot: leafy.Plugin.HostSnapshot) => void
+    /** 应用 host:updateCheck 推送 / __checkUpdate 主动返回 */
+    applyUpdateCheck: (result: leafy.Plugin.UpdateCheckResult) => void
+    openPage: (id: string) => void
+    closePage: () => void
+    /** 用户主动检查所有已安装插件的远端版本 */
+    checkUpdate: () => Promise<leafy.Plugin.UpdateCheckResult>
 }
 
 let inflight: Promise<void> | null = null
 
-export const usePluginStore = create<PluginStoreState>((set, get) => ({
+export const usePluginStore = create<PluginStoreState>((set) => ({
     catalog: [],
     installed: [],
+    runtimeKind: 'unknown',
+    nodeVersion: '',
     loaded: false,
+    checked: null,
+    pagePluginId: null,
 
     refresh: async () => {
-        // 并发调用共用一个请求
         if (inflight) return inflight
         inflight = (async () => {
             try {
-                const r = await pluginClient.request<leafy.Plugin.ListResult>('__list')
-                set({
-                    catalog: r.plugins ?? [],
-                    installed: r.installed_plugins ?? [],
-                    loaded: true,
-                })
+                const list = await pluginClient.request<leafy.Plugin.CatalogEntry[]>(
+                    '__list', undefined, { cache: CATALOG_CACHE_SECONDS },
+                )
+                set({ catalog: Array.isArray(list) ? list : [], loaded: true })
             } catch {
                 // 失败也标记已拉取：页面据此显示「索引不可用」而不是一直转圈
                 set({ loaded: true })
@@ -51,31 +95,52 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         return inflight
     },
 
-    ensure: async () => {
-        // 有数据就复用；还没有数据（含上次失败）就再拉一次
-        if (get().loaded && get().catalog.length > 0) return
-        await get().refresh()
+    applySnapshot: (snapshot) => set({
+        installed: snapshot.installed ?? [],
+        runtimeKind: snapshot.runtimeKind ?? 'unknown',
+        nodeVersion: snapshot.nodeVersion ?? '',
+    }),
+
+    applyUpdateCheck: (result) => {
+        const results: Record<string, CheckRecord> = {}
+        for (const item of result.results ?? []) {
+            results[item.id] = {
+                local: item.local,
+                latest: item.latest,
+                hasUpdate: item.hasUpdate,
+                ...(item.error ? { error: item.error } : {}),
+            }
+        }
+        set({ checked: { at: result.checkedAt, results, autoUpdates: result.autoUpdates ?? [] } })
+    },
+
+    openPage: (id) => set({ pagePluginId: id }),
+    closePage: () => set({ pagePluginId: null }),
+
+    checkUpdate: async () => {
+        const r = await pluginClient.request<leafy.Plugin.UpdateCheckResult>('__checkUpdate')
+        usePluginStore.getState().applyUpdateCheck(r)
+        return r
     },
 }))
 
-/**
- * 有更新的插件：id → 最新版本。
- * 由宿主自己比对「可安装列表的最新版本」与「已安装的当前版本」，不依赖插件进程的标记。
- */
-export function computeUpdates(
-    catalog: leafy.Plugin.CatalogEntry[],
-    installed: leafy.Plugin.Info[],
-): Record<string, string> {
-    const map: Record<string, string> = {}
-    for (const p of installed) {
-        const latest = catalog.find((c) => c.id === p.id)?.version
-        if (latest && compareVersion(latest, p.version) > 0) map[p.id] = latest
-    }
-    return map
-}
+pluginClient.handle('host:snapshot', (params) => {
+    usePluginStore.getState().applySnapshot(params as leafy.Plugin.HostSnapshot)
+    return true
+})
+pluginClient.handle('host:updateCheck', (params) => {
+    usePluginStore.getState().applyUpdateCheck(params as leafy.Plugin.UpdateCheckResult)
+    return true
+})
 
-// 自动更新发生在插件进程内，渲染端无法被推送，只能轮询 __list 感知
-// （__list 只读本地索引缓存，零外网成本；页面不可见时跳过，回前台下一轮补上）。
-setInterval(() => {
-    if (document.visibilityState === 'visible') void usePluginStore.getState().refresh()
-}, 60_000)
+/** 某插件的更新结论 */
+export function checkStateOf(
+    checked: PluginStoreState['checked'],
+    plugin: leafy.Plugin.Info,
+): CheckState {
+    const record = checked?.results[plugin.id]
+    if (!record || record.local !== plugin.version) return { kind: 'unknown' }
+    if (record.error) return { kind: 'failed', reason: record.error }
+    if (record.hasUpdate && record.latest) return { kind: 'update', latest: record.latest }
+    return { kind: 'latest' }
+}

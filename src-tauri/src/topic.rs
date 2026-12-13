@@ -36,7 +36,7 @@ pub fn publish_to(
 
     app.emit_to(
         EventTarget::webview_window(label),
-        "lp:topic",
+        "leafy:topic",
         json!({ "topic": topic, "channel": channel, "args": args }),
     )
     .map_err(|e| e.to_string())?;
