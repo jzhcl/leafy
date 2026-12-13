@@ -16,7 +16,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["devtools", "protocol-asset", "tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-store = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 # 桌面歌词窗的全局鼠标钩子：Tauri 的穿透没有 Electron 的 forward，

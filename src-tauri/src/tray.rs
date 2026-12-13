@@ -12,9 +12,8 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, Position, Rect, Size, WebviewUrl,
     WebviewWindowBuilder, Window, WindowEvent,
 };
-use tauri_plugin_store::StoreExt;
 
-use crate::{topic, CmdResult};
+use crate::{settings, topic, CmdResult};
 
 /// 托盘图标 id，同时用于后续取回图标改 tooltip。
 const TRAY_ID: &str = "main";
@@ -24,7 +23,7 @@ const LYRIC_LABEL: &str = "lyric";
 /// 菜单窗订阅的 topic 与通道，与 `shared/topic.ts` 对齐。
 const MENU_TOPIC: &str = "trayMenuWindow";
 const STATE_CHANNEL: &str = "trayMenuStateChanged";
-/// 关窗到托盘的设置键（settings.json）。
+/// 关窗到托盘的设置键（main_settings 表）。
 const CLOSE_TO_TRAY_KEY: &str = "window.closeToTray";
 /// 请求退出事件：渲染端收到后决定「直接退」还是「先确认未完成的下载」。
 const QUIT_REQUESTED_EVENT: &str = "app:quitRequested";
@@ -128,6 +127,8 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
             // 两种分支都要拦：关窗的去向由下面决定，不能先让窗口销毁 ——
             // 渲染端要靠还活着的 webview 弹「仍有下载任务」的确认框。
             api.prevent_close();
+            // 位置记忆：此刻窗口还活着、矩形可读；收进托盘后若进程被强杀也已保住。
+            crate::window::save_bounds(window.app_handle());
             if close_to_tray(window.app_handle()) {
                 let _ = window.hide();
             } else {
@@ -271,12 +272,9 @@ fn toggle_main_window(app: &AppHandle) {
 
 /// 关窗是否只收进托盘。
 ///
-/// 默认 `true`，与基线 `settings/defaults.ts` 的 `'window.closeToTray': true` 对齐：
-/// 首次启动 settings.json 里还没有这个键时，点 ✕ 应该是「收进托盘」而不是「退出」。
+/// 默认 `true`：表里还没有这个键（首次启动）时，点 ✕ 应该是「收进托盘」而不是「退出」。
 fn close_to_tray(app: &AppHandle) -> bool {
-    app.store("settings.json")
-        .ok()
-        .and_then(|store| store.get(CLOSE_TO_TRAY_KEY))
+    settings::get_value(app, CLOSE_TO_TRAY_KEY)
         .and_then(|value| value.as_bool())
         .unwrap_or(true)
 }

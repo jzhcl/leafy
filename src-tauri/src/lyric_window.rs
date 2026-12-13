@@ -11,7 +11,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow,
            WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_store::StoreExt;
+
+use crate::settings;
 
 #[cfg(windows)]
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -27,7 +28,7 @@ use crate::CmdResult;
 
 const LABEL: &str = "lyric";
 const MAIN_LABEL: &str = "main";
-/// 位置与尺寸的持久化键（settings.json），单位是物理像素。
+/// 位置与尺寸的持久化键（main_settings 表），单位是物理像素。
 const BOUNDS_KEY: &str = "desktopLyricWindow.bounds";
 /// 开 / 关状态事件，与渲染端 `LP_EVENT['DESKTOP_LYRIC.STATE']` 对齐。
 const STATE_EVENT: &str = "desktopLyricWindow:state";
@@ -78,12 +79,11 @@ struct Bounds {
 }
 
 fn read_bounds(app: &AppHandle) -> Option<Bounds> {
-    let store = app.store("settings.json").ok()?;
-    let value = store.get(BOUNDS_KEY)?;
+    let value = settings::get_value(app, BOUNDS_KEY)?;
     serde_json::from_value(value).ok()
 }
 
-/// 把当前窗口矩形写回 settings.json。
+/// 把当前窗口矩形写回 main_settings 表。
 ///
 /// 必须在销毁前调用 —— 窗口没了就没有 `outer_position` 可读了。
 fn save_bounds(app: &AppHandle, window: &WebviewWindow) -> CmdResult<()> {
@@ -91,7 +91,6 @@ fn save_bounds(app: &AppHandle, window: &WebviewWindow) -> CmdResult<()> {
     let position = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.outer_size().map_err(|e| e.to_string())?;
 
-    let store = app.store("settings.json").map_err(|e| e.to_string())?;
     let bounds = Bounds {
         x: position.x,
         y: position.y,
@@ -99,8 +98,8 @@ fn save_bounds(app: &AppHandle, window: &WebviewWindow) -> CmdResult<()> {
         height: size.height,
         scale_factor,
     };
-    store.set(BOUNDS_KEY, serde_json::to_value(bounds).map_err(|e| e.to_string())?);
-    store.save().map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(bounds).map_err(|e| e.to_string())?;
+    settings::set_value(app, BOUNDS_KEY, &value);
     Ok(())
 }
 
