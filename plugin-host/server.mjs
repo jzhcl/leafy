@@ -1,7 +1,7 @@
-import { createRpcServer } from './rpc.mjs'
+/**
+ * 能力表与调度。
+ */
 import { PluginError, ErrorCode } from './errors.mjs'
-
-export const PROTOCOL = 4
 
 /** 全局能力表：api.js 在模块加载时调用 handle() 自注册。 */
 export const METHOD_HANDLERS = new Map()
@@ -32,8 +32,14 @@ function paramNames(handler) {
     return names
 }
 
-/** 注册一个对外能力；api.js 在模块加载时调用。 */
-export function handle(method, func) {
+/** 解析 handler 形参名；包装器可用 names 显式指定 */
+export { paramNames }
+
+/**
+ * 注册一个对外能力；api.js 在模块加载时调用。
+ * names 缺省时由 handler 源码解析；包装过的 handler 必须显式传入原名。
+ */
+export function handle(method, func, names = undefined) {
     if (typeof method !== 'string' || !method) {
         throw new PluginError(ErrorCode.Internal, '能力名必须是非空字符串')
     }
@@ -43,61 +49,36 @@ export function handle(method, func) {
     if (METHOD_HANDLERS.has(method)) {
         throw new PluginError(ErrorCode.Internal, `能力重复注册：${method}`)
     }
-    METHOD_HANDLERS.set(method, { handler: func, names: paramNames(func) })
+    METHOD_HANDLERS.set(method, { handler: func, names: names ?? paramNames(func) })
 }
-
 /**
- * 框架层：持有能力表、查表调度、404、HTTP RPC 启停，以及请求级日志。
- * 响应形状由 api.js 的 handler 与 formatError 决定。
+ * 查表 → 按形参名展开请求体 → 返回完整结构化响应；异常与 404 都交给 formatError。
+ * 返回的是业务响应（{code:200,...} / {code:400,...}），传输层原样装进 res.result。
  */
-export class Server {
-    constructor({ token, logger, formatError }) {
-        if (typeof formatError !== 'function') {
-            throw new PluginError(ErrorCode.Internal, '缺少 formatError（应由 api.js 提供）')
-        }
-        this.map = METHOD_HANDLERS
-        this.logger = logger
-        this.formatError = formatError
-        this.rpc = createRpcServer({
-            token,
-            logger,
-            dispatch: (method, params) => this.dispatch(method, params),
-        })
+export function createDispatcher({ formatError, logger }) {
+    if (typeof formatError !== 'function') {
+        throw new PluginError(ErrorCode.Internal, '缺少 formatError（应由 api.js 提供）')
     }
-
-    async start(port) {
-        const actual = await this.rpc.listen(port)
-        this.rpc.onError((err) => this.logger.error(`监听失败：${err?.message ?? err}`))
-        this.logger.info(`已装配 ${this.map.size} 个能力，监听 127.0.0.1:${actual}`)
-        return actual
-    }
-
-    async stop() {
-        await this.rpc.close()
-    }
-
-    /** 查表 → 按形参名展开请求体 → 返回完整结构化响应；异常与 404 都交给 api 格式化。 */
-    async dispatch(method, params, config) {
+    return async function dispatch(method, params, config) {
         const started = Date.now()
         const label = String(method ?? '').slice(0, 120)
-        const entry = this.map.get(method)
+        const entry = METHOD_HANDLERS.get(method)
         if (!entry) {
             const err = new PluginError(ErrorCode.UnknownMethod, `未知方法：${method}`)
-            this.logger.error(`RPC ${label} ${Date.now() - started}ms 失败`, err)
-            return this.formatError(err)
+            logger.error(`RPC ${label} ${Date.now() - started}ms 失败`, err)
+            return formatError(err)
         }
         try {
             const body = params && typeof params === 'object' ? params : {}
             // `config` 是保留形参名：从信封顶层取，不参与 params 取值。
-            // handler 写 `config` 形参即可拿到；不写就忽略（现阶段只占位）。
             const response = await entry.handler(
                 ...entry.names.map((name) => (name === 'config' ? config : body[name])),
             )
-            this.logger.info(`RPC ${label} ${Date.now() - started}ms ok`)
+            logger.info(`RPC ${label} ${Date.now() - started}ms ok`)
             return response
         } catch (err) {
-            this.logger.error(`RPC ${label} ${Date.now() - started}ms 失败`, err)
-            return this.formatError(err)
+            logger.error(`RPC ${label} ${Date.now() - started}ms 失败`, err)
+            return formatError(err)
         }
     }
 }

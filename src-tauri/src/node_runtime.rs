@@ -132,22 +132,38 @@ fn cleanup_old(plugins_dir: &Path, app_data: &Path) {
     }
 }
 
-/// 解析出可用的 node 路径：系统优先，其次自带，都没有就下载。
+/// node 来源：推给插件进程用于宿主展示（system = 主机自带，bundled = 应用自行安装）
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeKind {
+    System,
+    Bundled,
+}
+
+impl RuntimeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Bundled => "bundled",
+        }
+    }
+}
+
+/// 解析出可用的 node 路径及其来源：系统优先，其次自带，都没有就下载。
 /// 同步函数：在 host 进程启动前的同步上下文里调用。
-pub fn resolve_node(plugins_dir: &Path, app_data: &Path) -> Result<PathBuf, String> {
+pub fn resolve_node(plugins_dir: &Path, app_data: &Path) -> Result<(PathBuf, RuntimeKind), String> {
     if let Some(node) = system_node() {
-        return Ok(node);
+        return Ok((node, RuntimeKind::System));
     }
     append_log(app_data, "INFO", "NodeRuntime", "系统 Node 不可用，改用自带运行时");
 
     let bundled = bundled_node(plugins_dir);
     if node_major(&bundled).map(|m| m >= MIN_NODE_MAJOR) == Some(true) {
         cleanup_old(plugins_dir, app_data);
-        return Ok(bundled);
+        return Ok((bundled, RuntimeKind::Bundled));
     }
 
     let node = install_bundled(plugins_dir, app_data)?;
     cleanup_old(plugins_dir, app_data);
-    Ok(node)
+    Ok((node, RuntimeKind::Bundled))
 }
 

@@ -407,17 +407,6 @@ mod tests {
             .unwrap()
     }
 
-    fn wait_phase(task: &Arc<Task>, want: u8, ms: u64) -> bool {
-        let deadline = std::time::Instant::now() + Duration::from_millis(ms);
-        while std::time::Instant::now() < deadline {
-            if task.phase.load(Ordering::Relaxed) == want {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        false
-    }
-
     #[test]
     fn completes_and_renames_part_file() {
         let body: Vec<u8> = (0..64 * 1024).map(|i| (i % 251) as u8).collect();

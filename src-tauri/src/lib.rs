@@ -15,7 +15,7 @@ mod window;
 use db::Db;
 use serde_json::{json, Value};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub struct AppState {
     pub db: Mutex<Db>,
@@ -184,7 +184,6 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(hotkey::plugin())
         .on_window_event(tray::handle_window_event)
@@ -192,7 +191,23 @@ pub fn run() {
             let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             let db = Db::open(&dir.join("leafy.db"))?;
             app.manage(AppState { db: Mutex::new(db) });
+            // 主窗位置记忆：DB 就绪后、托盘建好前还原
+            window::restore_bounds(app.handle());
             tray::init(app.handle())?;
+            // 插件推送 → 主窗的 emit 出口
+            let push_app = app.handle().clone();
+            plugin_host::install(app.handle(), Box::new(move |id, method, params| {
+                let Some(_) = push_app.get_webview_window("main") else {
+                    return Err("主窗口不存在".to_string());
+                };
+                push_app
+                    .emit_to(
+                        tauri::EventTarget::webview_window("main"),
+                        plugin_host::PUSH_EVENT,
+                        json!({ "id": id, "method": method, "params": params }),
+                    )
+                    .map_err(|e| e.to_string())
+            }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -209,6 +224,7 @@ pub fn run() {
             app_allowAssetPaths,
             // 插件业务统一经管家转发（不解析载荷）
             plugin_host::pluginHost_call,
+            plugin_host::pluginHost_ack,
             download::download_start,
             download::download_control,
             download::download_status,

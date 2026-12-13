@@ -2,21 +2,22 @@
 /**
  * leafy 插件进程入口 —— 组合根：装配模块、管理进程生死。
  *
- * 顺序：初始化插件注册表 → 加载 api.js（模块加载即自注册能力）→ 起 server → 握手 → 退出清理。
- * 传输：本地 HTTP + JSON-RPC 风格一问一答（POST /rpc），零依赖。
- * 响应：api.js 构造 { code: 200, msg, data } / { code: 400, msg }，rpc 只透传。
- * 握手：监听成功后 stdout 第一行输出 {ready, port, token, pid, protocol}；
- * 之后 stdout 不写任何东西，所有日志走 stderr 并由 Rust 转进按天日志。
+ * 传输：stdio 自定义协议，一行一条 JSON。
+ *   stdin = 宿主写 req/ack/exit；stdout = 插件写 ready/res/push；stderr = 崩溃兜底。
+ * 顺序：日志出口 → 插件注册表 → api.js 自注册能力 → dispatch → transport → ready → 退出清理。
+ * 日志：业务/请求日志由本进程自己落 <log-dir>/plugin-YYYY-MM-DD.log，与宿主日志分开；
+ *   stdout 是协议专用道，第三方代码往 stdout 打印会污染协议，故早期把 console.log/info/debug 转 stderr。
  *
- * 用法：node host.mjs --plugins-dir <dir> --token <t> [--port 0]
+ * 用法：node host.mjs --plugins-dir <dir> --log-dir <dir>
  */
 
 import process from 'node:process'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Logger } from './Context.mjs'
 import { plugins } from './plugins.mjs'
-import { Server, PROTOCOL } from './server.mjs'
-import { startCatalogSync } from './catalog.mjs'
+import { createDispatcher } from './server.mjs'
+import { createTransport, bindPushEmitter } from './transport.mjs'
 
 function argOf(name, fallback = '') {
     const i = process.argv.indexOf(`--${name}`)
@@ -24,15 +25,48 @@ function argOf(name, fallback = '') {
 }
 
 const pluginsDir = resolve(argOf('plugins-dir'))
-const token = argOf('token')
-const portArg = Number(argOf('port', '0'))
+const logDir = resolve(argOf('log-dir'))
 
-if (!pluginsDir) {
-    console.error('[ERROR] [PluginHost] 缺少 --plugins-dir')
+if (!pluginsDir || !logDir) {
+    console.error('[ERROR] [PluginHost] 缺少 --plugins-dir / --log-dir')
     process.exit(2)
 }
 
-const logger = new Logger()
+// stdout 是协议专用道：任何代码直接 console.log 都会插入非法帧，一律转 stderr
+console.log = (...args) => console.error(...args)
+console.info = (...args) => console.error(...args)
+console.debug = (...args) => console.error(...args)
+
+/** 按天日志文件：与宿主的 YYYY-MM-DD.log 分开，文件名加 plugin- 前缀 */
+function dailyLogFile() {
+    const d = new Date()
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    return join(logDir, `plugin-${date}.log`)
+}
+
+let logFile
+try {
+    mkdirSync(logDir, { recursive: true })
+    logFile = dailyLogFile()
+} catch (err) {
+    console.error(`[ERROR] [PluginHost] 日志目录不可用：${err}`)
+}
+
+const sink = (line) => {
+    const stamp = new Date().toISOString().slice(11, 23)
+    const text = `[${stamp}] ${line}\n`
+    if (!logFile) {
+        console.error(text.trimEnd())
+        return
+    }
+    try {
+        appendFileSync(logFile, text)
+    } catch {
+        console.error(text.trimEnd())
+    }
+}
+
+const logger = new Logger('', sink)
 
 // ① 注册表先就位：handler 在请求到来时读取该单例
 plugins.init({ pluginsDir, dataDir: join(pluginsDir, '.data'), logger })
@@ -45,19 +79,14 @@ try {
     logger.warn('孤儿插件目录清理失败', err)
 }
 
-// ② 加载 api.js 触发 handle() 自注册，须在 new Server 之前完成
-const { errorResponse, catalogCache } = await import('./api.js')
-const { runAutoUpdateSweep } = await import('./autoUpdate.mjs')
-// 后台刷新索引与每个插件的元数据（6 小时一次；读上次刷新时间安排，重启不重拉）。
-startCatalogSync({
-    cacheFile: catalogCache(),
-    logger,
-    // 只信 remote 来源 —— 每次拿到新鲜远端索引后做一轮自动更新扫描
-    onRemoteRefresh: (c) => void runAutoUpdateSweep(c),
-})
+// ② 加载 api.js 触发 handle() 自注册，须在 createDispatcher / transport 之前完成
+const { errorResponse, stateFile, pushSnapshot } = await import('./api.js')
+const { startCheckScheduler } = await import('./autoUpdate.mjs')
+const stopScheduler = startCheckScheduler({ stateFile: stateFile(), logger })
 
-// ③ server 的失败响应由 api 的 errorResponse 格式化
-const server = new Server({ token, logger, formatError: errorResponse })
+const dispatch = createDispatcher({ formatError: errorResponse, logger })
+const transport = createTransport({ logger, dispatch })
+bindPushEmitter(transport)
 
 let stopping = false
 async function shutdown(reason) {
@@ -65,27 +94,26 @@ async function shutdown(reason) {
     stopping = true
     logger.info(`退出：${reason}`)
     try {
-        await server.stop()
+        stopScheduler()
         await plugins.disposeAll()
     } catch (err) {
         logger.warn('退出时清理失败', err)
     }
+    transport.close()
     process.exit(0)
 }
 
 process.on('uncaughtException', (err) => logger.error('未捕获异常', err))
 process.on('unhandledRejection', (err) => logger.error('未处理的 rejection', err))
-process.stdin.resume()
-process.stdin.on('end', () => shutdown('stdin 关闭'))
-process.stdin.on('close', () => shutdown('stdin 关闭'))
-process.on('SIGTERM', () => shutdown('SIGTERM'))
-process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('leafy:exit', (reason) => void shutdown(reason))
+process.on('SIGTERM', () => void shutdown('SIGTERM'))
+process.on('SIGINT', () => void shutdown('SIGINT'))
 
 try {
-    const port = await server.start(portArg)
-    process.stdout.write(
-        JSON.stringify({ ready: true, protocol: PROTOCOL, port, token, pid: process.pid }) + '\n',
-    )
+    // 能力表与 transport 都已就位，此刻起可以接 req
+    transport.ready(process.pid)
+    logger.info('已装配，stdin/stdout 协议就绪（stdout 首行已写）')
+    await pushSnapshot()
 } catch (err) {
     logger.error('启动失败', err)
     process.exit(3)
