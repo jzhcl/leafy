@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import type { CheckState } from '@renderer/store/pluginStore'
+import { toMediaUrl } from '@renderer/lib/utils'
 
 /**
  * 插件页共享小件：图标、启停按钮、更新标签、更新日志正文。
@@ -38,7 +39,7 @@ export function PluginIcon({ icon, className }: { icon?: string | null; classNam
     if (!icon) return null
     return (
         <img
-            src={icon}
+            src={toMediaUrl(icon)}
             className={className}
             alt=""
             loading="lazy"

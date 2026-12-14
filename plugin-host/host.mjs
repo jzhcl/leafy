@@ -113,6 +113,14 @@ try {
     // 能力表与 transport 都已就位，此刻起可以接 req
     transport.ready(process.pid)
     logger.info('已装配，stdin/stdout 协议就绪（stdout 首行已写）')
+    // 启动后激活 enabled 插件
+    try {
+        const { activated, failed } = await plugins.activateEnabled()
+        if (activated.length) logger.info(`启动激活插件：${activated.join(', ')}`)
+        if (failed.length) logger.warn(`启动激活失败：${failed.map((f) => f.id).join(', ')}`)
+    } catch (err) {
+        logger.error('启动激活插件阶段出错', err)
+    }
     await pushSnapshot()
 } catch (err) {
     logger.error('启动失败', err)

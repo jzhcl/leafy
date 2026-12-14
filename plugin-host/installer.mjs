@@ -113,6 +113,26 @@ async function readManifest(dir) {
         providers: Array.isArray(contributions.providers) ? contributions.providers : [],
         // 只有显式声明 page: true 才算提供设置页；缺省与 false 都视为没有
         page: m.page === true,
+        // 图标相对路径：安装/更新时探测文件是否真在包内，在才记进清单（见 iconOf）
+        icon: str(m.icon),
+    }
+}
+
+/**
+ * 本地图标：manifest.icon 是相对路径且文件确实在插件目录里，才返回该相对路径
+ * （存进清单，展示时由 descriptorFor 拼绝对路径）。远端 http(s) 或文件不存在 → null。
+ */
+export async function iconOf(manifestIcon, dirPath) {
+    const value = str(manifestIcon)
+    if (!value || /^https?:\/\//i.test(value)) return null
+    // 防越界：只接受包内相对路径
+    const rel = value.replace(/^\.?[/\\]+/, '')
+    if (!rel || rel.includes('..')) return null
+    try {
+        const s = await stat(join(dirPath, rel))
+        return s.isFile() ? rel : null
+    } catch {
+        return null
     }
 }
 

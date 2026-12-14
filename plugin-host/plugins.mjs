@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { InstalledCatalog, providerKey } from './installed.mjs'
@@ -34,6 +35,24 @@ class PluginRegistry {
     // ---------------------------------------------------------------- 发现
 
     /**
+     * 用户已安装的插件 ID 列表：实时同步读 installed.json。
+     * 安装/卸载后立即对插件可见；返回已排序的 id 数组。
+     * @returns {string[]}
+     */
+    installedIdsSync() {
+        try {
+            const parsed = JSON.parse(readFileSync(this.catalog.file, 'utf8'))
+            if (!parsed || !Array.isArray(parsed.plugins)) return []
+            return parsed.plugins
+                .map((p) => p?.id)
+                .filter((id) => typeof id === 'string' && id)
+                .sort((a, b) => a.localeCompare(b))
+        } catch {
+            return []
+        }
+    }
+
+    /**
      * 清单条目 → 运行期 descriptor；元数据全在清单里，不读插件目录。
      * 命令 / 提供者的开关直接内联成 enable 字段。
      */
@@ -65,11 +84,14 @@ class PluginRegistry {
 
         // 页面存在与否在 install 时探测并记进清单，这里只还原绝对路径
         const pagePath = entry.page ? join(dirPath, 'page.html') : undefined
+        // icon：本地相对路径拼绝对路径（渲染端走 asset 协议）；远端 http(s) 原样保留
+        const iconValue = typeof entry.icon === 'string' ? entry.icon : ''
+        const icon = /^https?:\/\//i.test(iconValue) ? iconValue : (iconValue ? join(dirPath, iconValue) : undefined)
 
         return {
             id: entry.id,
             name: entry.name ?? entry.id,
-            alias: entry.alias ?? entry.label,
+            alias: entry.alias,
             version: entry.version ?? '0.0.0',
             installedAt: entry.installedAt,
             description: entry.description,
@@ -78,6 +100,7 @@ class PluginRegistry {
             error: undefined,
             dirPath,
             pagePath,
+            icon,
             main: entry.main,
             commands,
             providers,
@@ -133,6 +156,32 @@ class PluginRegistry {
     }
 
     // ---------------------------------------------------------------- 实例
+    peekInstance(id) {
+        return this.instances.get(id) ?? null
+    }
+
+    /**
+     * 启动时激活所有 enabled 插件。
+     * 单个插件激活失败只记日志并标 error，不阻断其它插件与协议就绪。
+     * @returns {{ activated: string[], failed: { id: string, error: string }[] }}
+     */
+    async activateEnabled() {
+        const activated = []
+        const failed = []
+        for (const descriptor of await this.discover()) {
+            if (descriptor.state !== 'enabled') continue
+            try {
+                const instance = await this.instanceFor(descriptor)
+                await instance.activate()
+                activated.push(descriptor.id)
+            } catch (err) {
+                const message = String(err?.message ?? err)
+                failed.push({ id: descriptor.id, error: message })
+                this.logger.warn(`插件 ${descriptor.id} 启动激活失败`, err)
+            }
+        }
+        return { activated, failed }
+    }
 
     async instanceFor(descriptor) {
         let instance = this.instances.get(descriptor.id)
@@ -141,6 +190,7 @@ class PluginRegistry {
                 descriptor,
                 dataDir: this.dataDir,
                 logger: this.logger,
+                getInstalledPlugins: () => this.installedIdsSync(),
             })
             this.instances.set(descriptor.id, instance)
         }
@@ -182,6 +232,7 @@ class PluginRegistry {
             descriptor,
             dataDir: this.dataDir,
             logger: this.logger,
+            getInstalledPlugins: () => this.installedIdsSync(),
         })
         await instance.activate()
         return instance

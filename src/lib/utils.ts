@@ -1,6 +1,13 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { isFileExists } from '@renderer/lib/file'
 
+/** 供 iframe 文档用的 asset URL：逐段编码、保留目录分隔符 */
+export function toAssetPageUrl(path: string): string {
+    const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '')
+    const encoded = normalized.split('/').map((seg) => encodeURIComponent(seg)).join('/')
+    return `http://asset.localhost/${encoded}`
+}
+
 /** Fisher–Yates 洗牌，返回新数组。 */
 export function shuffle<T>(arr: readonly T[]): T[] {
     const a = arr.slice()
