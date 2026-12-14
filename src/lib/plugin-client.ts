@@ -1,6 +1,10 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { rlog } from '@renderer/lib/log'
+import { message as appMessage } from '@renderer/lib/message'
+import type { MessageType } from '@renderer/store/messageStore'
+import { invokeSdk } from '@renderer/lib/plugin/sdkBridge'
+import { requestView, setViewCallHandler, pushToView } from '@renderer/lib/plugin/viewBridge'
 
 /**
  * 插件域唯一客户端 —— 渲染端所有插件请求都从这里发出，也在这里接插件主动推送。
@@ -134,3 +138,42 @@ export const pluginClient = {
         })
     },
 }
+
+/** ctx.message.*：插件进程推送的提示，转发到宿主消息组件 */
+pluginClient.handle('ctx:message', (params) => {
+    const { level, text } = (params ?? {}) as { level?: string; text?: string }
+    const type = (['info', 'warn', 'success', 'error'].includes(level ?? '') ? level : 'info') as MessageType
+    appMessage[type](String(text ?? ''))
+    return true
+})
+
+/** ctx.sdk.*：插件进程发来的业务调用，交给 sdkBridge */
+pluginClient.handle('sdk:invoke', (params) => {
+    const { method, args } = (params ?? {}) as { method?: string; args?: unknown[] }
+    return invokeSdk(String(method ?? ''), Array.isArray(args) ? args : [])
+})
+
+/** ctx.view.request：后端请求页面，viewBridge 转发并等页面回执 */
+pluginClient.handle('view:request', (params) => {
+    const { pluginId, action, payload } = (params ?? {}) as {
+        pluginId?: string; action?: string; payload?: unknown
+    }
+    return requestView(String(pluginId ?? ''), String(action ?? ''), payload)
+})
+
+/** ctx.view.send：后端单向推给页面；视图未打开时静默丢弃 */
+pluginClient.handle('view:push', (params) => {
+    const { pluginId, action, payload } = (params ?? {}) as {
+        pluginId?: string; action?: string; payload?: unknown
+    }
+    pushToView(String(pluginId ?? ''), String(action ?? ''), payload)
+    return true
+})
+
+/** 页面主动请求后端：viewBridge 把 lv:call 转成 req 发给插件进程 */
+setViewCallHandler((params) => {
+    const { pluginId, action, payload } = (params ?? {}) as {
+        pluginId?: string; action?: string; payload?: unknown
+    }
+    return pluginClient.request('__viewCall', { pluginId, action, payload })
+})

@@ -15,7 +15,7 @@ import { rm } from 'node:fs/promises'
 import { handle, paramNames } from './server.mjs'
 import { plugins } from './plugins.mjs'
 import { InstalledCatalog, assertUnique, providerKey } from './installed.mjs'
-import { preparePlugin, commitPlugin } from './installer.mjs'
+import { preparePlugin, commitPlugin, iconOf } from './installer.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
 import { getCatalog, readCatalog, cachedCatalog, catalogEntry, fetchMetas, resolvePlugin } from './catalog.mjs'
 import { fetchChangelog } from './changelog.mjs'
@@ -258,6 +258,43 @@ register('getSongLyric', async (pluginId, pluginSongId, meta = {}) =>
 register('__ping', () => success({ pong: true, pid: process.pid }))
 
 /**
+ * 视图开关通知（渲染端 → 插件进程）：按 pluginId 找已激活实例触发 onOpen/onClose。
+ * 未激活 / 未注册回调时 no-op。
+ */
+register('__viewOpened', (pluginId) => {
+    plugins.peekInstance(String(pluginId ?? ''))?.notifyViewOpen()
+    return success(true)
+})
+register('__viewClosed', (pluginId) => {
+    plugins.peekInstance(String(pluginId ?? ''))?.notifyViewClose()
+    return success(true)
+})
+
+/**
+ * 页面主动请求后端（viewBridge 的 lv:call → req）。
+ * 调实例用 ctx.view.handle 注册的对应 action handler，返回 Result<T>（页面侧构造的规则同形）。
+ * handler 抛错/未注册 → success({success:false,error})。
+ */
+register('__viewCall', async (pluginId, action, payload) => {
+    const instance = plugins.peekInstance(String(pluginId ?? ''))
+    if (!instance || instance.status !== 'active') {
+        return success({ success: false, error: '插件未激活' })
+    }
+    const event = {
+        action: String(action ?? ''),
+        payload,
+        pluginId: instance.id,
+        timestamp: Date.now(),
+    }
+    try {
+        const value = await instance.callViewHandler(String(action ?? ''), event)
+        return success({ success: true, value })
+    } catch (err) {
+        return success({ success: false, error: String(err?.message ?? err).slice(0, 300) })
+    }
+})
+
+/**
  * __list(config) -> CatalogEntry[]：返回可安装插件列表。
  * config.cache（秒）由宿主指定内存缓存时长；缓存新鲜直接返回。
  */
@@ -367,6 +404,8 @@ register('__install', async (name = '') => {
             const dir = entry.id
             const target = InstalledCatalog.safeDir(plugins.pluginsDir, dir)
             await commitPlugin(source, target, plugins.logger)
+            // 本地图标：包内确实有 manifest.icon 指向的文件才记相对路径，否则沿用市场索引的远端 icon
+            const localIcon = await iconOf(manifest.icon, target)
             const installed = {
                 id: manifest.id,
                 name: manifest.name,
@@ -379,6 +418,7 @@ register('__install', async (name = '') => {
                 autoUpdate: true,
                 home_url: entry.home_url,
                 download_url: entry.download_url,
+                icon: localIcon ?? entry.icon ?? null,
                 commands: manifest.commands,
                 providers: manifest.providers,
                 page: manifest.page,
@@ -473,6 +513,8 @@ export async function updatePlugin(pluginId, { auto = false, catalog = null } = 
                 )
             }
             await commitPlugin(stagingSource, target, plugins.logger)
+            // 新版本可能换图标：以新目录里的 manifest.icon 为准重新探测
+            const localIcon = await iconOf(manifest.icon, target)
             const updated = {
                 ...current,
                 name: manifest.name,
@@ -481,6 +523,7 @@ export async function updatePlugin(pluginId, { auto = false, catalog = null } = 
                 version: manifest.version,
                 dir,
                 main: manifest.main,
+                icon: localIcon ?? current.icon ?? null,
                 commands: manifest.commands,
                 providers: manifest.providers,
                 page: manifest.page,

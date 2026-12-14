@@ -63,6 +63,22 @@ declare namespace leafy {
             isEnd?: boolean
         }
 
+        /**
+         * 创建歌单时提交的数据。
+         * 与宿主 `leafy.Playlist` 同构，但只含插件可写的字段；
+         * `id` / 时间戳由宿主生成。
+         */
+        interface Playlist {
+            name: string
+            description?: string
+            pic?: string
+            /** 来源插件标识（排除 local）；不填由插件进程补 */
+            pluginId?: string
+            /** 源站歌单主键 */
+            pluginPlaylistId?: string
+            meta?: { [property: string]: unknown }
+        }
+
         /** getSongLink 的结果：直链、无结果、或 音质→链接 映射 */
         type SongLink = string | null | { [quality: string]: string }
 
@@ -100,8 +116,8 @@ declare namespace leafy {
             installedAt?: string
             description: string
             home_url: string
-            /** 图标地址；暂用远端地址，无图标时为 null */
-            icon: string | null
+            /** 图标地址：包内图标为本地绝对路径（渲染端走 asset 协议），否则为市场索引的远端地址 */
+            icon?: string | null
             /** 安装目录绝对路径 */
             dirPath: string
             /** 是否随索引刷新自动更新（清单缺省视为开启） */

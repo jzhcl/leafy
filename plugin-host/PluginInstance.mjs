@@ -14,14 +14,20 @@ const commandName = (c) => (typeof c === 'string' ? c : c?.command)
  * 插件状态为实例私有。
  */
 export class PluginInstance {
-    constructor({ descriptor, dataDir, logger }) {
+    constructor({ descriptor, dataDir, logger, getInstalledPlugins }) {
         this.descriptor = descriptor
         this.dataDir = dataDir
         this.logger = logger
+        this.getInstalledPlugins = getInstalledPlugins
         this.id = descriptor.id
         this.status = 'created'
         this.commands = new Map()
         this.providers = []
+        /** ctx.view.onOpen / onClose 注册的回调；渲染端通知视图开关时触发 */
+        this.viewOpenHandlers = []
+        this.viewCloseHandlers = []
+        /** ctx.view.handle 注册的 action → handler；页面主动请求时调用 */
+        this.viewCallHandlers = new Map()
         this.handle = null
         this.error = null
         /** 在途业务请求数：invoke 期间 +1，结束 -1。自动更新据此判断「用户正在使用」 */
@@ -58,8 +64,8 @@ export class PluginInstance {
         this.commands.set(command, handler)
     }
 
-    registerProvider(targetPluginId, command, options) {
-        if (typeof targetPluginId !== 'string' || typeof command !== 'string' || typeof options?.handler !== 'function') {
+    registerProvider(targetPluginId, command, handler) {
+        if (typeof targetPluginId !== 'string' || typeof command !== 'string' || typeof handler !== 'function') {
             throw new PluginError(ErrorCode.UndeclaredProvider, `${this.id} 注册 provider 的参数不完整`)
         }
         if (!this.isDeclaredProvider(targetPluginId, command)) {
@@ -68,14 +74,48 @@ export class PluginInstance {
                 `${this.id} 注册了清单未声明的 provider ${targetPluginId}:${command}`,
             )
         }
-        const priority = Number.isFinite(Number(options.priority)) ? Number(options.priority) : 0
+        // 优先级由宿主侧用户调整，插件注册的 provider 一律 0 起步。
         this.providers.push({
             providerPluginId: this.id,
             targetPluginId,
             command,
-            priority,
-            handler: options.handler,
+            priority: 0,
+            handler,
         })
+    }
+
+    /** 渲染端通知视图已打开 */
+    notifyViewOpen() {
+        if (this.status !== 'active') return
+        for (const handler of this.viewOpenHandlers) {
+            try { handler() } catch (err) { this.logger.warn(`插件 ${this.id} onOpen 回调出错`, err) }
+        }
+    }
+
+    /** 渲染端通知视图已关闭 */
+    notifyViewClose() {
+        if (this.status !== 'active') return
+        for (const handler of this.viewCloseHandlers) {
+            try { handler() } catch (err) { this.logger.warn(`插件 ${this.id} onClose 回调出错`, err) }
+        }
+    }
+
+    /** 注册视图请求处理器；重复注册同一 action 抛错 */
+    registerViewHandler(action, handler) {
+        if (typeof action !== 'string' || !action || typeof handler !== 'function') {
+            throw new PluginError(ErrorCode.Internal, `${this.id} 注册 view handler 的参数不完整`)
+        }
+        if (this.viewCallHandlers.has(action)) {
+            throw new PluginError(ErrorCode.Internal, `${this.id} 重复注册 view handler ${action}`)
+        }
+        this.viewCallHandlers.set(action, handler)
+    }
+
+    /** 页面请求某个 action：返回 handler 的值，未注册抛错由上层转 Result */
+    async callViewHandler(action, event) {
+        const handler = this.viewCallHandlers.get(action)
+        if (!handler) throw new PluginError(ErrorCode.Internal, `视图处理器 ${action} 未注册`)
+        return await withTimeout(handler(event), COMMAND_TIMEOUT, `${this.id}:view:${action}`)
     }
 
     async activate() {
@@ -97,8 +137,14 @@ export class PluginInstance {
                 descriptor: this.descriptor,
                 dataDir: this.dataDir,
                 logger: this.logger,
+                getInstalledPlugins: this.getInstalledPlugins,
                 registerCommand: (command, handler) => this.registerCommand(command, handler),
-                registerProvider: (target, command, options) => this.registerProvider(target, command, options),
+                registerProvider: (target, command, handler) => this.registerProvider(target, command, handler),
+                view: {
+                    onOpen: (handler) => this.viewOpenHandlers.push(handler),
+                    onClose: (handler) => this.viewCloseHandlers.push(handler),
+                    handle: (action, handler) => this.registerViewHandler(action, handler),
+                },
             })
             const handle = await withTimeout(mod.setup(ctx), SETUP_TIMEOUT, `插件 ${this.id} setup`)
             if (handle != null && typeof handle !== 'object') {
@@ -147,6 +193,9 @@ export class PluginInstance {
         }
         this.commands.clear()
         this.providers.length = 0
+        this.viewOpenHandlers.length = 0
+        this.viewCloseHandlers.length = 0
+        this.viewCallHandlers.clear()
         this.handle = null
         this.status = 'disposed'
         this.logger.info(`插件 ${this.id} 已停用`)

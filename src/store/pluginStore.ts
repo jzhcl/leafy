@@ -68,7 +68,7 @@ interface PluginStoreState {
 
 let inflight: Promise<void> | null = null
 
-export const usePluginStore = create<PluginStoreState>((set) => ({
+export const usePluginStore = create<PluginStoreState>((set, get) => ({
     catalog: [],
     installed: [],
     runtimeKind: 'unknown',
@@ -114,8 +114,16 @@ export const usePluginStore = create<PluginStoreState>((set) => ({
         set({ checked: { at: result.checkedAt, results, autoUpdates: result.autoUpdates ?? [] } })
     },
 
-    openPage: (id) => set({ pagePluginId: id }),
-    closePage: () => set({ pagePluginId: null }),
+    openPage: (id) => {
+        set({ pagePluginId: id })
+        // 告知插件进程「我的视图打开了」；通知失败不影响本地开关状态。
+        void pluginClient.request('__viewOpened', { pluginId: id }).catch(() => {})
+    },
+    closePage: () => {
+        const closingId = get().pagePluginId
+        set({ pagePluginId: null })
+        if (closingId) void pluginClient.request('__viewClosed', { pluginId: closingId }).catch(() => {})
+    },
 
     checkUpdate: async () => {
         const r = await pluginClient.request<leafy.Plugin.UpdateCheckResult>('__checkUpdate')
@@ -131,6 +139,12 @@ pluginClient.handle('host:snapshot', (params) => {
 pluginClient.handle('host:updateCheck', (params) => {
     usePluginStore.getState().applyUpdateCheck(params as leafy.Plugin.UpdateCheckResult)
     return true
+})
+
+/** ctx.view.isVisible：实时回答「当前打开的插件视图是不是该插件」 */
+pluginClient.handle('ctx:view:isVisible', (params) => {
+    const { pluginId } = (params ?? {}) as { pluginId?: string }
+    return usePluginStore.getState().pagePluginId === pluginId
 })
 
 /** 某插件的更新结论 */

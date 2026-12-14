@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pushFireAndForget, pushToHost } from './transport.mjs'
 
 const LEVELS = new Set(['INFO', 'WARN', 'ERROR', 'DEBUG'])
 
@@ -47,12 +48,13 @@ export class Logger {
 function createStorage(dir) {
     const file = join(dir, 'storage.json')
     let cache
-    let queue = Promise.resolve()
+    let loaded = false
 
-    async function read() {
-        if (cache) return cache
+    function read() {
+        if (loaded) return cache
+        loaded = true
         try {
-            cache = JSON.parse(await readFile(file, 'utf8'))
+            cache = JSON.parse(readFileSync(file, 'utf8'))
             if (!cache || typeof cache !== 'object' || Array.isArray(cache)) cache = {}
         } catch {
             cache = {}
@@ -60,50 +62,157 @@ function createStorage(dir) {
         return cache
     }
 
-    async function commit() {
-        const run = async () => {
-            await mkdir(dir, { recursive: true })
-            const tmp = `${file}.${process.pid}.tmp`
-            await writeFile(tmp, JSON.stringify(cache, null, 2) + '\n', 'utf8')
-            await rename(tmp, file)
-        }
-        const next = queue.then(run, run)
-        queue = next.catch(() => {})
-        return next
+    function commit() {
+        mkdirSync(dir, { recursive: true })
+        const tmp = `${file}.${process.pid}.tmp`
+        writeFileSync(tmp, JSON.stringify(cache, null, 2) + '\n', 'utf8')
+        renameSync(tmp, file)
     }
 
     return {
-        get: async (key) => (await read())[key],
-        set: async (key, value) => {
-            (await read())[key] = value
-            await commit()
-        },
-        delete: async (key) => {
-            delete (await read())[key]
-            await commit()
-        },
-        keys: async () => Object.keys(await read()),
+        get: (key) => read()[key],
+        set: (key, value) => { read()[key] = value; commit() },
+        delete: (key) => { const data = read(); delete data[key]; commit() },
+        keys: () => Object.keys(read()),
     }
 }
 
 /**
- * 每个插件实例一份 ctx：身份 + 路径 + scoped logger + 注册能力 + sdk。
- * 注册函数由 PluginInstance 提供，写入该实例自己的命令表 / provider 表。
+ * 插件私有数据读写（JSON 文件，落在插件私有数据目录）。
+ * @typedef {object} PluginStorage
+ * @property {<T>(key: string) => T | undefined} get
+ * @property {(key: string, value: any) => void} set
+ * @property {(key: string) => void} delete
+ * @property {() => string[]} keys
  */
-export function createContext({ descriptor, dataDir, logger, registerCommand, registerProvider }) {
-    const paths = {
-        pluginDir: descriptor.dirPath,
-        dataDir: join(dataDir, descriptor.id),
+
+/** @typedef {object} PluginLogger */
+/** @property {(...args: any[]) => void} PluginLogger.info */
+/** @property {(...args: any[]) => void} PluginLogger.warn */
+/** @property {(...args: any[]) => void} PluginLogger.debug */
+/** @property {(...args: any[]) => void} PluginLogger.error */
+
+/** @typedef {object} PluginMessage */
+/** @property {(...args: any[]) => void} PluginMessage.info */
+/** @property {(...args: any[]) => void} PluginMessage.warn */
+/** @property {(...args: any[]) => void} PluginMessage.success */
+/** @property {(...args: any[]) => void} PluginMessage.error */
+
+/**
+ * 插件自定义视图。
+ * @typedef {object} PluginView
+ * @property {() => Promise<boolean>} isVisible 实时询问渲染端：该插件视图此刻是否打开
+ * @property {(handler: () => void) => void} onOpen 视图打开回调；注册时若已打开不补发
+ * @property {(handler: () => void) => void} onClose 视图关闭回调
+ * @property {<T>(action: string, payload?: any) => Promise<Result<T>>} request 向视图发请求并等回执
+ * @property {(action: string, payload?: any) => void} send 向视图单向推送（不等回执）
+ * @property {(action: string, handler: (event: any) => any) => void} handle 处理视图发来的请求
+ */
+
+/**
+ * 业务能力；跨进程调用统一返回 Result<T>。
+ * @typedef {object} PluginSDK
+ * @property {(song: leafy.Plugin.Song) => Promise<Result<string>>} createSong
+ * @property {(playlist: leafy.Plugin.Playlist) => Promise<Result<string>>} createPlaylist
+ * @property {(playlistId: string, songIds: string[]) => Promise<Result<boolean>>} addSongsToPlaylist
+ * @property {() => Promise<Result<leafy.Playlist[]>>} getAllPlaylists
+ * @property {(songIds: string[]) => Promise<Result<leafy.Song[]>>} getSongs
+ * @property {(songId: string, patch: Partial<leafy.Plugin.Song>) => Promise<Result<boolean>>} updateSong
+ * @property {(songId: string, patch: Partial<leafy.SongLyric>) => Promise<Result<boolean>>} updateSongLyric
+ */
+
+/**
+ * 插件上下文契约。
+ *
+ * 全部字段已实现：dirPath / dataDirPath / runtimeVersion / getInstalledPlugins /
+ * registerCommand / registerProvider / storage / logger，
+ * message、sdk、view。
+ *
+ * @typedef {object} PluginContext
+ * @property {string} dirPath 插件所在目录路径（只读资源）
+ * @property {string} dataDirPath 插件私有数据目录路径，storage 落盘于此
+ * @property {string} runtimeVersion Node.js 运行时版本
+ * @property {() => string[]} getInstalledPlugins 用户已安装的插件 ID 列表（实时同步读）
+ * @property {(command: string, handler: (...args: any[]) => any) => void} registerCommand 注册命令；命令名须与清单声明一致
+ * @property {(targetPluginId: string, command: string, handler: (...args: any[]) => any) => void} registerProvider 注册提供者；目标与命令须与清单声明一致，优先级由用户在宿主侧调整
+ * @property {PluginStorage} storage 插件私有数据
+ * @property {PluginLogger} logger 写入插件进程日志，不转发宿主，附带插件前缀
+ * @property {PluginMessage} message 经宿主消息组件弹出提示
+ * @property {PluginView} view 插件自定义视图
+ * @property {PluginSDK} sdk 业务能力
+ */
+
+/**
+ * 每个插件实例一份 ctx
+ * @returns {PluginContext}
+ */
+export function createContext({ descriptor, dataDir, logger, registerCommand, registerProvider, getInstalledPlugins, view }) {
+    const dataDirPath = join(dataDir, descriptor.id)
+    // ctx.message.*：单向推给宿主消息组件，params 带 pluginId 供渲染端识别来源。
+    const sendMessage = (level) => (...args) => {
+        const text = args.map(oneLine).join(' ')
+        pushFireAndForget('ctx:message', { pluginId: descriptor.id, level, text })
+    }
+    // ctx.sdk.*：统一走 sdk:invoke，Result 由渲染端 sdkBridge 构造后随 ack 回传。
+    const invoke = (method) => async (...args) => {
+        const reply = await pushToHost('sdk:invoke', { pluginId: descriptor.id, method, args })
+        if (!reply?.ok) return { success: false, error: String(reply?.error ?? '宿主未响应') }
+        // 渲染端回的就是 Result<T>；原样返回，不在插件侧二次包装。
+        return reply.result
+    }
+    // ctx.view.isVisible：实时问渲染端「当前打开的插件视图是不是我」。
+    const isViewVisible = async () => {
+        const reply = await pushToHost('ctx:view:isVisible', { pluginId: descriptor.id })
+        return reply?.ok ? Boolean(reply.result) : false
+    }
+    // ctx.view.request：后端问页面，Result 由页面 sdk.js 构造后随 ack 回传。
+    const viewRequest = async (action, payload) => {
+        const reply = await pushToHost('view:request', { pluginId: descriptor.id, action, payload })
+        if (!reply?.ok) return { success: false, error: String(reply?.error ?? '宿主未响应') }
+        return reply.result
+    }
+    // ctx.view.send：后端单向推给页面（不等回执）。
+    const viewSend = (action, payload) => {
+        pushFireAndForget('view:push', { pluginId: descriptor.id, action, payload })
     }
     return Object.freeze({
-        pluginId: descriptor.id,
-        name: descriptor.name,
-        version: descriptor.version,
         dirPath: descriptor.dirPath,
-        paths,
-        logger: logger.child(descriptor.id),
+        dataDirPath,
+        runtimeVersion: process.version,
+        getInstalledPlugins,
         registerCommand,
         registerProvider,
-        sdk: Object.freeze({ storage: createStorage(paths.dataDir) }),
+        storage: createStorage(dataDirPath),
+        logger: logger.child(descriptor.id),
+        message: Object.freeze({
+            info: sendMessage('info'),
+            warn: sendMessage('warn'),
+            success: sendMessage('success'),
+            error: sendMessage('error'),
+        }),
+        sdk: Object.freeze({
+            // pluginId 可省
+            createSong: (song) => invoke('createSong')(
+                song && typeof song === 'object' && song.pluginId === undefined
+                    ? { ...song, pluginId: descriptor.id } : song,
+            ),
+            createPlaylist: (playlist) => invoke('createPlaylist')(
+                playlist && typeof playlist === 'object' && playlist.pluginId === undefined
+                    ? { ...playlist, pluginId: descriptor.id } : playlist,
+            ),
+            addSongsToPlaylist: invoke('addSongsToPlaylist'),
+            getAllPlaylists: invoke('getAllPlaylists'),
+            getSongs: invoke('getSongs'),
+            updateSong: invoke('updateSong'),
+            updateSongLyric: invoke('updateSongLyric'),
+        }),
+        view: Object.freeze({
+            isVisible: isViewVisible,
+            request: viewRequest,
+            send: viewSend,
+            onOpen: view?.onOpen ?? (() => {}),
+            onClose: view?.onClose ?? (() => {}),
+            handle: view?.handle ?? (() => {}),
+        }),
     })
 }

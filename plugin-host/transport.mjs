@@ -25,6 +25,12 @@ export function pushToHost(method, params) {
     return bound.push(method, params)
 }
 
+/** 单向推送：写完即忘，不等回执 */
+export function pushFireAndForget(method, params) {
+    if (!bound) return
+    bound.pushFireAndForget(method, params)
+}
+
 /** 推送回执的本地兜底超时；与 Rust 侧 3s 对齐 */
 const PUSH_TIMEOUT = 3000
 
@@ -32,6 +38,8 @@ export function createTransport({ logger, dispatch }) {
     let nextId = 1
     /** id -> { resolve, timer }：发出去的 push 等 ack */
     const waiting = new Map()
+    /** fire-and-forget 发出的 id：ack 到来时静默收口，不打「无主 ack」警告 */
+    const noWait = new Set()
 
     /** 协议道唯一写口 */
     const write = (msg) => {
@@ -83,7 +91,8 @@ export function createTransport({ logger, dispatch }) {
             case 'ack': {
                 const w = waiting.get(msg.id)
                 if (!w) {
-                    logger.warn(`收到无主 ack：id=${msg.id}`)
+                    // Rust 仍会为 fire-and-forget 回 ack；静默收口，不当作错误
+                    noWait.delete(msg.id)
                     break
                 }
                 clearTimeout(w.timer)
@@ -112,10 +121,18 @@ export function createTransport({ logger, dispatch }) {
         process.emit('leafy:exit', 'stdin 关闭')
     })
 
+    /** 单向推送：只写 stdout，不进 waiting 表、无超时；id 记入 noWait 供 ack 静默收口 */
+    const pushFireAndForget = (method, params) => {
+        const id = nextId++
+        noWait.add(id)
+        write({ type: 'push', id, method, params })
+    }
+
     return {
         /** stdout 首行握手；pid 供宿主记日志 */
         ready: (pid) => write({ type: 'ready', pid }),
         push,
+        pushFireAndForget,
         close: () => rl.close(),
     }
 }
