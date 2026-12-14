@@ -1,5 +1,7 @@
 import {
     addSongToPlaylist as dbAddSongToPlaylist,
+    dbExecute,
+    dbQuery,
     createPlaylist as dbCreatePlaylist,
     deletePlaylist as dbDeletePlaylist,
     getAllPlaylists,
@@ -15,7 +17,7 @@ import { eventBus, LP_EVENT } from '@renderer/lib/eventBus'
 import { cleanupSongIfUnreachable } from '@renderer/features/song/songLifecycle'
 import { usePlaylistStore, useSettingsStore } from '@renderer/store'
 import { rlog } from '@renderer/lib/log'
-import { ok, isOk } from '@shared/result'
+import { ok, isOk, fail } from '@shared/result'
 
 
 /**
@@ -161,6 +163,48 @@ export async function addSongToPlaylist(
     if (!isOk(r)) return r
     eventBus.emit(LP_EVENT['PLAYLIST.SONG_ADDED'], { playlistId, songId })
     return r
+}
+
+/** 批量向歌单首部插入歌曲（保持给定顺序）*/
+export async function addSongsToPlaylist(
+    playlistId: string,
+    songIds: string[],
+): Promise<Result<boolean>> {
+    const ids = [...new Set(songIds.map((s) => String(s)).filter(Boolean))]
+    if (ids.length === 0) return ok(true)
+
+    // 先剔除歌单里已有的：它们不占位，避免 position 出现空洞
+    const placeholders = ids.map(() => '?').join(',')
+    const existing = await dbQuery<{ song_id: string }>(
+        `SELECT song_id FROM playlist_songs WHERE playlist_id = ? AND song_id IN (${placeholders})`,
+        [playlistId, ...ids],
+    )
+    if (!isOk(existing)) return existing
+    const inPlaylist = new Set(existing.value.map((r) => r.song_id))
+    const fresh = ids.filter((id) => !inPlaylist.has(id))
+    if (fresh.length === 0) return ok(true)
+
+    // 现有歌曲整体后移 fresh.length 个位置，给新歌腾出首部
+    const shifted = await dbExecute(
+        'UPDATE playlist_songs SET position = position + ? WHERE playlist_id = ?',
+        [fresh.length, playlistId],
+    )
+    if (!isOk(shifted)) return shifted
+
+    // 一行 INSERT ... SELECT：UNION ALL 构造 (song_id, ord)，ord 0..N-1 落到首部，保持正序
+    const selects = fresh.map(() => 'SELECT ? AS song_id, ? AS ord').join(' UNION ALL ')
+    const sql = `INSERT INTO playlist_songs (playlist_id, song_id, position)
+        SELECT ?, s.song_id, s.ord FROM (${selects}) s`
+    const params: unknown[] = [playlistId]
+    for (let i = 0; i < fresh.length; i++) params.push(fresh[i], i)
+
+    const r = await dbExecute(sql, params)
+    if (!isOk(r)) return fail(r.error)
+    // 逐首 emit：列表页按 PLAYLIST.SONG_ADDED 插行，缺了就不刷新
+    for (const songId of fresh) {
+        eventBus.emit(LP_EVENT['PLAYLIST.SONG_ADDED'], { playlistId, songId })
+    }
+    return ok(true)
 }
 
 /**
