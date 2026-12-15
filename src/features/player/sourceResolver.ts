@@ -1,6 +1,6 @@
 import { resolveQuality } from './resolveQuality'
 import { getCachedLink, setCachedLink } from './linkCache'
-import { probeLocalFallback, probeLocalFile, requestPluginLink, type ProbeSink } from './linkProviders'
+import { probeLocalFallback, probeLocalFile, requestPluginLink, type PickedLink, type ProbeSink } from './linkProviders'
 import { isOk } from '@shared/result'
 
 
@@ -13,9 +13,9 @@ import { isOk } from '@shared/result'
  *
  * 顺序：
  *  ① 本地文件（目标音质对应的那份存在即用）
- *  ② 内存链接缓存（TTL 30 分钟，见 `linkCache`）
- *  ③ 插件（防御解析 字符串 / 对象 两种契约）
- *  ④ 本地兜底（在线全失败时，从本地其它音质的文件里就近救场）
+ *  ② 内存链接缓存（完整链接，TTL 来自插件 expiresIn，见 `linkCache`）
+ *  ③ 插件（完整链接直接采用；试听链接先暂存、不立即返回、也不进缓存）
+ *  ④ 本地兜底（本地其它音质的文件优先于③暂存的试听链接；本地也没有才回退用试听）
  */
 
 /** 这条源是从哪一支拿到的（诊断用，也是「该不该清缺失标记」的判据） */
@@ -25,6 +25,12 @@ export interface ResolvedSource {
     quality: Quality
     url: string
     from: SourceOrigin
+    /** 是否为试听片段（本地 / 缓存恒为 false） */
+    isTrial: boolean
+    /** 试听片段在原曲内的区间（毫秒）；仅 isTrial 时存在 */
+    trial?: { startMs: number; endMs: number }
+    /** 在线链接有效期（秒）；仅在线来源透传，缺省表示未知/不缓存 */
+    expiresIn?: number
 }
 
 export interface ResolveFailure {
@@ -70,6 +76,18 @@ function deniedMessage(path: string): string {
     return `${LOCAL_DENIED_PREFIX}：${path}。${how}`
 }
 
+/** 试听链接的 ResolvedSource 形态 */
+function trialSource(picked: PickedLink): ResolvedSource {
+    return {
+        quality: picked.quality,
+        url: picked.url,
+        from: 'plugin',
+        isTrial: true,
+        ...(picked.trial ? { trial: picked.trial } : {}),
+        ...(picked.expiresIn !== undefined ? { expiresIn: picked.expiresIn } : {}),
+    }
+}
+
 export async function resolveSource(
     song: leafy.Song,
     requested: Quality | undefined,
@@ -93,22 +111,39 @@ export async function resolveSource(
 
     // ② 内存链接缓存
     const cached = getCachedLink(song.id, targetQuality)
-    if (cached) return ok({ quality: targetQuality, url: cached, from: 'cache' })
+    if (cached) return ok({ quality: cached.quality, url: cached.url, isTrial: false, from: 'cache' })
 
-    // ③ 插件
+    // ③ 插件：完整链接直接采用并缓存；试听链接先暂存，交给 ④ 判断本地能否胜过它
     let providerError: string | null = null
+    let heldTrial: PickedLink | null = null
     if (song.pluginId) {
         const { picked, error } = await requestPluginLink(song, targetQuality)
         if (picked) {
-            setCachedLink(song.id, picked.quality, picked.url)
-            return ok({ ...picked, from: 'plugin' })
+            if (picked.isTrial) {
+                heldTrial = picked
+            } else {
+                setCachedLink(song.id, targetQuality, {
+                    quality: picked.quality,
+                    url: picked.url,
+                    expiresIn: picked.expiresIn,
+                })
+                return ok({
+                    quality: picked.quality,
+                    url: picked.url,
+                    from: 'plugin',
+                    isTrial: false,
+                    ...(picked.expiresIn !== undefined ? { expiresIn: picked.expiresIn } : {}),
+                })
+            }
+        } else {
+            providerError = error
         }
-        providerError = error
     }
 
-    // ④ 本地兜底
+    // ④ 本地兜底：本地文件（其它音质）优先于试听链接
     const fallback = await probeLocalFallback(song, targetQuality, ctx.onProbe)
     if (fallback.picked) return ok({ ...fallback.picked, from: 'fallback' })
+    if (heldTrial) return ok(trialSource(heldTrial))
 
     // 在线也拿不到，而本地那份是「读不了」而非「不在」→ 权限才是要用户动手的那一条
     const deniedPath = local.deniedPath ?? fallback.deniedPath

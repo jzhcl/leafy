@@ -14,12 +14,18 @@ import { resolveSource } from './sourceResolver'
  * - 把本地探测结果落到「文件缺失」提示层。
  */
 
-/** 解析出的最终播放链接（带实际采用的音质，供引擎与 UI 直接使用）。 */
+/** 解析出的最终播放链接（带实际采用的音质与试听信息，供引擎/下载器与后续 UI 使用）。 */
 export interface ResolvedSongLink {
     /** 实际拿到并可播放的音质（可能因指定音质不可用而被兜底替换） */
     quality: Quality
     /** 本地路径或在线 URL */
     url: string
+    /** 是否为试听片段（本地文件 / 缓存命中恒为 false） */
+    isTrial: boolean
+    /** 试听区间（毫秒）；仅 isTrial 时存在（后续 UI 画锁线/限制进度条用） */
+    trial?: { startMs: number; endMs: number }
+    /** 在线链接有效期（秒）；缺省表示未知/不入缓存 */
+    expiresIn?: number
 }
 
 /** 用户偏好在这里取一次，往下都以值传递 */
@@ -58,8 +64,14 @@ export async function getSongLink(song: leafy.Song, requested?: Quality): Promis
         return fail(reasonText)
     }
 
-    const { quality, url, from } = outcome.source
+    const { quality, url, from, isTrial, trial, expiresIn } = outcome.source
     // 只有本地来源才谈得上「缺失标记」；在线链接不参与这套提示层。
     if (from === 'local' || from === 'fallback') clearFileMissing(url)
-    return ok({ quality, url })
+    return ok({
+        quality,
+        url,
+        isTrial,
+        ...(trial ? { trial } : {}),
+        ...(expiresIn !== undefined ? { expiresIn } : {}),
+    })
 }

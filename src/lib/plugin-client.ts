@@ -27,11 +27,12 @@ import { requestView, setViewCallHandler, pushToView } from '@renderer/lib/plugi
  * 请求信封固定三段：method（方法名）/ params（业务参数）/ config（请求配置）。
  */
 
-/** 服务端结构化响应 */
+/** 服务端结构化响应：内置命令结果在 data，契约命令结果在 results（链式/聚合的 CommandResult[]） */
 interface PluginResponse<T> {
     code: number
     msg?: string
     data?: T
+    results?: T
 }
 
 export interface PluginRequestConfig {
@@ -99,7 +100,7 @@ export const pluginClient = {
                 params: params ?? null,
                 config: config ?? {},
             })
-            if (response?.code === 200) return response.data as T
+            if (response?.code === 200) return (response.results !== undefined ? response.results : response.data) as T
 
             if (response?.code === 500) {
                 if (response.msg === 'launching' && retryOnLaunching && attempt < MAX_LAUNCH_RETRIES) {

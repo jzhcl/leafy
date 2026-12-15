@@ -1,8 +1,7 @@
 import { probeFileAccess } from '@renderer/lib/file'
 import { pluginClient } from '@renderer/lib/plugin-client'
-import { validateLink } from '@renderer/lib/utils'
 import type { FileAccess } from '@shared/types/file'
-import { nearestFirst, supportedQualities } from './resolveQuality'
+import { nearestFirst } from './resolveQuality'
 
 
 /**
@@ -25,8 +24,16 @@ export type ProbeSink = (path: string, access: FileAccess) => void
 
 /** 一条已定档的可用链接 */
 export interface PickedLink {
+    /** 实际交付音质 */
     quality: Quality
+    /** 本地路径或在线 http(s) 地址 */
     url: string
+    /** 是否为试听片段（本地文件恒为 false） */
+    isTrial: boolean
+    /** 试听片段在原曲内的区间（毫秒）；仅 isTrial:true 时存在 */
+    trial?: { startMs: number; endMs: number }
+    /** 在线链接有效期（秒）；缺省 = 宿主不缓存 */
+    expiresIn?: number
 }
 
 /**
@@ -59,13 +66,13 @@ export async function probeLocalFile(
 
     const access = await probeFileAccess(local.path)
     onProbe(local.path, access)
-    if (access === 'ok') return { picked: { quality: targetQuality, url: local.path }, deniedPath: null }
+    if (access === 'ok') return { picked: { quality: targetQuality, url: local.path, isTrial: false }, deniedPath: null }
     return access === 'denied' ? { picked: null, deniedPath: local.path } : NOTHING
 }
 
 /**
- * 步骤④：本地兜底 —— 在线路径全部失败后，从这首歌已下载的本地文件里按「最接近目标音质」挑一个能读的。
- * 只在救场时才用，不参与正常路径。
+ * 步骤④：本地兜底 —— 从这首歌已下载的本地文件里按「最接近目标音质」挑一个能读的。
+ * 在线路径失败、或插件只给到试听链接时使用（本地文件优先于试听）。
  */
 export async function probeLocalFallback(
     song: leafy.Song,
@@ -81,7 +88,7 @@ export async function probeLocalFallback(
         if (!hit?.path) continue
         const access = await probeFileAccess(hit.path)
         onProbe(hit.path, access)
-        if (access === 'ok') return { picked: { quality: q, url: hit.path }, deniedPath: null }
+        if (access === 'ok') return { picked: { quality: q, url: hit.path, isTrial: false }, deniedPath: null }
         // 记下第一个读不了的：全部失败时要拿它出「没权限」的文案，而不是「没链接」
         deniedPath ??= access === 'denied' ? hit.path : null
     }
@@ -89,77 +96,46 @@ export async function probeLocalFallback(
 }
 
 /**
- * 将插件返回的「音质→链接」映射，解析出一条可校验通过的链接。
- * 顺序：目标音质 > 按与目标的接近程度逐级扩散（先降级、后升级）。
- * @returns 命中的 { quality, url }；全部候选都不可用或无候选时返回 null。
- */
-async function resolveFromPluginMap(
-    map: Record<string, unknown>,
-    song: leafy.Song,
-    targetQuality: Quality,
-): Promise<PickedLink | null> {
-    const supported = supportedQualities(song)
-    const candidates = Object.entries(map)
-        .filter(([q]) => supported.includes(q as Quality) && typeof map[q] === 'string')
-        .map(([q, url]) => ({ quality: q as Quality, url: url as string }))
-    if (!candidates.length) return null
-
-    const ordered: PickedLink[] = []
-    for (const q of nearestFirst(targetQuality)) {
-        const hit = candidates.find((c) => c.quality === q)
-        if (hit) ordered.push(hit)
-    }
-
-    for (const c of ordered) {
-        if (await validateLink(c.url)) return c
-    }
-    return null
-}
-
-/**
- * 把插件返回值（字符串 URL / 音质→链接映射 / 其它）解析成一条可用链接。
- * 不抛异常；拿不到就返回具体的失败原因，供上层累积。
- */
-async function pickFromPluginValue(
-    value: unknown,
-    song: leafy.Song,
-    targetQuality: Quality,
-): Promise<{ picked: PickedLink | null; error: string | null }> {
-    if (value == null) return { picked: null, error: `插件【${song.pluginId}】未返回链接数据` }
-
-    if (typeof value === 'string') {
-        // 直接返回 URL 字符串：当作目标音质
-        if (await validateLink(value)) return { picked: { quality: targetQuality, url: value }, error: null }
-        return { picked: null, error: '插件返回的链接校验未通过（可能已失效）' }
-    }
-
-    if (typeof value === 'object') {
-        const picked = await resolveFromPluginMap(value as Record<string, unknown>, song, targetQuality)
-        return { picked, error: picked ? null : '插件未返回可用的播放链接' }
-    }
-
-    return { picked: null, error: '插件返回的链接数据格式无法识别' }
-}
-
-/**
- * 步骤③：向插件请求链接，并解析它的两种契约（字符串 / 音质→链接映射）。
+ * 步骤③：向插件请求链接。
+ *
  * @returns 命中的链接（`picked`）或给用户看的中文失败原因（`error`）
  */
 export async function requestPluginLink(
     song: leafy.Song,
     targetQuality: Quality,
 ): Promise<{ picked: PickedLink | null; error: string | null }> {
-    let value: unknown
+    let results: leafy.Plugin.CommandResult<leafy.Plugin.SongLink>[]
     try {
-        value = await pluginClient.request<unknown>('getSongLink', {
-            pluginId: song.pluginId,
-            pluginSongId: song.pluginSongId,
-            meta: song.meta,
+        results = await pluginClient.request<leafy.Plugin.CommandResult<leafy.Plugin.SongLink>[]>('getSongLink', {
+            song,
             quality: targetQuality,
         })
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err)
         return { picked: null, error: `通过插件【${song.pluginId}】获取链接失败：${reason}` }
     }
-    return pickFromPluginValue(value, song, targetQuality)
+
+    const item = Array.isArray(results)
+        ? (results.find((r) => r.pluginId === song.pluginId) ?? results[0])
+        : undefined
+    if (!item) return { picked: null, error: `插件【${song.pluginId}】未返回链接数据` }
+    if (!item.success) {
+        return { picked: null, error: item.error?.message ?? `插件【${song.pluginId}】未返回可用的播放链接` }
+    }
+
+    const value = item.value
+    if (!value || typeof value.url !== 'string' || !value.url) {
+        return { picked: null, error: `插件【${song.pluginId}】返回的链接数据格式无法识别` }
+    }
+
+    return {
+        picked: {
+            quality: value.quality,
+            url: value.url,
+            isTrial: Boolean(value.isTrial),
+            ...(value.trial ? { trial: value.trial } : {}),
+            ...(value.expiresIn !== undefined ? { expiresIn: value.expiresIn } : {}),
+        },
+        error: null,
+    }
 }

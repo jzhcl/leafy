@@ -1,5 +1,4 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { isFileExists } from '@renderer/lib/file'
 
 /** 供 iframe 文档用的 asset URL：逐段编码、保留目录分隔符 */
 export function toAssetPageUrl(path: string): string {
@@ -18,14 +17,6 @@ export function shuffle<T>(arr: readonly T[]): T[] {
     return a
 }
 
-/**
- * 验证播放链接是否可用：
- * - 本地路径：检查文件是否存在。
- * - 在线链接：发起 HEAD 请求，以实际响应状态过滤 403/404 等不可用链接；
- *   若服务器不支持 HEAD（405），退化为带 Range 的 GET（仅取状态码，不下载 body）。
- *   任意网络层失败或超时均视为不可用。
- * @returns 链接可用返回 true，否则 false。
- */
 /** 判断是否为 http(s) 在线链接（与本地文件路径区分）。 */
 export function isNetworkUrl(url: string): boolean {
     return /^https?:\/\//i.test(url)
@@ -99,30 +90,4 @@ export function fromFileUrl(url?: string): string | null {
     // file:///C:/a.jpg → /C:/a.jpg：Windows 盘符前那一根斜杠要去掉
     if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1)
     return path || null
-}
-
-export async function validateLink(link: string, timeoutMs = 8000): Promise<boolean> {
-    if (!link) return false
-    if (!isNetworkUrl(link)) return await isFileExists(link)
-
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
-    try {
-        const res = await fetch(link, { method: 'HEAD', signal: controller.signal })
-        if (res.ok) return true
-        // 405 表示服务器不支持 HEAD，改用带 Range 的 GET（只取状态码，不读取 body）。
-        if (res.status === 405) {
-            const r2 = await fetch(link, {
-                method: 'GET',
-                headers: { Range: 'bytes=0-0' },
-                signal: controller.signal,
-            })
-            return r2.status === 200 || r2.status === 206
-        }
-        return false
-    } catch {
-        return false
-    } finally {
-        clearTimeout(timer)
-    }
 }

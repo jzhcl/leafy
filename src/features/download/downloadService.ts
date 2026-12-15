@@ -323,6 +323,13 @@ async function prepareOneDownload(song: leafy.Song, quality?: Quality): Promise<
     // 断网 / 链接失效时取不到 → 直接落一条 failed 记录，不抛错中断。
     const linkR = await getSongLink(song, targetQuality)
     if (!isOk(linkR)) return { kind: 'failed-record', record: makeFailedRecord(song, targetQuality, linkR.error) }
+    // 试听片段不能作为完整下载，直接落失败记录
+    if (linkR.value.isTrial) {
+        return {
+            kind: 'failed-record',
+            record: makeFailedRecord(song, targetQuality, '当前仅能获取试听片段，无法下载完整歌曲'),
+        }
+    }
     const actualQuality = linkR.value.quality
 
     // 仅用户显式指定音质且实际不符时报错（自动/优先较高路径放行，按实际音质落库）。

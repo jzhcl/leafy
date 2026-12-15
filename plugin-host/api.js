@@ -454,10 +454,12 @@ register('getSongLink', async (song = {}, quality = 'Standard') => {
     )
 })
 
-register('getSongLyric', async (pluginId, pluginSongId, meta = {}) => {
-    if (!pluginId) return commandError('缺少插件标识')
+register('getSongLyric', async (song = {}) => {
+    if (!song || typeof song !== 'object' || typeof song.pluginId !== 'string' || !song.pluginId) {
+        return commandError('缺少歌曲信息或 pluginId')
+    }
     return commandReply(
-        await resolveChain(pluginId, 'getSongLyric', { pluginSongId, meta }),
+        await resolveChain(song.pluginId, 'getSongLyric', { song }),
     )
 })
 

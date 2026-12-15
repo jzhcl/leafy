@@ -91,18 +91,22 @@ async function fetchLocalLyric(song: leafy.Song): Promise<Partial<leafy.SongLyri
     return null
 }
 
-/** 在线歌曲：向来源插件要歌词。插件侧标记失败时返回 null（当作「这首歌没有歌词」）。 */
+/** 在线歌曲：向来源插件要歌词 */
 async function fetchPluginLyric(song: leafy.Song): Promise<Result<Partial<leafy.SongLyric> | null>> {
-    let payload: PluginLyricPayload
+    let results: leafy.Plugin.CommandResult<PluginLyricPayload>[]
     try {
-        payload = await pluginClient.request<PluginLyricPayload>('getSongLyric', {
-            pluginId: song.pluginId,
-            pluginSongId: song.pluginSongId,
-            meta: song.meta,
+        results = await pluginClient.request<leafy.Plugin.CommandResult<PluginLyricPayload>[]>('getSongLyric', {
+            song,
         })
     } catch (err) {
         return fail(err instanceof Error ? err.message : String(err))
     }
+
+    const item = Array.isArray(results)
+        ? (results.find((r) => r.pluginId === song.pluginId) ?? results[0])
+        : undefined
+    if (!item?.success) return ok(null)
+    const payload = item.value
     if (!payload || payload.success === false) return ok(null)
 
     return ok({

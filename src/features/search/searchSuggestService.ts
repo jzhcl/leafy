@@ -34,19 +34,37 @@ export interface SuggestionGroup {
 
 /**
  * 插件建议命令：
- *  - searchSuggest(keyword) → { items: string[] }
- *  - hotSearch()            → { items: string[] }
- * 两者都只返回纯文本词条，宿主拿到后当作搜索关键词使用。
+ *  - searchSuggest(keyword) → value: { items: string[] }
+ *  - hotSearch()            → value: { items: string[] }
+ * 两者都只返回纯文本词条；渲染侧跨身份合并、过滤非字符串并去重后当作搜索关键词使用。
  */
 type SuggestCommand = 'searchSuggest' | 'hotSearch'
 
+interface RawSuggestResult {
+    items?: unknown
+}
 
 async function fetchPluginSuggestions(command: SuggestCommand, keyword?: string): Promise<string[]> {
     try {
-        const data = command === 'hotSearch'
-            ? await pluginClient.request<leafy.Plugin.SuggestResult>('hotSearch', {})
-            : await pluginClient.request<leafy.Plugin.SuggestResult>('searchSuggest', { keyword: keyword ?? '', scope: 'all' })
-        return (data?.items ?? []).filter((t) => typeof t === 'string' && t.trim())
+        const results = command === 'hotSearch'
+            ? await pluginClient.request<leafy.Plugin.CommandResult<RawSuggestResult>[]>('hotSearch', {})
+            : await pluginClient.request<leafy.Plugin.CommandResult<RawSuggestResult>[]>('searchSuggest', { keyword: keyword ?? '', scope: 'all' })
+        if (!Array.isArray(results)) return []
+
+        const seen = new Set<string>()
+        const items: string[] = []
+        for (const result of results) {
+            if (!result?.success) continue
+            const raw = result.value
+            const list = Array.isArray(raw) ? raw : raw?.items
+            if (!Array.isArray(list)) continue
+            for (const text of list) {
+                if (typeof text !== 'string' || !text.trim() || seen.has(text)) continue
+                seen.add(text)
+                items.push(text)
+            }
+        }
+        return items
     } catch {
         return []
     }
