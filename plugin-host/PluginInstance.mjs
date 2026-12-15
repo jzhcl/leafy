@@ -29,6 +29,8 @@ export class PluginInstance {
         /** ctx.view.handle 注册的 action → handler；页面主动请求时调用 */
         this.viewCallHandlers = new Map()
         this.handle = null
+        /** ctx.storage（含内部 ready / flush），用于激活前解密与停用时冲刷落盘 */
+        this.storage = null
         this.error = null
         /** 并发激活去重：同一实例同时被多条链/聚合调用时共用同一次 setup，避免重复注册命令 */
         this.activating = null
@@ -158,6 +160,8 @@ export class PluginInstance {
                     handle: (action, handler) => this.registerViewHandler(action, handler),
                 },
             })
+            this.storage = ctx.storage
+            await ctx.storage.ready()
             const handle = await withTimeout(mod.setup(ctx), SETUP_TIMEOUT, `插件 ${this.id} setup`)
             if (handle != null && typeof handle !== 'object') {
                 throw new PluginError(ErrorCode.Activate, `插件 ${this.id} 的 setup 必须返回对象或 undefined`)
@@ -209,6 +213,14 @@ export class PluginInstance {
                 this.logger.warn(`插件 ${this.id} dispose 出错`, err)
             }
         }
+        if (this.storage?.flush) {
+            try {
+                await this.storage.flush()
+            } catch (err) {
+                this.logger.warn(`插件 ${this.id} 存储落盘失败`, err)
+            }
+        }
+        this.storage = null
         this.commands.clear()
         this.providers.length = 0
         this.viewOpenHandlers.length = 0

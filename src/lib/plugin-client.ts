@@ -4,6 +4,7 @@ import { rlog } from '@renderer/lib/log'
 import { message as appMessage } from '@renderer/lib/message'
 import type { MessageType } from '@renderer/store/messageStore'
 import { invokeSdk } from '@renderer/lib/plugin/sdkBridge'
+import { decryptForPlugin, encryptForPlugin } from '@renderer/lib/plugin/storageCrypto'
 import { requestView, setViewCallHandler, pushToView } from '@renderer/lib/plugin/viewBridge'
 
 /**
@@ -152,6 +153,27 @@ pluginClient.handle('ctx:message', (params) => {
 pluginClient.handle('sdk:invoke', (params) => {
     const { method, args } = (params ?? {}) as { method?: string; args?: unknown[] }
     return invokeSdk(String(method ?? ''), Array.isArray(args) ? args : [])
+})
+
+/** ctx.storage 落盘加解密：密钥与 AES-GCM 都在渲染进程执行 */
+pluginClient.handle('storage:crypto', async (params) => {
+    const { action, pluginId, data } = (params ?? {}) as {
+        action?: string; pluginId?: string; data?: string
+    }
+    if (typeof pluginId !== 'string' || !pluginId || typeof data !== 'string') {
+        return { success: false, error: '存储加解密参数无效' }
+    }
+    try {
+        if (action === 'encrypt') {
+            return { success: true, value: await encryptForPlugin(pluginId, data) }
+        }
+        if (action === 'decrypt') {
+            return { success: true, value: await decryptForPlugin(pluginId, data) }
+        }
+        return { success: false, error: '未知的存储加密操作' }
+    } catch (err) {
+        return { success: false, error: errorText(err) }
+    }
 })
 
 /** ctx.view.request：后端请求页面，viewBridge 转发并等页面回执 */

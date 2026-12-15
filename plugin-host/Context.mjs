@@ -45,41 +45,133 @@ export class Logger {
     debug(...args) { this.write('DEBUG', ...args) }
 }
 
-/** 插件私有 storage：按 dataDir 落盘的本地键值文件。 */
-function createStorage(dir) {
-    const file = join(dir, 'storage.json')
-    let cache
-    let loaded = false
+const STORAGE_FORMAT = 'leafy-encrypted-storage'
+const STORAGE_VERSION = 1
+const STORAGE_CRYPTO_RETRIES = 2
 
-    function read() {
-        if (loaded) return cache
-        loaded = true
-        try {
-            cache = JSON.parse(readFileSync(file, 'utf8'))
-            if (!cache || typeof cache !== 'object' || Array.isArray(cache)) cache = {}
-        } catch {
-            cache = {}
+/**
+ * 插件存储加解密由渲染进程执行，这里只经推送桥收发 base64。
+ * 失败重试一次，避开主窗推送监听刚注册的窗口。
+ */
+async function storageCrypto(action, pluginId, data) {
+    let lastError = ''
+    for (let attempt = 0; attempt < STORAGE_CRYPTO_RETRIES; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 300))
+        const reply = await pushToHost('storage:crypto', { action, pluginId, data })
+        if (!reply?.ok) {
+            lastError = String(reply?.error ?? '渲染端未响应')
+            continue
         }
-        return cache
+        const out = reply.result
+        if (out && typeof out === 'object' && out.success === true && typeof out.value === 'string') {
+            return out.value
+        }
+        throw new Error(String(out?.error ?? '渲染端存储加解密失败'))
     }
-
-    function commit() {
-        mkdirSync(dir, { recursive: true })
-        const tmp = `${file}.${process.pid}.tmp`
-        writeFileSync(tmp, JSON.stringify(cache, null, 2) + '\n', 'utf8')
-        renameSync(tmp, file)
-    }
-
-    return {
-        get: (key) => read()[key],
-        set: (key, value) => { read()[key] = value; commit() },
-        delete: (key) => { const data = read(); delete data[key]; commit() },
-        keys: () => Object.keys(read()),
-    }
+    throw new Error(`渲染端未响应存储${action === 'encrypt' ? '加密' : '解密'}：${lastError}`)
 }
 
 /**
- * 插件私有数据读写（JSON 文件，落在插件私有数据目录）。
+ * 插件私有 storage：storage.json 是加密信封，明文只在内存。
+ * 读取在 ready() 时解密；写入经渲染端加密并串行落盘，flush() 等全部完成。
+ */
+function createStorage(dir, pluginId) {
+    const file = join(dir, 'storage.json')
+    let cache = null
+    let readyPromise = null
+    let dirty = false
+    let persisting = null
+    let writeError = null
+
+    async function load() {
+        let raw
+        try {
+            raw = readFileSync(file, 'utf8')
+        } catch (err) {
+            if (err?.code === 'ENOENT') { cache = {}; return }
+            throw err
+        }
+        let envelope
+        try { envelope = JSON.parse(raw) } catch { envelope = null }
+        if (
+            !envelope || typeof envelope !== 'object' ||
+            envelope.format !== STORAGE_FORMAT || envelope.version !== STORAGE_VERSION ||
+            typeof envelope.data !== 'string'
+        ) {
+            throw new Error('插件存储文件格式不受支持（不迁移旧明文数据，请清空该插件数据目录后重新登录）')
+        }
+        const json = await storageCrypto('decrypt', pluginId, envelope.data)
+        let parsed
+        try { parsed = JSON.parse(json) } catch { parsed = null }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('插件存储解密结果无效')
+        }
+        cache = parsed
+    }
+
+    function ready() {
+        if (!readyPromise) readyPromise = load()
+        return readyPromise
+    }
+
+    function ensureReady() {
+        if (!cache) throw new Error('插件存储尚未就绪')
+    }
+
+    function wakePersist() {
+        dirty = true
+        if (persisting) return
+        persisting = (async () => {
+            while (dirty) {
+                dirty = false
+                const snapshot = JSON.stringify(cache)
+                try {
+                    const data = await storageCrypto('encrypt', pluginId, snapshot)
+                    mkdirSync(dir, { recursive: true })
+                    const tmp = `${file}.${process.pid}.tmp`
+                    writeFileSync(
+                        tmp,
+                        JSON.stringify({ format: STORAGE_FORMAT, version: STORAGE_VERSION, data }) + '\n',
+                        'utf8',
+                    )
+                    renameSync(tmp, file)
+                    writeError = null
+                } catch (err) {
+                    writeError = err
+                }
+            }
+        })().finally(() => { persisting = null })
+    }
+
+    async function flush() {
+        while (persisting) await persisting
+        if (writeError) {
+            const err = writeError
+            writeError = null
+            throw err
+        }
+    }
+
+    const storage = {
+        get: (key) => { ensureReady(); return cache[key] },
+        set: (key, value) => { ensureReady(); cache[key] = value; wakePersist() },
+        delete: (key) => {
+            ensureReady()
+            if (key in cache) { delete cache[key]; wakePersist() }
+        },
+        keys: () => { ensureReady(); return Object.keys(cache) },
+    }
+    Object.defineProperties(storage, {
+        ready: { value: ready },
+        flush: { value: flush },
+    })
+    // 尽早启动加载：文件不存在时同步置空，后续 ready() 复用同一 Promise
+    ready().catch(() => {})
+    return storage
+}
+
+/**
+ * 插件私有数据读写。
  * @typedef {object} PluginStorage
  * @property {<T>(key: string) => T | undefined} get
  * @property {(key: string, value: any) => void} set
@@ -184,7 +276,7 @@ export function createContext({ descriptor, dataDir, logger, registerCommand, re
         getInstalledPlugins,
         registerCommand,
         registerProvider,
-        storage: createStorage(dataDirPath),
+        storage: createStorage(dataDirPath, descriptor.id),
         logger: logger.child(descriptor.id),
         message: Object.freeze({
             info: sendMessage('info'),
