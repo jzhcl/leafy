@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pushFireAndForget, pushToHost } from './transport.mjs'
+import { contractErrors } from './errors.mjs'
 
 const LEVELS = new Set(['INFO', 'WARN', 'ERROR', 'DEBUG'])
 
@@ -112,6 +113,7 @@ function createStorage(dir) {
 /**
  * 业务能力；跨进程调用统一返回 Result<T>。
  * @typedef {object} PluginSDK
+ * @property {object} errors 预置契约错误类（new 后 throw）：BadRequest / RequireLoginError / RequireVIPError / NetworkError / UnavailableError
  * @property {(song: leafy.Plugin.Song) => Promise<Result<string>>} createSong
  * @property {(playlist: leafy.Plugin.Playlist) => Promise<Result<string>>} createPlaylist
  * @property {(playlistId: string, songIds: string[]) => Promise<Result<boolean>>} addSongsToPlaylist
@@ -191,6 +193,8 @@ export function createContext({ descriptor, dataDir, logger, registerCommand, re
             error: sendMessage('error'),
         }),
         sdk: Object.freeze({
+            // 预置契约错误类；插件直接 new 后 throw
+            errors: contractErrors,
             // pluginId 可省
             createSong: (song) => invoke('createSong')(
                 song && typeof song === 'object' && song.pluginId === undefined

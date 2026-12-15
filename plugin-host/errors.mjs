@@ -40,7 +40,57 @@ export function asPluginError(err, code = ErrorCode.Internal) {
     return new PluginError(code, message || '未知错误')
 }
 
-/** 所有第三方代码调用都带上限，防止一个插件卡死整个进程。 */
+/** 预置契约错误类：message 是用户提示文案，code 是类型标注 */
+export class BadRequest extends Error {
+    constructor(message = '请求参数不合法') {
+        super(message)
+        this.name = 'BadRequest'
+        this.code = 'bad-request'
+    }
+}
+
+export class RequireLoginError extends Error {
+    constructor(message = '需要登录后才能继续') {
+        super(message)
+        this.name = 'RequireLoginError'
+        this.code = 'login-required'
+    }
+}
+
+export class RequireVIPError extends Error {
+    constructor(message = '需要会员权限才能播放') {
+        super(message)
+        this.name = 'RequireVIPError'
+        this.code = 'vip-required'
+    }
+}
+
+export class NetworkError extends Error {
+    constructor(message = '网络请求失败') {
+        super(message)
+        this.name = 'NetworkError'
+        this.code = 'network'
+    }
+}
+
+export class UnavailableError extends Error {
+    constructor(message = '资源不可用') {
+        super(message)
+        this.name = 'UnavailableError'
+        this.code = 'unavailable'
+    }
+}
+
+/** 通过 ctx.sdk.errors 暴露给插件的预置错误类集合 */
+export const contractErrors = Object.freeze({
+    BadRequest,
+    RequireLoginError,
+    RequireVIPError,
+    NetworkError,
+    UnavailableError,
+})
+
+/** 所有第三方代码调用都带上限，防止一个插件卡死整个进程 */
 export function withTimeout(task, ms, label) {
     let timer
     const limit = new Promise((_, reject) => {

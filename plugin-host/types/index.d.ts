@@ -209,8 +209,8 @@ declare namespace leafy {
         /**
          * 错误对象（插件进程统一生成）。
          *
-         * - failure：来自插件 handler throw。code 是可选标注（约定值如 bad-request /
-         *   unavailable / login-required / vip-required / network；预置错误类暂不提供，
+         * - failure：来自插件 handler throw。code 是可选标注（预置错误类通过 ctx.sdk.errors
+         *   提供：bad-request / unavailable / login-required / vip-required / network；
          *   普通 Error 无 code），message 直接作为用户提示文案。
          * - error：调用层生成。code 为 'timeout' | 'internal'，message 为诊断信息。
          */
