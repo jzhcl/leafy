@@ -79,8 +79,147 @@ declare namespace leafy {
             meta?: { [property: string]: unknown }
         }
 
-        /** getSongLink 的结果：直链、无结果、或 音质→链接 映射 */
-        type SongLink = string | null | { [quality: string]: string }
+        /** getSongLink 成功时插件返回的业务数据 */
+        interface SongLink {
+            /**
+             * 链接是否为试听片段。
+             * 为 true 时 trial 应给出区间；
+             * 进度条/歌词限制范围等 UI 以后依赖 trial。
+             */
+            isTrial: boolean
+            /**
+             * 试听片段在原曲内的区间（毫秒，从 0 起算）。
+             * 仅 isTrial:true 时存在。
+             */
+            trial?: {
+                /** 试听起始时间（毫秒，相对原曲开头） */
+                startMs: number
+                /** 试听结束时间（毫秒，相对原曲开头） */
+                endMs: number
+            }
+            /**
+             * 实际交付音质。
+             * 例如请求 SQ 但上游降级返回 128k，则应写 'Standard'。
+             */
+            quality: Quality
+            /**
+             * 链接有效期（秒，从本次响应生成时刻起算）。
+             * 缺省 = 宿主不缓存该链接；宿主按此设置缓存 TTL。
+             */
+            expiresIn?: number
+            /** 可直接播放的 http(s) 绝对地址（不允许本地路径） */
+            url: string
+        }
+
+        /**
+         * 契约命令（search / searchSuggest / hotSearch / getSongLink / getSongLyric）
+         * 的插件进程响应信封。`__` 前缀内置命令不使用此形状（仍为 { code, msg, data }）。
+         *
+         * 链式与聚合：
+         *  - 每条契约命令对「某个插件身份」都按链执行：provider 增强（priority 降序）→ target 自身；
+         *  - 聚合命令（search / searchSuggest / hotSearch）对每个可服务的插件身份各跑一条链，
+         *    results 每项对应一个身份（顺序按 pluginId 升序）；
+         *  - 指名命令（getSongLink / getSongLyric）只对一个身份执行，results 长度为 1；
+         *  - 请求级失败（未知方法 / 没有可用插件 / 没有能处理此命令的插件）code=400 且 results=[]。
+         */
+        interface CommandResponse<T = unknown> {
+            /** 200 = 已分发执行（单个插件身份失败仍为 200，体现在 CommandResult.success）；400 = 请求级失败 */
+            code: 200 | 400
+            /** 响应消息：200 固定为 'Success'；400 为失败原因 */
+            msg: string
+            /** 每个可服务的插件身份一项；200 时为数组（可能每项 success:false），400 时为空数组 */
+            results: CommandResult<T>[]
+        }
+
+        /**
+         * 某个插件身份 × 某条契约命令 的最终结果（CommandResponse.results 的一项）。
+         * pluginId 是命令归属的插件身份（宿主分配到的那个），不一定实际应答；
+         * 实际执行方见 trace.attempts[trace.picked].pluginId。
+         */
+        interface CommandResult<T = unknown> {
+            /** 命令归属的插件 id（聚合时即该插件身份；不一定是实际应答方） */
+            pluginId: string
+            /** 是否得到可用结果，恒等于 trace.picked !== null */
+            success: boolean
+            /** 仅 success:true 时存在：被采纳尝试（trace.picked）的原始返回值 */
+            value?: T
+            /**
+             * 仅 success:false 时存在：失败依据尝试的错误。
+             * 失败依据 = 按计划顺序最后一个被实际执行且未成功的 attempt（target 存在时通常就是它）。
+             */
+            error?: CommandError
+            /**
+             * 本次命令的执行链：计划全集（含 skipped / not-attempted）+ 最终采纳下标。
+             *
+             * 即使渲染端当前暂不消费，也必须保留并随响应返回：用于以后插件设置页展示
+             * provider 健康度 / 调用链可视化，不要按「无消费方」清理。
+             */
+            trace: CommandTrace
+        }
+
+        /** 一次插件命令执行的完整链路（计划中的全部企图 + 最终采纳项） */
+        interface CommandTrace {
+            /**
+             * 计划中的全部企图（不是只记录实际试过的）：
+             *  - 短路后未轮到的项保留为 not-attempted；
+             *  - 执行前即可确定不可用的项保留为 skipped。
+             *
+             * 顺序：priority 降序 → 同 priority 时 provider 先于 target → 同为 provider 按 pluginId 升序。
+             */
+            attempts: CommandAttempt[]
+            /**
+             * 最终采纳项在 attempts 中的下标；无可用结果时为 null。
+             * 非 null 时必指向 status:'success' 的项；对应值即 CommandResult.value。
+             */
+            picked: number | null
+        }
+
+        /**
+         * 计划中的一次企图（某插件身份的一条命令，实际可能由 provider 或 target 执行）。
+         *
+         * status 判定：
+         *  - success       handler 正常返回（结果可用；不代表被采纳，看 trace.picked）
+         *  - failure       插件 handler 主动 throw（普通 Error 或带 code 标注的错误）
+         *  - error         调用层错误：超时、激活失败、provider 未注册 handler 等
+         *  - skipped       按配置/状态有意不调用（插件被禁用、增强开关关闭等）
+         *  - not-attempted 本来可参与，但前序已短路，未轮到
+         */
+        interface CommandAttempt {
+            /** 该企图实际执行的插件 id（provider 是提供者插件 id；target 是归属插件 id） */
+            pluginId: string
+            /** provider = 外派增强；target = 归属插件自己处理 */
+            kind: 'provider' | 'target'
+            /** 优先级（越大越先），默认 0 */
+            priority: number
+            /** 该企图的状态（见接口注释） */
+            status: 'success' | 'failure' | 'error' | 'skipped' | 'not-attempted'
+            /**
+             * 仅 skipped / not-attempted 存在：跳过或未轮到的原因。
+             * 例如「该增强已被禁用」「提供者插件已被禁用」「前序已短路」。
+             */
+            detail?: string
+            /** 仅 failure / error 存在：错误标注 + 信息 */
+            error?: CommandError
+            /** 实际调用耗时（毫秒）；skipped / not-attempted 不存在 */
+            durationMs?: number
+            /** 仅 success 存在：该次调用 handler 的原始返回值 */
+            result?: unknown
+        }
+
+        /**
+         * 错误对象（插件进程统一生成）。
+         *
+         * - failure：来自插件 handler throw。code 是可选标注（约定值如 bad-request /
+         *   unavailable / login-required / vip-required / network；预置错误类暂不提供，
+         *   普通 Error 无 code），message 直接作为用户提示文案。
+         * - error：调用层生成。code 为 'timeout' | 'internal'，message 为诊断信息。
+         */
+        interface CommandError {
+            /** 错误类型标注（可选）；普通 Error 或无法标注时省略该字段 */
+            code?: string
+            /** 用户可读文案（failure）或诊断信息（error） */
+            message: string
+        }
 
         /** searchSuggest / hotSearch 的响应 */
         interface SuggestResult {

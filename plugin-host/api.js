@@ -4,11 +4,12 @@
  * 契约：
  *  - 内置命令一律 `__` 前缀；反向推送一律 `host:` 前缀。
  *  - 请求体是对象，键名 = handler 形参名，默认值在形参上声明；`config` 形参取信封顶层。
- *  - 响应 { code: 200, msg, data } / { code: 400, msg }。
+ *  - 内置命令响应 { code: 200, msg, data } / { code: 400, msg }；
+ *    契约命令响应 { code: 200, msg, results } / { code: 400, msg, results: [] }。
  *  - 清单变更类命令经 register 包装，成功后自动推一次 host:snapshot 全量数据。
  *
- * 类型：对外 data 形状统一定义在
- * plugin-host/types/index.d.ts 的 leafy.Plugin 命名空间；本文件不重复字段定义。
+ * 类型：对外响应形状统一定义在 plugin-host/types/index.d.ts 的 leafy.Plugin 命名空间；
+ * 本文件不重复字段定义。
  */
 import { join, resolve, sep } from 'node:path'
 import { rm } from 'node:fs/promises'
@@ -35,7 +36,7 @@ const runtimeKind = (() => {
 
 // ---------------------------------------------------------------- 响应构造
 
-/** 统一响应形状；data 为 undefined 时不带该字段。 */
+/** 统一响应形状；data 为 undefined 时不带该字段。内置命令沿用此形状。 */
 export function buildResponse(code, msg, data) {
     const out = { code, msg }
     if (data !== undefined) out.data = data
@@ -50,9 +51,22 @@ export function error(msg, code = 400) {
     return buildResponse(code, msg)
 }
 
+/**
+ * 契约命令成功信封：{ code: 200, msg, results }。
+ * 与内置命令的 data 不同，结果始终是「每个可服务插件身份一项」的数组。
+ */
+export function commandSuccess(results, msg = 'Success') {
+    return { code: 200, msg, results }
+}
+
+/** 契约命令请求级失败信封：{ code: 400, msg, results: [] }。 */
+export function commandError(msg) {
+    return { code: 400, msg, results: [] }
+}
+
 /** 业务异常 → 结构化失败；由组合根注入 server，供 404 与 handler 抛错共用。 */
 export function errorResponse(err) {
-    return error(asPluginError(err).message)
+    return commandError(asPluginError(err).message)
 }
 
 // ---------------------------------------------------------------- 反向推送
@@ -104,106 +118,306 @@ const register = (method, func) => {
 
 // ---------------------------------------------------------------- 业务编排
 
-/** 命令是否启用：descriptor 里已内联成 enable */
-const commandOn = (p, command) => p.commands?.find((c) => c.command === command)?.enable !== false
+/** 宿主音质档位从低到高（getSongLink 完整链接仲裁用）。 */
+const QUALITY_ORDER = ['Standard', 'HQ', 'SQ', 'Hi-Res', 'Master']
+const qualityRank = (q) => QUALITY_ORDER.indexOf(q)
 
-/** 插件 / 命令被禁用时，请求直接失败（由宿主决定如何提示）。 */
-async function requireEnabled(descriptor, command) {
-    if (descriptor.state !== 'enabled') {
-        throw new PluginError(ErrorCode.Disabled, `插件 ${descriptor.id} 已${descriptor.state === 'error' ? '异常' : '禁用'}`)
+/** descriptor 是否处于启用态（被用户禁用才是 disabled；运行时 error 仍算启用，尝试会得到 error）。 */
+const isPluginUsable = (p) => p.state !== 'disabled'
+
+/** 某插件声明的命令（含被禁用的声明）；未声明返回 null。 */
+const commandDeclOf = (p, command) => (p.commands ?? []).find((c) => c.command === command) ?? null
+
+/** 某插件为 receiverId 的 command 声明的 provider（含被禁用的声明）。 */
+const providerDeclsOf = (p, receiverId, command) =>
+    (p.providers ?? []).filter((pr) => pr.toPluginId === receiverId && pr.command === command)
+
+/**
+ * 某插件身份能否处理某条契约命令（决定它是否进入 results）：
+ *  - 插件被禁用 → 否；
+ *  - 插件声明了该命令但该命令被禁用 → 否（任何增强也不能绕过）；
+ *  - 插件未声明该命令、但有启用插件的启用 provider 为其提供该命令 → 是（算它的能力）；
+ *  - 否则看插件自己是否声明并启用了该命令。
+ */
+function canServeCommand(all, receiver, command) {
+    if (!isPluginUsable(receiver)) return false
+    const decl = commandDeclOf(receiver, command)
+    if (decl && decl.enable === false) return false
+    if (decl) return true
+    return all.some(
+        (p) =>
+            isPluginUsable(p) &&
+            providerDeclsOf(p, receiver.id, command).some((pr) => pr.enable !== false),
+    )
+}
+
+/**
+ * 构建某插件身份的命令链计划（attempts 的全集）。
+ * 顺序：priority 降序 → 同 priority 时 provider 先于 target → 同 kind 按 pluginId 升序。
+ * 当前声明里的 provider / target 优先级均为 0；字段预留给以后自定义执行顺序。
+ */
+function planAttempts(all, receiver, command) {
+    const planned = []
+    for (const q of all) {
+        for (const pr of providerDeclsOf(q, receiver.id, command)) {
+            planned.push({
+                pluginId: q.id,
+                kind: 'provider',
+                priority: 0,
+                descriptor: q,
+                providerDecl: pr,
+            })
+        }
     }
-    if (command && !commandOn(descriptor, command)) {
-        throw new PluginError(ErrorCode.Disabled, `插件 ${descriptor.id} 的 ${command} 命令已禁用`)
+    if (commandDeclOf(receiver, command)) {
+        planned.push({ pluginId: receiver.id, kind: 'target', priority: 0, descriptor: receiver })
+    }
+    const kindOrder = (a) => (a.kind === 'provider' ? 0 : 1)
+    planned.sort(
+        (a, b) =>
+            b.priority - a.priority ||
+            kindOrder(a) - kindOrder(b) ||
+            a.pluginId.localeCompare(b.pluginId),
+    )
+    return planned
+}
+
+/** 执行前即可确定不参与的企图 → skipped；null 表示需要实际尝试。 */
+function preSkippedAttempt(item) {
+    const base = { pluginId: item.pluginId, kind: item.kind, priority: item.priority }
+    if (item.kind === 'provider') {
+        if (item.descriptor.state === 'disabled') {
+            return { ...base, status: 'skipped', detail: '提供者插件已被禁用' }
+        }
+        if (item.providerDecl?.enable === false) {
+            return { ...base, status: 'skipped', detail: '该增强已被禁用' }
+        }
+    }
+    return null
+}
+
+/** 任意抛出物 → CommandError（保留可选 code 标注，message 清理并截断）。 */
+function toCommandError(err) {
+    let raw = ''
+    try {
+        raw = String(err?.message ?? err ?? '')
+    } catch {
+        raw = ''
+    }
+    const message = raw.replace(/\s+/g, ' ').trim().slice(0, 500) || '未知错误'
+    const code = typeof err?.code === 'string' && err.code ? err.code : undefined
+    return code ? { code, message } : { message }
+}
+
+/** 调用层 PluginError（超时 / 激活失败等）→ CommandError。 */
+function invocationError(err) {
+    const code = err instanceof PluginError && err.code === ErrorCode.Timeout ? 'timeout' : 'internal'
+    const message = String(err?.message ?? err).replace(/\s+/g, ' ').trim().slice(0, 500) || '调用失败'
+    return { code, message }
+}
+
+/**
+ * 执行一次实际企图。
+ * 正常返回 = success；handler throw = failure（保留错误 code 标注）；调用层错误 = error。
+ */
+async function executeAttempt(receiver, command, args, item) {
+    const skipped = preSkippedAttempt(item)
+    if (skipped) return skipped
+
+    const base = { pluginId: item.pluginId, kind: item.kind, priority: item.priority }
+    const started = Date.now()
+    const elapsed = () => Date.now() - started
+    try {
+        if (item.kind === 'provider') {
+            const instance = await plugins.instanceFor(item.descriptor)
+            await instance.activate()
+            const registered = instance.providers.find(
+                (p) => p.targetPluginId === receiver.id && p.command === command,
+            )
+            if (!registered) {
+                const message = `插件 ${item.pluginId} 未注册 ${receiver.id}:${command} 的增强`
+                return { ...base, status: 'error', error: { code: 'internal', message }, durationMs: elapsed() }
+            }
+            const result = await withTimeout(
+                Promise.resolve().then(() => registered.handler(args)),
+                PROVIDER_TIMEOUT,
+                `${item.pluginId}:${command}`,
+            )
+            return { ...base, status: 'success', durationMs: elapsed(), result }
+        }
+
+        const instance = await plugins.instanceFor(item.descriptor)
+        const result = await instance.invoke(command, args)
+        return { ...base, status: 'success', durationMs: elapsed(), result }
+    } catch (err) {
+        const isInvocation = err instanceof PluginError
+        const error = isInvocation ? invocationError(err) : toCommandError(err)
+        if (isInvocation) plugins.logger.warn(`插件 ${item.pluginId} 调用 ${command} 出错`, err)
+        return {
+            ...base,
+            status: isInvocation ? 'error' : 'failure',
+            error,
+            durationMs: elapsed(),
+        }
     }
 }
 
-/** 聚合：返回各插件原始结果，失败项带 error，渲染端自己合并。 */
+/** 短路后未执行项：可提前确定不可用的仍记 skipped，其余记 not-attempted。 */
+function unreachedAttempt(item) {
+    const skipped = preSkippedAttempt(item)
+    if (skipped) return skipped
+    return {
+        pluginId: item.pluginId,
+        kind: item.kind,
+        priority: item.priority,
+        status: 'not-attempted',
+        detail: '前序已短路',
+    }
+}
+
+/** 组装单个插件身份的最终结果。 */
+function buildCommandResult(pluginId, attempts, picked) {
+    const result = { pluginId, success: picked !== null }
+    if (picked !== null) {
+        result.value = attempts[picked].result
+    } else {
+        // 失败依据：按计划顺序最后一个被实际执行且未成功的 attempt
+        let basis = null
+        for (const a of attempts) {
+            if (a && (a.status === 'failure' || a.status === 'error')) basis = a
+        }
+        if (basis?.error) {
+            result.error = { ...basis.error }
+        } else {
+            const message = `${pluginId} 未返回可用结果`
+            result.error = { message }
+        }
+    }
+    result.trace = { attempts, picked }
+    return result
+}
+
+/**
+ * 链决策器接口（runChain 的外部决策逻辑）：
+ *
+ *  - init(): 为该条链创建独立的决策状态（runChain 不解读其内容）；
+ *  - onSuccess(state, { index, attempt }): 每次出现 status:'success' 的尝试后调用；
+ *    可更新 state；返回 { stop: true } 表示立即短路（后续计划项记为 unreached）；
+ *  - pick(state): 全部计划项走完（或短路后）时返回最终采纳的 attempts 下标；
+ *    返回 null 表示无可用结果。runChain 会校验下标必须指向 success，非法值按 null 处理。
+ *
+ * 默认策略：首个 success 即采纳并短路。
+ */
+const FIRST_SUCCESS_POLICY = {
+    init: () => ({ picked: null }),
+    onSuccess(state, { index }) {
+        state.picked = index
+        return { stop: true }
+    },
+    pick: (state) => state.picked,
+}
+
+/**
+ * getSongLink 的选档决策器：
+ *  - 完整 > 试听；完整之间档位越高越好（同档保留先到）；试听之间保留先到；
+ *  - 遇到「完整 && 档位 >= 请求档位」立即短路；
+ *  - 未短路时采纳保留的 best。
+ */
+function createSongLinkPolicy(requestedQuality) {
+    return {
+        init: () => ({ best: null }),
+        onSuccess(state, { index, attempt }) {
+            const value = attempt.result
+            if (!value || typeof value !== 'object') return {}
+            const isTrial = Boolean(value.isTrial)
+            const quality = value.quality
+            const current = { index, quality, isTrial }
+            const { best } = state
+            const better =
+                !best ||
+                (best.isTrial && !isTrial) ||
+                (!best.isTrial && !isTrial && qualityRank(quality) > qualityRank(best.quality))
+            if (better) state.best = current
+            if (!isTrial && qualityRank(quality) >= qualityRank(requestedQuality)) {
+                state.best = current
+                return { stop: true }
+            }
+            return {}
+        },
+        pick: (state) => state.best?.index ?? null,
+    }
+}
+
+/**
+ * 执行某插件身份的一条命令链。
+ * 只负责：按计划顺序执行 attempts、收集结果、短路后补齐 unreached、组装 CommandResult。
+ * 「成功尝试如何比较、何时短路、最终采纳哪一项」全部交给外部传入的 policy。
+ */
+async function runChain(all, receiver, command, args, policy = FIRST_SUCCESS_POLICY) {
+    const plan = planAttempts(all, receiver, command)
+    const attempts = new Array(plan.length).fill(null)
+    const state = policy.init()
+
+    for (let i = 0; i < plan.length; i++) {
+        const attempt = await executeAttempt(receiver, command, args, plan[i])
+        attempts[i] = attempt
+        if (attempt.status !== 'success') continue
+        const decision = policy.onSuccess(state, { index: i, attempt }) ?? {}
+        if (decision.stop) {
+            for (let j = i + 1; j < plan.length; j++) attempts[j] = unreachedAttempt(plan[j])
+            break
+        }
+    }
+
+    const candidate = policy.pick(state)
+    const picked = Number.isInteger(candidate) && attempts[candidate]?.status === 'success'
+        ? candidate
+        : null
+    return buildCommandResult(receiver.id, attempts, picked)
+}
+
+/** 是否有可用插件（零安装或全部被禁用 → 无）。 */
+function hasUsablePlugin(all) {
+    return all.some((p) => p.state !== 'disabled')
+}
+
+/** 聚合命令的接收者：所有可服务该命令的插件身份，可被 scope 限定单个 pluginId。 */
+function selectReceivers(all, command, scope) {
+    const eligible = all.filter((p) => canServeCommand(all, p, command))
+    if (scope === undefined || scope === null || scope === 'all') return eligible
+    return eligible.filter((p) => p.id === scope)
+}
+
+/**
+ * 聚合：对每个可服务的插件身份各跑一条链。
+ * 返回 { failure } 或 { results }（results 顺序按 pluginId 升序，discover 已排序）。
+ */
 async function aggregate(scope, command, args) {
     const all = await plugins.discover()
-    let targets
-
-    if (scope === 'all' || scope === undefined || scope === null) {
-        targets = all.filter((p) =>
-            p.state === 'enabled' &&
-            p.commands.some((c) => c.command === command) &&
-            commandOn(p, command),
-        )
-    } else {
-        const p = all.find((x) => x.id === scope)
-        if (!p) throw new PluginError(ErrorCode.NoPlugin, `插件 ${scope} 不存在`)
-        await requireEnabled(p, command)
-        targets = [p]
-    }
-
-    return Promise.all(targets.map(async (p) => {
-        try {
-            const instance = await plugins.instanceFor(p)
-            return { pluginId: p.id, name: p.name ?? p.id, result: await instance.invoke(command, args) }
-        } catch (err) {
-            return { pluginId: p.id, name: p.name ?? p.id, error: String(err?.message ?? err).slice(0, 300) }
-        }
-    }))
+    if (!hasUsablePlugin(all)) return { failure: '没有可用插件' }
+    const receivers = selectReceivers(all, command, scope)
+    if (receivers.length === 0) return { failure: '没有能处理此命令的插件' }
+    const results = await Promise.all(
+        receivers.map((receiver) => runChain(all, receiver, command, args)),
+    )
+    return { results }
 }
 
-function collectSuggestItems(scoped) {
-    const seen = new Set()
-    const items = []
-    for (const entry of scoped) {
-        if (entry.error || !entry.result) continue
-        const raw = entry.result
-        const list = Array.isArray(raw) ? raw : raw.success === false ? [] : raw.items
-        if (!Array.isArray(list)) continue
-        for (const text of list) {
-            if (typeof text !== 'string' || !text.trim() || seen.has(text)) continue
-            seen.add(text)
-            items.push(text)
-        }
-    }
-    return items
-}
-
-/** 链解析：provider 按 priority 降序试，第一个成功即返回；全败后回退原命令。 */
-async function resolveChain(pluginId, command, args) {
-    const target = await plugins.find(pluginId)
-    await requireEnabled(target, null)
-
+/** 指名命令：只对指定插件身份跑一条链（policy 缺省为首个 success 即短路）。 */
+async function resolveChain(pluginId, command, args, policy) {
     const all = await plugins.discover()
-    const candidates = []
-
-    for (const p of all) {
-        if (p.state !== 'enabled') continue
-        const declares = p.providers.some((item) =>
-            item.toPluginId === pluginId && item?.command === command,
-        )
-        if (!declares) continue
-        const key = providerKey(p.id, pluginId, command)
-        if (p.providers.find((item) => item.toPluginId === pluginId && item.command === command)?.enable === false) continue
-
-        try {
-            const instance = await plugins.instanceFor(p)
-            await instance.activate()
-            for (const provider of instance.providers) {
-                if (provider.targetPluginId === pluginId && provider.command === command) {
-                    candidates.push(provider)
-                }
-            }
-        } catch (err) {
-            plugins.logger.warn(`provider ${p.id} 激活失败`, err)
-        }
+    if (!hasUsablePlugin(all)) return { failure: '没有可用插件' }
+    const receiver = all.find((p) => p.id === pluginId)
+    if (!receiver || !canServeCommand(all, receiver, command)) {
+        return { failure: '没有能处理此命令的插件' }
     }
-    candidates.sort((a, b) => b.priority - a.priority)
+    const result = await runChain(all, receiver, command, args, policy)
+    return { results: [result] }
+}
 
-    for (const provider of candidates) {
-        try {
-            return await withTimeout(provider.handler(args), PROVIDER_TIMEOUT, `${provider.providerPluginId}:${command}`)
-        } catch (err) {
-            plugins.logger.warn(`provider ${provider.providerPluginId} 处理 ${pluginId}:${command} 失败`, err)
-        }
-    }
-
-    await requireEnabled(target, command)
-    const instance = await plugins.instanceFor(target)
-    return await instance.invoke(command, args)
+/** 聚合/指名结果的统一出口：failure → 400 信封，否则 200 + results。 */
+function commandReply(outcome) {
+    return outcome.failure ? commandError(outcome.failure) : commandSuccess(outcome.results)
 }
 
 // ---------------------------------------------------------------- 业务命令
@@ -212,45 +426,40 @@ const SEARCH_TYPES = new Set(['song'])
 const MAX_PAGE_SIZE = 100
 
 register('search', async (keyword = '', type = 'song', scope = 'all', page = 1, pageSize = 20) => {
-    if (!SEARCH_TYPES.has(type)) {
-        throw new PluginError(ErrorCode.InvalidArg, `暂不支持的搜索类型：${type}`)
-    }
+    if (!SEARCH_TYPES.has(type)) return commandError(`暂不支持的搜索类型：${type}`)
     const size = Math.min(Math.max(1, Number(pageSize) || 20), MAX_PAGE_SIZE)
-    const scoped = await aggregate(scope, 'search', { keyword, type, page, pageSize: size })
-
-    const results = scoped.map((item) => {
-        if (item.error) {
-            return { pluginId: item.pluginId, name: item.name, total: 0, isEnd: true, error: item.error, items: [] }
-        }
-        const raw = item.result
-        const list = Array.isArray(raw) ? raw : (raw?.items ?? raw?.songs)
-        const items = Array.isArray(list) ? list : []
-        const total = Array.isArray(raw) ? items.length : (raw?.total ?? items.length)
-        const isEnd = Array.isArray(raw) ? items.length < size : (raw?.isEnd ?? items.length < size)
-        return { pluginId: item.pluginId, name: item.name, total, isEnd, items }
-    })
-
-    return success({
-        totalCount: results.reduce((n, r) => n + r.items.length, 0),
-        type,
-        page,
-        pageSize: size,
-        failed: results.filter((r) => r.error).length,
-        results,
-    })
+    return commandReply(
+        await aggregate(scope, 'search', { keyword, type, page, pageSize: size }),
+    )
 })
 
 register('searchSuggest', async (keyword = '', scope = 'all') =>
-    success({ items: collectSuggestItems(await aggregate(scope, 'searchSuggest', { keyword })) }))
+    commandReply(await aggregate(scope, 'searchSuggest', { keyword })))
 
 register('hotSearch', async (scope = 'all') =>
-    success({ items: collectSuggestItems(await aggregate(scope, 'hotSearch', {})) }))
+    commandReply(await aggregate(scope, 'hotSearch', {})))
 
-register('getSongLink', async (pluginId, pluginSongId, meta = {}, quality = 'Standard') =>
-    success(await resolveChain(pluginId, 'getSongLink', { pluginSongId, meta, quality })))
+register('getSongLink', async (song = {}, quality = 'Standard') => {
+    if (!song || typeof song !== 'object' || typeof song.pluginId !== 'string' || !song.pluginId) {
+        return commandError('缺少歌曲信息或 pluginId')
+    }
+    if (!QUALITY_ORDER.includes(quality)) return commandError(`不支持的音质档位：${quality}`)
+    return commandReply(
+        await resolveChain(
+            song.pluginId,
+            'getSongLink',
+            { song, quality },
+            createSongLinkPolicy(quality),
+        ),
+    )
+})
 
-register('getSongLyric', async (pluginId, pluginSongId, meta = {}) =>
-    success(await resolveChain(pluginId, 'getSongLyric', { pluginSongId, meta })))
+register('getSongLyric', async (pluginId, pluginSongId, meta = {}) => {
+    if (!pluginId) return commandError('缺少插件标识')
+    return commandReply(
+        await resolveChain(pluginId, 'getSongLyric', { pluginSongId, meta }),
+    )
+})
 
 // ---------------------------------------------------------------- 内置命令
 

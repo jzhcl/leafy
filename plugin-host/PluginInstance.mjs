@@ -30,6 +30,8 @@ export class PluginInstance {
         this.viewCallHandlers = new Map()
         this.handle = null
         this.error = null
+        /** 并发激活去重：同一实例同时被多条链/聚合调用时共用同一次 setup，避免重复注册命令 */
+        this.activating = null
         /** 在途业务请求数：invoke 期间 +1，结束 -1。自动更新据此判断「用户正在使用」 */
         this.inFlight = 0
     }
@@ -124,7 +126,17 @@ export class PluginInstance {
         if (this.status === 'disposed') {
             throw new PluginError(ErrorCode.Activate, `插件 ${this.id} 已停用`)
         }
+        // 并发激活去重：聚合请求会同时从多个 receiver 的链调用同一插件，
+        // 若各自跑一遍 setup 会触发「重复注册命令」。共用同一 Promise。
+        if (!this.activating) {
+            this.activating = this.runActivate().finally(() => {
+                this.activating = null
+            })
+        }
+        return this.activating
+    }
 
+    async runActivate() {
         try {
             const entry = join(this.descriptor.dirPath, this.descriptor.main)
             const href = `${pathToFileURL(entry).href}?v=${Date.now()}`
@@ -166,6 +178,14 @@ export class PluginInstance {
         }
     }
 
+    /**
+     * 调用插件命令。
+     *
+     * 错误语义（契约命令的链式执行依赖）分两层：
+     *  - handler 自己 throw 的错误原样向上抛 → 调用方归为 failure（插件主动失败，message 给用户）；
+     *  - 激活失败 / 未注册命令 / 超时等本方法或 withTimeout 抛出的 PluginError →
+     *    调用方归为 error（调用层错误）。
+     */
     async invoke(command, args) {
         if (this.status !== 'active') await this.activate()
         const handler = this.commands.get(command)
@@ -175,8 +195,6 @@ export class PluginInstance {
         this.inFlight++
         try {
             return await withTimeout(handler(args), COMMAND_TIMEOUT, `${this.id}:${command}`)
-        } catch (err) {
-            throw asPluginError(err, ErrorCode.Internal)
         } finally {
             this.inFlight--
         }

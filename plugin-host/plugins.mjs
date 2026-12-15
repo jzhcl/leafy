@@ -114,17 +114,21 @@ class PluginRegistry {
         for (const entry of catalog.plugins) {
             try {
                 const descriptor = this.descriptorFor(entry)
-                // 目录被手工删掉、或实例激活失败时标 error，但不从清单移除
-                const instance = this.instances.get(entry.id)
-                if (instance?.status === 'error') {
-                    descriptor.state = 'error'
-                    descriptor.error = String(instance.error?.message ?? instance.error)
-                } else {
-                    try {
-                        await stat(descriptor.dirPath)
-                    } catch {
+                // 被用户禁用的插件保持 disabled：目录缺失/实例异常都不改变它的启停身份，
+                // 否则禁用插件会被误判成 error 而进入链式分发/增强计划。
+                if (descriptor.state !== 'disabled') {
+                    // 目录被手工删掉、或实例激活失败时标 error，但不从清单移除
+                    const instance = this.instances.get(entry.id)
+                    if (instance?.status === 'error') {
                         descriptor.state = 'error'
-                        descriptor.error = '插件目录不存在'
+                        descriptor.error = String(instance.error?.message ?? instance.error)
+                    } else {
+                        try {
+                            await stat(descriptor.dirPath)
+                        } catch {
+                            descriptor.state = 'error'
+                            descriptor.error = '插件目录不存在'
+                        }
                     }
                 }
                 out.push(descriptor)
