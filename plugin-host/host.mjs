@@ -12,7 +12,7 @@
  */
 
 import process from 'node:process'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Logger } from './Context.mjs'
 import { plugins } from './plugins.mjs'
@@ -37,30 +37,74 @@ console.log = (...args) => console.error(...args)
 console.info = (...args) => console.error(...args)
 console.debug = (...args) => console.error(...args)
 
+const pad2 = (n) => String(n).padStart(2, '0')
+
+/** 本地日期段 YYYY-MM-DD（日志文件名按本地时间切天，与主进程日志一致） */
+function localDate(d) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+/** 本地时间戳 HH:mm:ss.SSS（与主进程 `[HH:mm:ss.ms]` 格式一致） */
+function localStamp(d) {
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`
+}
+
 /** 按天日志文件：与宿主的 YYYY-MM-DD.log 分开，文件名加 plugin- 前缀 */
-function dailyLogFile() {
-    const d = new Date()
-    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function dailyLogFile(date) {
     return join(logDir, `plugin-${date}.log`)
 }
 
-let logFile
+/** 插件日志保留天数：只沿用主进程同款按天文件，超过保留期的旧文件在启动 / 跨天时清掉 */
+const LOG_RETENTION_DAYS = 7
+
+function pruneOldLogs() {
+    try {
+        const cutoff = new Date()
+        cutoff.setHours(0, 0, 0, 0)
+        cutoff.setDate(cutoff.getDate() - (LOG_RETENTION_DAYS - 1))
+        for (const name of readdirSync(logDir)) {
+            const m = /^plugin-(\d{4}-\d{2}-\d{2})\.log$/.exec(name)
+            if (!m) continue
+            const day = new Date(`${m[1]}T00:00:00`)
+            if (!Number.isNaN(day.getTime()) && day < cutoff) {
+                try {
+                    rmSync(join(logDir, name), { force: true })
+                } catch {
+                    // 单个旧文件删不掉不影响写日志
+                }
+            }
+        }
+    } catch {
+        // 目录不可读时静默跳过
+    }
+}
+
+let logReady = false
 try {
     mkdirSync(logDir, { recursive: true })
-    logFile = dailyLogFile()
+    logReady = true
+    pruneOldLogs()
 } catch (err) {
     console.error(`[ERROR] [PluginHost] 日志目录不可用：${err}`)
 }
 
+let logDate = ''
+
 const sink = (line) => {
-    const stamp = new Date().toISOString().slice(11, 23)
-    const text = `[${stamp}] ${line}\n`
-    if (!logFile) {
+    const now = new Date()
+    const text = `[${localStamp(now)}] ${line}\n`
+    if (!logReady) {
         console.error(text.trimEnd())
         return
     }
+    // 进程跨天不重启时也要切到新一天的日志文件，并顺手清理过期日志
+    const date = localDate(now)
+    if (date !== logDate) {
+        logDate = date
+        pruneOldLogs()
+    }
     try {
-        appendFileSync(logFile, text)
+        appendFileSync(dailyLogFile(date), text)
     } catch {
         console.error(text.trimEnd())
     }
