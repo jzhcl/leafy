@@ -531,3 +531,123 @@
 .queue-empty-text {
     color: var(--color-text-secondary);
 }
+
+/* ================================================================
+   推荐页（主页面 + 详情子页）
+   ================================================================ */
+.recommend-section-title {
+    color: var(--color-text-primary);
+}
+
+.recommend-arrow {
+    color: var(--color-text-tertiary);
+}
+
+.recommend-arrow:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+}
+
+.recommend-state {
+    color: var(--color-text-tertiary);
+}
+
+.recommend-state-text {
+    color: var(--color-text-secondary);
+}
+
+.recommend-song-card {
+    color: var(--color-text-primary);
+}
+
+.recommend-song-card:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.recommend-song-card:focus-visible {
+    outline-color: var(--color-primary);
+}
+
+.recommend-song-cover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.recommend-song-singer,
+.recommend-song-duration {
+    color: var(--color-text-tertiary);
+}
+
+.recommend-song-reason {
+    color: var(--color-danger);
+    background-color: rgba(var(--color-danger-rgb), 0.16);
+}
+
+.recommend-song-action {
+    color: var(--color-text-tertiary);
+}
+
+.recommend-song-action:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-primary);
+}
+
+.recommend-song-action.is-active {
+    color: var(--color-danger);
+}
+
+.recommend-card {
+    color: var(--color-text-primary);
+}
+
+.recommend-card-cover {
+    background-color: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.recommend-card:hover .recommend-card-cover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* 榜单拼贴封面：容器不画底与阴影，阴影落在各张歌曲封面上 */
+.recommend-card-cover.recommend-card-cover--collage {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.recommend-card:hover .recommend-card-cover.recommend-card-cover--collage {
+    box-shadow: none;
+}
+
+.recommend-card-collage {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.recommend-card:focus-visible .recommend-card-cover {
+    outline-color: var(--color-primary);
+}
+
+.recommend-card-meta {
+    color: var(--color-text-tertiary);
+}
+
+.recommend-back-btn {
+    color: var(--color-text-secondary);
+}
+
+.recommend-back-btn:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+}
+
+.recommend-creator-avatar {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.recommend-tag {
+    background-color: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+}
+
+.recommend-detail-state {
+    color: var(--color-text-tertiary);
+}

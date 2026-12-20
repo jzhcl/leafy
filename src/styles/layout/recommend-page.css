@@ -1,0 +1,512 @@
+/* ================================================================
+   推荐页几何（recommend-page）：主页面（无页头、四内容区 + 翻页箭头）与两个详情子页。
+   颜色与过渡见 themes/{light,dark}/content-page.css。
+   ================================================================ */
+
+/* ===== 主页面 ===== */
+.recommend-page {
+    padding-top: 8px;
+}
+
+.recommend-scroll {
+    flex: 1;
+    min-height: 0;
+}
+
+.recommend-scroll-view {
+    width: 100%;
+    height: 100%;
+}
+
+.recommend-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 10px 0 28px;
+}
+
+.recommend-section {
+    padding: 0 16px;
+}
+
+.recommend-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 30px;
+    margin-bottom: 10px;
+}
+
+.recommend-section-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+/* 来源选择器：沿用 Select 基础几何，只收一点尺寸让它退居标题右侧 */
+.recommend-source-select.select-trigger {
+    min-width: 96px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+.recommend-pager {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) 30px;
+    align-items: center;
+    gap: 8px;
+}
+
+.recommend-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 56px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.recommend-arrow:disabled {
+    cursor: default;
+    opacity: 0.28;
+}
+
+.recommend-section-body {
+    min-width: 0;
+    min-height: 0;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+/* 翻页视口：新旧两页/相邻页叠在同一网格单元，容器高度取较大值，翻页过程不塌高度；
+   两页整宽的滑动由 transform 完成（缓快缓），动画结束后旧层卸载、高度回到新页。
+   固定水平裁剪（外扩 4px 内边距抵消负外边距）：滑动/相邻页不会溢出，平时卡片悬停放大
+   也不受裁剪；纵向保持 visible。 */
+.recommend-pager-viewport {
+    display: grid;
+    overflow-x: clip;
+    overflow-y: visible;
+    padding: 4px;
+    margin: -4px;
+}
+
+.recommend-page-layer {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.recommend-page-layer--neighbor,
+.recommend-page-layer--out {
+    pointer-events: none;
+}
+
+.recommend-page-layer--in {
+    pointer-events: none;
+}
+
+.recommend-page-layer--in-next {
+    animation: recommend-page-in-next 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.recommend-page-layer--in-prev {
+    animation: recommend-page-in-prev 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.recommend-page-layer--out-next {
+    animation: recommend-page-out-next 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.recommend-page-layer--out-prev {
+    animation: recommend-page-out-prev 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+/* 拖拽翻页时 --drag-shift 为松手时的位移（px），动画从跟手位置无缝续上 */
+@keyframes recommend-page-in-next {
+    from {
+        transform: translateX(calc(100% - var(--drag-shift, 0px)));
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+@keyframes recommend-page-in-prev {
+    from {
+        transform: translateX(calc(-100% + var(--drag-shift, 0px)));
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+@keyframes recommend-page-out-next {
+    from {
+        transform: translateX(calc(-1 * var(--drag-shift, 0px)));
+    }
+    to {
+        transform: translateX(-100%);
+    }
+}
+
+@keyframes recommend-page-out-prev {
+    from {
+        transform: translateX(var(--drag-shift, 0px));
+    }
+    to {
+        transform: translateX(100%);
+    }
+}
+
+.recommend-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.recommend-state--songs {
+    min-height: 228px;
+}
+
+.recommend-state--playlists,
+.recommend-state--toplists {
+    min-height: 190px;
+}
+
+.recommend-state-text {
+    max-width: 70%;
+    text-align: center;
+    line-height: 1.5;
+}
+
+/* ===== 歌曲区：双列紧凑卡片 ===== */
+.recommend-song-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 48px;
+}
+
+.recommend-song-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 0.15s ease;
+}
+
+.recommend-song-card:focus-visible {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-offset: -2px;
+}
+
+.recommend-song-cover {
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.recommend-song-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.recommend-song-name {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.recommend-song-singer {
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.recommend-song-reason {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 120px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 16px;
+    transition: opacity 0.12s ease;
+}
+
+/* 右侧槽：与左栏「歌手行」垂直对齐，默认显示「推荐原因 + 时长」，悬停时换成操作按钮 */
+.recommend-song-side {
+    position: relative;
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    justify-content: flex-end;
+    gap: 12px;
+    min-width: 100px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.recommend-song-duration {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 0.12s ease;
+}
+
+.recommend-song-actions {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 28px;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+
+.recommend-song-card:hover .recommend-song-actions,
+.recommend-song-card:focus-within .recommend-song-actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.recommend-song-card:hover .recommend-song-duration,
+.recommend-song-card:hover .recommend-song-reason,
+.recommend-song-card:focus-within .recommend-song-duration,
+.recommend-song-card:focus-within .recommend-song-reason {
+    opacity: 0;
+}
+
+.recommend-song-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* ===== 卡片区（推荐歌单 / 排行榜）：单行 6 张 ===== */
+.recommend-card-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.recommend-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+}
+
+.recommend-card-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.recommend-card:hover .recommend-card-cover {
+    transform: scale(1.04);
+}
+
+.recommend-card:focus-visible .recommend-card-cover {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-offset: 2px;
+}
+
+.recommend-card-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.recommend-card-cover img.recommend-card-img {
+    display: block;
+}
+
+.recommend-card-cover .cover-placeholder {
+    width: 100%;
+    height: 100%;
+}
+
+/* 榜单卡片：用榜单前几名歌曲的封面拼贴（主封面左下大图 + 右上/右下两张小图） */
+.recommend-card-cover.recommend-card-cover--collage {
+    position: relative;
+    display: block;
+    overflow: visible;
+}
+
+.recommend-card-cover.recommend-card-cover--collage .recommend-card-collage {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+}
+
+.recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--0 {
+    left: 0;
+    top: 16%;
+    width: 68%;
+    height: 68%;
+    z-index: 2;
+}
+
+.recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--1 {
+    right: 0;
+    top: 0;
+    width: 46%;
+    height: 46%;
+    z-index: 1;
+}
+
+.recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--2 {
+    right: 0;
+    bottom: 0;
+    width: 46%;
+    height: 46%;
+    z-index: 1;
+}
+
+.recommend-card-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    min-height: 2.8em;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.recommend-card-meta {
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+/* ===== 详情子页（歌单 / 榜单共用结构） ===== */
+.recommend-detail-page {
+    padding-top: 8px;
+}
+
+.recommend-detail-top {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    padding: 0 16px 6px;
+    flex-shrink: 0;
+}
+
+.recommend-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px 0 6px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.recommend-detail-header {
+    padding-top: 4px;
+}
+
+.recommend-detail-title {
+    min-width: 0;
+}
+
+.recommend-detail-meta {
+    gap: 14px;
+}
+
+.recommend-creator-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.recommend-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.recommend-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* 长简介限高滚动：不把操作区与曲目表顶出首屏 */
+.recommend-detail-desc {
+    margin: 4px 0 0;
+    max-height: 66px;
+    overflow-y: auto;
+    padding-right: 4px;
+    white-space: pre-wrap;
+    scrollbar-width: thin;
+}
+
+.recommend-detail-state {
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 40px;
+    font-size: 13px;
+}

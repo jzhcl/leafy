@@ -25,6 +25,7 @@ import { usePlaylistStore, useRouteHistoryStore, useSettingsStore, useDownloadSt
 
 // 固定导航项
 const NAV_ITEMS = [
+    { id: 'recommend', name: '推荐', to: '/recommend', icon: 'music-note' as const },
     { id: 'recent', name: '最近', to: '/recent', icon: 'clock-history' as const },
     { id: 'liked', name: '我喜欢', to: '/liked', icon: 'heart' as const },
     { id: 'local-download', name: '本地与下载', to: '/local-download', icon: 'download' as const },
@@ -369,7 +370,7 @@ export const Navbar = React.memo(function Navbar() {
                         const showBar = isDownload && activeCount > 0
                         return (
                         <AppLink key={item.id} to={item.to} className={itemClass} title={item.name}
-                                 draggable={false}>
+                                 draggable={false} activePrefix={item.id === 'recommend'}>
                             <span className="navbar-item-icon center" aria-hidden="true">
                                 <Icon name={item.icon}/>
                             </span>

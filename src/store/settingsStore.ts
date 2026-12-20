@@ -213,6 +213,8 @@ export function getDefaultRendererSettings(): leafy.RendererSetting {
         'playlist.useSongCoverAsFallback': true,
         'playlist.showPluginTag': true,
         'playlist.showQualityTag': true,
+        // 推荐页各内容区记住的来源插件（键 = 内容区命令名，值 = pluginId）
+        'recommend.sources': {},
 
         // 版本记录。空串 = 从未运行过（首启判定）；与当前版本不等 = 刚升级，差的就是升级前的版本。
         'application.version': '',

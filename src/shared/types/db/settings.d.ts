@@ -261,6 +261,12 @@ declare namespace leafy {
         'playlist.showQualityTag': boolean
 
         /**
+         * 推荐页各内容区的来源插件选择：键为内容区命令名（如 getRecommendDaily），值为 pluginId。
+         * 记录的插件已不可用时，渲染端回落到该内容区第一个可服务插件。
+         */
+        'recommend.sources': Record<string, string>
+
+        /**
          * 本次运行的应用版本号 = `package.json` 的 version（主进程 `app:getVersion` 对齐）。
          *
          * 同时充当升级检测：启动时与盘上值比对，不相等就说明「刚从旧版本升上来」，

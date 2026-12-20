@@ -7,6 +7,9 @@ import { LikedPage } from '@renderer/features/liked/LikedPage'
 import { PlaylistPage } from '@renderer/features/playlist/PlaylistPage'
 import { LocalDownloadPage } from '@renderer/features/local/LocalDownloadPage'
 import { RecentPage } from '@renderer/features/recent/RecentPage'
+import { RecommendPage } from '@renderer/features/recommend/RecommendPage'
+import { RecommendPlaylistPage } from '@renderer/features/recommend/RecommendPlaylistPage'
+import { RecommendTopListPage } from '@renderer/features/recommend/RecommendTopListPage'
 
 // 设置子页按需懒加载
 const GeneralSetting = lazy(() => import('@renderer/features/settings/GeneralSetting').then((m) => ({ default: m.GeneralSetting })))
@@ -24,7 +27,10 @@ export const router = createHashRouter([
         path: '/',
         element: <App />,
         children: [
-            { index: true, element: <Navigate to="/recent" replace /> },
+            { index: true, element: <Navigate to="/recommend" replace /> },
+            { path: 'recommend', element: <RecommendPage /> },
+            { path: 'recommend/playlist/:pluginId/:playlistId', element: <RecommendPlaylistPage /> },
+            { path: 'recommend/toplist/:pluginId/:topListId', element: <RecommendTopListPage /> },
             { path: 'recent', element: <RecentPage /> },
             { path: 'liked', element: <LikedPage /> },
             { path: 'local-download', element: <LocalDownloadPage /> },
