@@ -424,6 +424,16 @@ function commandReply(outcome) {
 
 const SEARCH_TYPES = new Set(['song'])
 const MAX_PAGE_SIZE = 100
+/** 推荐内容区默认每页条数：歌曲区 8（4 行 × 2 列），卡片区 6（单行 6 张） */
+const RECOMMEND_SONG_PAGE_SIZE = 8
+const RECOMMEND_CARD_PAGE_SIZE = 6
+
+/** 推荐内容区分页参数归一化：page >= 1，pageSize 取 [1, MAX_PAGE_SIZE]，缺省/非法回落默认值 */
+function normalizeRecommendPaging(page, pageSize, defaultSize) {
+    const safePage = Math.max(1, Math.floor(Number(page) || 1))
+    const safeSize = Math.min(Math.max(1, Math.floor(Number(pageSize) || defaultSize)), MAX_PAGE_SIZE)
+    return { page: safePage, pageSize: safeSize }
+}
 
 register('search', async (keyword = '', type = 'song', scope = 'all', page = 1, pageSize = 20) => {
     if (!SEARCH_TYPES.has(type)) return commandError(`暂不支持的搜索类型：${type}`)
@@ -460,6 +470,70 @@ register('getSongLyric', async (song = {}) => {
     }
     return commandReply(
         await resolveChain(song.pluginId, 'getSongLyric', { song }),
+    )
+})
+
+// ---------------------------------------------------------------- 推荐命令
+
+register('getRecommendDaily', async (scope = 'all', page = 1, pageSize = RECOMMEND_SONG_PAGE_SIZE) =>
+    commandReply(
+        await aggregate(
+            scope,
+            'getRecommendDaily',
+            normalizeRecommendPaging(page, pageSize, RECOMMEND_SONG_PAGE_SIZE),
+        ),
+    ))
+
+register('getRecommendPlaylists', async (scope = 'all', page = 1, pageSize = RECOMMEND_CARD_PAGE_SIZE) =>
+    commandReply(
+        await aggregate(
+            scope,
+            'getRecommendPlaylists',
+            normalizeRecommendPaging(page, pageSize, RECOMMEND_CARD_PAGE_SIZE),
+        ),
+    ))
+
+register('getRecommendPlaylistDetail', async (pluginId = '', playlist = null) => {
+    if (typeof pluginId !== 'string' || !pluginId.trim()) return commandError('缺少插件标识')
+    if (
+        !playlist || typeof playlist !== 'object' || Array.isArray(playlist) ||
+        typeof playlist.pluginPlaylistId !== 'string' || !playlist.pluginPlaylistId.trim()
+    ) {
+        return commandError('缺少推荐歌单摘要或 pluginPlaylistId')
+    }
+    return commandReply(
+        await resolveChain(pluginId.trim(), 'getRecommendPlaylistDetail', { playlist }),
+    )
+})
+
+register('getRecommendNewSongs', async (scope = 'all', page = 1, pageSize = RECOMMEND_SONG_PAGE_SIZE) =>
+    commandReply(
+        await aggregate(
+            scope,
+            'getRecommendNewSongs',
+            normalizeRecommendPaging(page, pageSize, RECOMMEND_SONG_PAGE_SIZE),
+        ),
+    ))
+
+register('getTopLists', async (scope = 'all', page = 1, pageSize = RECOMMEND_CARD_PAGE_SIZE) =>
+    commandReply(
+        await aggregate(
+            scope,
+            'getTopLists',
+            normalizeRecommendPaging(page, pageSize, RECOMMEND_CARD_PAGE_SIZE),
+        ),
+    ))
+
+register('getTopListDetail', async (pluginId = '', topList = null) => {
+    if (typeof pluginId !== 'string' || !pluginId.trim()) return commandError('缺少插件标识')
+    if (
+        !topList || typeof topList !== 'object' || Array.isArray(topList) ||
+        typeof topList.pluginTopListId !== 'string' || !topList.pluginTopListId.trim()
+    ) {
+        return commandError('缺少榜单摘要或 pluginTopListId')
+    }
+    return commandReply(
+        await resolveChain(pluginId.trim(), 'getTopListDetail', { topList }),
     )
 })
 

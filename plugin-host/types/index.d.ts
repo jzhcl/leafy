@@ -79,6 +79,107 @@ declare namespace leafy {
             meta?: { [property: string]: unknown }
         }
 
+        /**
+         * 内容区命令统一的分页返回。
+         *
+         * 入参固定为 `{ page, pageSize }`：`page` 从 1 开始，`pageSize` 由宿主传入
+         */
+        interface PagedResult<T> {
+            /** 当前页条目，最多 pageSize 条；顺序即展示顺序，没有数据时为空数组 */
+            items: T[]
+            /**
+             * 是否已到最后一页。
+             * 当前页没有数据时必须为 true。
+             */
+            isEnd: boolean
+        }
+
+        /** 推荐歌曲条目 */
+        interface RecommendSongItem extends Song {
+            /**
+             * 扩展元数据：源站能提供的字段尽量填齐（如 singers / albumId / albumTrack /
+             * releaseDate / qualityInfo / access / plugin），源没有的子字段省略。
+             */
+            meta: SongMeta
+            /** 推荐理由文案；没有就省略 */
+            reason?: string
+            /** 条目标签 / 角标文案，可多个；没有就省略 */
+            tags?: string[]
+        }
+
+        /** 推荐歌单摘要 */
+        interface RecommendPlaylistSummary {
+            /** 源站歌单主键，字符串形式；用于列表 key 与详情定位 */
+            pluginPlaylistId: string
+            /** 歌单名称 */
+            name: string
+            /** 封面图片地址；无封面时省略 */
+            pic?: string
+            /** 歌单简介；列表接口拿不到时省略，详情可补 */
+            description?: string
+            /** 创建者昵称；拿不到时省略 */
+            creator?: string
+            /** 创建者头像地址；拿不到时省略 */
+            creatorAvatar?: string
+            /** 曲目数量；未知时省略 */
+            trackCount?: number
+            /** 播放量；未知或只有展示文案时省略 */
+            playCount?: number
+            /** 标签名列表；无标签时省略 */
+            tags?: string[]
+            /** 插件私有数据 */
+            meta?: { [property: string]: unknown }
+        }
+
+        /** 推荐歌单详情 */
+        interface RecommendPlaylistDetail extends RecommendPlaylistSummary {
+            /** 完整曲目列表 */
+            songs: Song[]
+        }
+
+        /** 榜单前几名歌曲的预览（用于榜单卡片的封面拼贴） */
+        interface TopListSongPreview {
+            /** 源站歌曲主键 */
+            pluginSongId: string
+            /** 歌曲名称 */
+            name: string
+            /** 歌手名（多歌手按源站顺序用「 & 」连接）；平台不提供时省略 */
+            singer?: string
+            /** 歌曲封面（通常为专辑封面）地址；无则省略 */
+            pic?: string
+        }
+
+        /** 排行榜摘要 */
+        interface TopListSummary {
+            /** 源站榜单主键 */
+            pluginTopListId: string
+            /** 榜单名称 */
+            name: string
+            /** 封面图片地址；无封面时省略 */
+            pic?: string
+            /** 榜单简介；无则省略 */
+            description?: string
+            /** 更新频率的可读文案；平台没有就省略 */
+            updateFrequency?: string
+            /** 榜单分组名；平台没有就省略 */
+            group?: string
+            /** 榜单曲目数量；未知时省略 */
+            trackCount?: number
+            /**
+             * 榜单前几名歌曲的预览（通常 3 首，按排名顺序）。
+             * 用于榜单卡片用歌曲封面拼贴展示；平台不提供时省略，此时卡片退回用 pic。
+             */
+            topSongs?: TopListSongPreview[]
+            /** 插件私有数据 */
+            meta?: { [property: string]: unknown }
+        }
+
+        /** 榜单详情 */
+        interface TopListDetail extends TopListSummary {
+            /** 完整曲目列表 */
+            songs: Song[]
+        }
+
         /** getSongLink 成功时插件返回的业务数据 */
         interface SongLink {
             /**
@@ -112,14 +213,18 @@ declare namespace leafy {
         }
 
         /**
-         * 契约命令（search / searchSuggest / hotSearch / getSongLink / getSongLyric）
+         * 契约命令（search / searchSuggest / hotSearch / getSongLink / getSongLyric /
+         * getRecommendDaily / getRecommendPlaylists / getRecommendPlaylistDetail /
+         * getRecommendNewSongs / getTopLists / getTopListDetail）
          * 的插件进程响应信封。`__` 前缀内置命令不使用此形状（仍为 { code, msg, data }）。
          *
          * 链式与聚合：
          *  - 每条契约命令对「某个插件身份」都按链执行：provider 增强（priority 降序）→ target 自身；
-         *  - 聚合命令（search / searchSuggest / hotSearch）对每个可服务的插件身份各跑一条链，
-         *    results 每项对应一个身份（顺序按 pluginId 升序）；
-         *  - 指名命令（getSongLink / getSongLyric）只对一个身份执行，results 长度为 1；
+         *  - 聚合命令（search / searchSuggest / hotSearch / getRecommendDaily /
+         *    getRecommendPlaylists / getRecommendNewSongs / getTopLists）对每个可服务的插件身份
+         *    各跑一条链，results 每项对应一个身份（顺序按 pluginId 升序）；
+         *  - 指名命令（getSongLink / getSongLyric / getRecommendPlaylistDetail /
+         *    getTopListDetail）只对一个身份执行，results 长度为 1；
          *  - 请求级失败（未知方法 / 没有可用插件 / 没有能处理此命令的插件）code=400 且 results=[]。
          */
         interface CommandResponse<T = unknown> {
