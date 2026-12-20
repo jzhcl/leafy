@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from 'react'
-import { describeMeta, metaHoverText, parseLyricSnippet, pickSingers } from '@renderer/features/song/metaDisplay'
+import type { ReactNode } from 'react'
+import { describeMeta, metaHoverText, parseLyricSnippet } from '@renderer/features/song/metaDisplay'
+import { SongSingerLine } from './SongSingerLine'
 
 /**
  * 歌曲列表行的「歌名 + 歌手 + 副信息」格 —— 全部页面共用。
@@ -18,6 +19,8 @@ interface SongTitleCellProps {
     name: string
     singer: string
     meta?: leafy.SongMeta
+    /** 库内音质列（meta.qualityInfo 缺失时的音质标签兜底） */
+    supportQualities?: readonly { type: Quality }[]
     /**
      * 搜索期歌词命中片段（可含 `<b>`）。
      * 只有搜索页会传 —— 它随关键词变化，宿主不会落库。
@@ -29,12 +32,18 @@ interface SongTitleCellProps {
     onSingerClick?: (name: string) => void
 }
 
-export function SongTitleCell({ name, singer, meta, lyricSnippet, extra, onSingerClick }: SongTitleCellProps) {
+export function SongTitleCell({
+    name,
+    singer,
+    meta,
+    supportQualities,
+    lyricSnippet,
+    extra,
+    onSingerClick,
+}: SongTitleCellProps) {
     const display = describeMeta(name, meta)
     // meta.singers 是完整列表；缺省退回整串（不做字符串拆分，`&` 不一定是分隔符）
     const allSingers: ArtistRef[] = display.singers.length ? display.singers : singer ? [{ name: singer }] : []
-    // 歌手过多时折叠：真实数据里有 20 个署名的翻唱，逐个渲染会把整行压成 `H & 拼 & 古 …`
-    const { shown: singers, more: moreSingers } = pickSingers(allSingers)
     const lyric = parseLyricSnippet(lyricSnippet)
     // 第三行优先歌词（用户就是按歌词搜到的），没有歌词才退回作品/原曲/又名
     const asideText = lyric.length ? undefined : display.aside
@@ -54,35 +63,12 @@ export function SongTitleCell({ name, singer, meta, lyricSnippet, extra, onSinge
             </span>
 
             {hasSecond ? (
-                <span className="song-singers">
-                    {/* 顺序按源站：VIP 在最左，其后原唱，再才是歌手名 */}
-                    {display.paidOnly ? <span className="song-tag-vip">VIP</span> : null}
-                    {display.originalArtist ? <span className="song-tag-original">原唱</span> : null}
-                    {singers.map((s, i) => (
-                        <Fragment key={`${s.name}-${i}`}>
-                            {i > 0 ? <span className="song-singers-sep"> & </span> : null}
-                            {onSingerClick ? (
-                                <button
-                                    className="song-singers-link ellipsis"
-                                    type="button"
-                                    title={`搜索 ${s.name}`}
-                                    onClick={(e) => {
-                                        e.stopPropagation()
-                                        onSingerClick(s.name)
-                                    }}
-                                    onDoubleClick={(e) => e.stopPropagation()}
-                                >
-                                    {s.name}
-                                </button>
-                            ) : (
-                                <span className="song-singers-text ellipsis">{s.name}</span>
-                            )}
-                        </Fragment>
-                    ))}
-                    {moreSingers > 0 ? (
-                        <span className="song-singers-more">等 {moreSingers + singers.length} 人</span>
-                    ) : null}
-                </span>
+                <SongSingerLine
+                    singer={singer}
+                    meta={meta}
+                    supportQualities={supportQualities}
+                    onSingerClick={onSingerClick}
+                />
             ) : null}
 
             {hasThird ? (

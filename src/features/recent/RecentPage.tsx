@@ -219,7 +219,12 @@ export function RecentPage() {
                 />
                 <PicColumn pic={song.pic}/>
                 <Column className="song-col--title">
-                    <SongTitleCell name={song.name} singer={song.singer} meta={song.meta}/>
+                    <SongTitleCell
+                        name={song.name}
+                        singer={song.singer}
+                        meta={song.meta}
+                        supportQualities={song.supportQualities}
+                    />
                 </Column>
                 <AlbumColumn album={song.album}/>
                 <Column className="song-col--played">

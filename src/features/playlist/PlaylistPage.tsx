@@ -28,7 +28,6 @@ import {
     LocalBadge,
     PicColumn,
     PluginTag,
-    QualityTag,
     SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
@@ -264,13 +263,13 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
                         name={song.name}
                         singer={song.singer}
                         meta={song.meta}
+                        supportQualities={song.supportQualities}
                         extra={<LocalBadge downloadQualities={song.downloadQualities}/>}
                     />
                 </Column>
                 <ActionsColumn>
                     <LikeButton row={song} isLiked={song.isLiked} onToggle={toggleLike}/>
                     <PluginTag pluginId={song.pluginId}/>
-                    <QualityTag quality={song.supportQualities}/>
                 </ActionsColumn>
                 <AlbumColumn album={song.album}/>
                 <DurationColumn duration={song.duration}/>

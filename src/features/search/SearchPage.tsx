@@ -26,7 +26,6 @@ import {
     LikeButton,
     PicColumn,
     PluginTag,
-    QualityTag,
     SongTitleCell,
     makeSongRowProps,
 } from '@renderer/features/song/row'
@@ -437,6 +436,7 @@ export function SearchPage() {
                             name={song.name}
                             singer={song.singer}
                             meta={song.meta}
+                            supportQualities={row.qualities}
                             lyricSnippet={row.lyricSnippet}
                             onSingerClick={searchSinger}
                         />
@@ -444,7 +444,6 @@ export function SearchPage() {
                     <ActionsColumn>
                         <LikeButton row={row} isLiked={row.isLiked} onToggle={toggleLike}/>
                         <PluginTag pluginId={song.pluginId ?? ''}/>
-                        <QualityTag quality={row.qualities}/>
                     </ActionsColumn>
                     <AlbumColumn album={song.album}/>
                     <DurationColumn duration={song.duration}/>

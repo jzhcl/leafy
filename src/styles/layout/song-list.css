@@ -203,12 +203,14 @@
 }
 
 /**
- * 第二行的前置标签（`VIP` / `原唱`）。
+ * 第二行的前置标签（`音质` / `VIP` / `原唱`）。
  *
- * 两者共用一套尺寸与描边，只有颜色不同（由主题给）：
+ * 三者共用一套尺寸与描边，只有颜色不同（由主题给）：
  * `VIP` 用警示色（指这条要花钱），`原唱` 用主色（指这条是原唱版本）。
- * 顺序按源站：VIP 在左、原唱在右，再往右才是歌手名。
+ * 顺序固定：音质在最左、VIP 其次、原唱再右，往右才是歌手名。
+ * 宽度随内容自适应（inline-flex + 小内边距），不预留固定槽位。
  */
+.song-tag-quality,
 .song-tag-vip,
 .song-tag-original {
     display: inline-flex;
@@ -323,12 +325,6 @@
     max-width: 64px;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-
-/* 列表页音质标签：描边形态（下载页为填充形态） */
-.song-tag--quality {
-    border-width: 0.5px;
-    border-style: solid;
 }
 
 /* 与音质标签同形 */

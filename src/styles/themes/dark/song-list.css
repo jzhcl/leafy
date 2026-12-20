@@ -77,6 +77,12 @@
     background-color: var(--color-primary);
 }
 
+/* 音质标签：与 VIP 标签同色（警示橙） */
+.song-tag-quality {
+    color: var(--color-warning);
+    background-color: transparent;
+}
+
 /* 原唱标签：透明底 + 主色描边（border 用 layout 里的 currentColor 跟随这个色） */
 .song-tag-original {
     color: var(--color-primary);
@@ -146,12 +152,6 @@
     background-color: var(--color-surface-raised);
     color: var(--color-text-secondary);
     border-color: transparent;
-}
-
-.song-tag--quality {
-    background-color: transparent;
-    color: var(--color-primary);
-    border-color: var(--color-primary);
 }
 
 .song-tag--size {

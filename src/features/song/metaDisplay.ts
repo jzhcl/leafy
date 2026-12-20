@@ -12,6 +12,8 @@
  *     但括注要防重：名字里已经带了这串（`无羁竹笛版`）就不再补，label 自带括号也不再包一层。
  */
 
+import { QUALITY_BY_BITRATE } from '@renderer/lib/constants'
+
 /** 版本 label 缺省时的兜底词（源站只给了 kind 没给原文时用） */
 const VERSION_FALLBACK: Partial<Record<VersionKind, string>> = {
     live: '现场版',
@@ -153,6 +155,42 @@ export function pickSingers(singers: ArtistRef[]): SingerList {
 }
 
 // ==================== 入口 ====================
+
+/** 歌手行（第二行）的标签与歌手列表：标题格与推荐紧凑卡共用 */
+export interface SingerLineDisplay {
+    /** 原唱标签 */
+    originalArtist: boolean
+    /** VIP 标签（会员曲） */
+    paidOnly: boolean
+    /** 完整歌手列表；空数组时调用方退回 `song.singer` 字符串 */
+    singers: ArtistRef[]
+}
+
+/** 把 meta 收敛成歌手行要用的片段。纯函数，无 IO。 */
+export function describeSingerLine(meta?: leafy.SongMeta): SingerLineDisplay {
+    return {
+        originalArtist: meta?.originalArtist === true,
+        paidOnly: meta?.access?.paidOnly === true,
+        singers: meta?.singers?.length ? meta.singers : [],
+    }
+}
+
+/**
+ * 音质标签文案：取最高非标准档位；没有音质信息或只有标准档返回 undefined。
+ * 优先用 `meta.qualityInfo`；库里老数据可能只有 `supportQualities` 列（如本地歌），也接受它兜底。
+ * 是否展示由调用方再看 `playlist.showQualityTag` 设置。
+ */
+export function topQualityLabel(
+    meta?: leafy.SongMeta,
+    supportQualities?: readonly { type: Quality }[],
+): string | undefined {
+    const info = meta?.qualityInfo
+    const types = info?.length
+        ? info.map((q) => q.type)
+        : (supportQualities ?? []).map((q) => q.type)
+    if (!types.length) return undefined
+    return QUALITY_BY_BITRATE.find((t) => t !== 'Standard' && types.includes(t))
+}
 
 /** 把 meta 收敛成列表行要用的片段。纯函数，无 IO。 */
 export function describeMeta(name: string, meta?: leafy.SongMeta): MetaDisplay {
