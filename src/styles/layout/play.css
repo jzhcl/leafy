@@ -76,6 +76,7 @@ img.play-bg-img {
 
 /* 必须 justify-content:center：用「盘 flex:1 吃剩余」会在盘与容器A 之间撑出大缝 */
 .play-left {
+    --play-left-content-width: min(80%, 500px, 55vh);
     width: 43%;
     min-width: 0;
     min-height: 0;
@@ -97,11 +98,12 @@ img.play-bg-img {
 }
 
 /* 盘必须是「塞得进可用宽高的正方形」（cqmin 取容器宽高较小者）。
-   ⚠️ 80% 放在容器上、盘取满（100cqmin）——「容器 100% + 盘 80%」会露死空间。
+   ⚠️ 左栏内容宽度统一走 --play-left-content-width：随左栏放大但封顶 500px / 55vh，
+   避免全屏时大到失控；80% 放在容器上、盘取满（100cqmin）——「容器 100% + 盘 80%」会露死空间。
    aspect-ratio 给容器确定高度（否则 cqmin 退化为 0）；flex:0 1 auto 允许窄窗压缩。 */
 .play-disc-wrap {
     flex: 0 1 auto;
-    width: 80%;
+    width: var(--play-left-content-width);
     aspect-ratio: 1;
     min-height: 0;
     container-type: size;
@@ -344,7 +346,7 @@ img.play-disc-cover-img {
 /* 容器A / 进度 / 容器B 三块都取 80%：与唱盘同宽、同一条竖线，铺满左栏会散开 */
 .play-meta {
     flex-shrink: 0;
-    width: 80%;
+    width: var(--play-left-content-width);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -370,7 +372,7 @@ img.play-disc-cover-img {
 
 .play-timeline {
     flex-shrink: 0;
-    width: 80%;
+    width: var(--play-left-content-width);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -392,7 +394,7 @@ img.play-disc-cover-img {
 /* 中间那组靠自己的 flex:1 居中，所以容器不能 justify-content:center */
 .play-controls {
     flex-shrink: 0;
-    width: 80%;
+    width: var(--play-left-content-width);
     display: flex;
     align-items: center;
     gap: 8px;
