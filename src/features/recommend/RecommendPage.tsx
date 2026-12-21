@@ -1,9 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-    CSSProperties,
-    MouseEvent as ReactMouseEvent,
-    PointerEvent as ReactPointerEvent,
-} from 'react'
 import { Icon } from '@renderer/components/Icon'
 import { Cover } from '@renderer/components/ui/Cover'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
@@ -32,8 +27,8 @@ import { formatCount } from './recommendFormat'
  * 每个内容区独立对应一条聚合契约命令、独立加载与失败重试：
  *  - 首屏请求 scope='all' 一次拿齐可服务插件结果：默认展示第一个插件的结果，>1 个插件时标题行右侧出 Select；
  *  - 选中来源记进 settings['recommend.sources']，下次优先使用（不可用则回落第一个）；
- *  - 左右箭头 / 容器内左右拖拽翻页：拖拽时内容跟手，松手过阈值触发翻页；请求中禁用防连点，
- *    且保留旧内容直到新页到达再整页滑动切换（旧页滑出 + 新页滑入，动画起点承接拖拽位移）；
+ *  - 左右箭头翻页：请求中禁用防连点，且保留旧内容直到新页到达再整页滑动切换
+ *    （旧页滑出 + 新页滑入）；已加载页命中缓存不再请求；
  *  - 翻页 / 切源 / 加载 / 失败互不影响其它内容区，没有插件支持的内容区整块隐藏。
  */
 
@@ -65,7 +60,7 @@ interface OutgoingView {
     dir: PageDirection
 }
 
-/** 已加载页缓存：拖动时用来预览相邻页，翻回已看过的页也不再请求 */
+/** 已加载页缓存：翻回已看过的页不再请求 */
 interface CachedPage {
     items: SectionItem[]
     isEnd: boolean
@@ -73,8 +68,6 @@ interface CachedPage {
 
 const INITIAL_VIEW: ViewState = { phase: 'loading', items: [], isEnd: true, page: 1 }
 const PAGE_ANIM_MS = 420
-const DRAG_THRESHOLD = 60
-const SNAP_BACK_MS = 190
 const pageCacheKey = (pluginId: string, page: number): string => `${pluginId}:${page}`
 
 export function RecommendPage() {
@@ -115,15 +108,6 @@ function RecommendSection({
     const [view, setView] = useState<ViewState>(INITIAL_VIEW)
     const [pending, setPending] = useState(false)
     const [outgoing, setOutgoing] = useState<OutgoingView | null>(null)
-    /** 拖拽期间当前页的水平位移（px，负数=向左拖/下一页方向） */
-    const [dragX, setDragX] = useState(0)
-    const [dragging, setDragging] = useState(false)
-    /** 拖拽方向（决定展示左侧还是右侧的相邻页） */
-    const [dragDir, setDragDir] = useState<PageDirection | null>(null)
-    /** 松手未过阈值后的回弹窗口：期间相邻页仍保留，跟着滑回边缘 */
-    const [snapBacking, setSnapBacking] = useState(false)
-    /** 拖拽松手时的位移（px 绝对值），作为翻页动画的起始偏移 */
-    const [dragShift, setDragShift] = useState(0)
 
     // 最新 view 快照：异步回调里拿「翻页前正在展示的那一页」
     const viewRef = useRef(view)
@@ -132,51 +116,19 @@ function RecommendSection({
     const seqRef = useRef(0)
     // 已加载页缓存：key = `${pluginId}:${page}`
     const pageCacheRef = useRef<Map<string, CachedPage>>(new Map())
-    // 拖拽翻页：pointerdown 时在 window 上挂 pointermove/up/cancel
-    const dragCleanupRef = useRef<(() => void) | null>(null)
-    const snapTimerRef = useRef(0)
-    const suppressClickRef = useRef(false)
-
-    useEffect(
-        () => () => {
-            dragCleanupRef.current?.()
-            if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current)
-        },
-        [],
-    )
 
     // 翻页动画结束后清掉滑出的旧层（动画时长 + 余量）
     useEffect(() => {
         if (!outgoing) return
-        const timer = window.setTimeout(() => {
-            setOutgoing(null)
-            setDragX(0)
-            setDragShift(0)
-            setDragging(false)
-            setDragDir(null)
-            setSnapBacking(false)
-        }, PAGE_ANIM_MS + 40)
+        const timer = window.setTimeout(() => setOutgoing(null), PAGE_ANIM_MS + 40)
         return () => window.clearTimeout(timer)
     }, [outgoing])
-
-    const resetDrag = () => {
-        if (snapTimerRef.current) {
-            window.clearTimeout(snapTimerRef.current)
-            snapTimerRef.current = 0
-        }
-        setDragX(0)
-        setDragShift(0)
-        setDragging(false)
-        setDragDir(null)
-        setSnapBacking(false)
-    }
 
     const loadInitial = useCallback(async () => {
         const seq = ++seqRef.current
         setPending(false)
         setOutgoing(null)
         pageCacheRef.current.clear()
-        resetDrag()
         setView({ phase: 'loading', items: [], isEnd: true, page: 1 })
         const res = await fetchRecommendPage<SectionItem>(command, {
             page: 1,
@@ -235,13 +187,11 @@ function RecommendSection({
 
             if (res.unsupported) {
                 setOutgoing(null)
-                resetDrag()
                 setView({ phase: 'hidden', items: [], isEnd: true, page: targetPage })
                 return
             }
             if (res.requestError) {
                 setOutgoing(null)
-                resetDrag()
                 setView({ phase: 'error', items: [], isEnd: true, page: targetPage, error: res.requestError })
                 return
             }
@@ -264,13 +214,11 @@ function RecommendSection({
     ) {
         if (!source) {
             setOutgoing(null)
-            resetDrag()
             setView({ phase: 'error', items: [], isEnd: true, page, error: '没有插件返回推荐内容' })
             return
         }
         if (!source.success) {
             setOutgoing(null)
-            resetDrag()
             setView({
                 phase: 'error',
                 items: [],
@@ -285,7 +233,6 @@ function RecommendSection({
             setOutgoing({ items: prev.items, page: prev.page, dir: direction })
         } else {
             setOutgoing(null)
-            resetDrag()
         }
         setView({ phase: 'ready', items: source.items, isEnd: source.isEnd, page })
     }
@@ -340,122 +287,6 @@ function RecommendSection({
         if (view.phase !== 'ready' || pending || view.isEnd) return
         if (switchToCachedPage(view.page + 1, 'next')) return
         void loadPage(view.page + 1, selected, 'next')
-    }
-
-    // 容器内左右拖拽翻页：拖拽中当前页跟手位移，相邻页若已加载则贴着另一侧一起移动；
-    // 方向不可用时该方向滑不动（保持归零）；松手过阈值触发翻页，否则回弹。
-    const onBodyPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0 || view.phase !== 'ready' || pending) return
-        dragCleanupRef.current?.()
-        if (snapTimerRef.current) {
-            window.clearTimeout(snapTimerRef.current)
-            snapTimerRef.current = 0
-        }
-        setSnapBacking(false)
-        const startX = e.clientX
-        const startY = e.clientY
-        const pointerId = e.pointerId
-        const canNext = !view.isEnd
-        const canPrev = view.page > 1
-
-        let axis: 'x' | 'y' | null = null
-        let lastDir: PageDirection | null = null
-        let latest = 0
-        let raf = 0
-
-        const cleanup = () => {
-            window.removeEventListener('pointermove', onMove)
-            window.removeEventListener('pointerup', onUp)
-            window.removeEventListener('pointercancel', onCancel)
-            if (raf) cancelAnimationFrame(raf)
-            dragCleanupRef.current = null
-        }
-        const applyDrag = () => {
-            raf = 0
-            setDragX(latest)
-        }
-        const onMove = (ev: globalThis.PointerEvent) => {
-            if (ev.pointerId !== pointerId) return
-            const dx = ev.clientX - startX
-            const dy = ev.clientY - startY
-            if (!axis) {
-                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
-                axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
-                if (axis === 'y') {
-                    // 垂直手势交还给滚动
-                    cleanup()
-                    return
-                }
-                setDragging(true)
-            }
-            if (axis !== 'x') return
-            const dir: PageDirection = dx < 0 ? 'next' : 'prev'
-            if (dir !== lastDir) {
-                lastDir = dir
-                setDragDir(dir)
-            }
-            const wrongDir = dir === 'next' ? !canNext : !canPrev
-            // 无相邻页的方向不跟手（滑不动）
-            latest = wrongDir ? 0 : dx
-            if (!raf) raf = requestAnimationFrame(applyDrag)
-        }
-        const finish = (clientX: number, cancelled: boolean) => {
-            cleanup()
-            if (axis !== 'x') {
-                setDragging(false)
-                return
-            }
-            const rawDx = clientX - startX
-            const dir: PageDirection = rawDx < 0 ? 'next' : 'prev'
-            const can = dir === 'next' ? canNext : canPrev
-            if (cancelled || !can || Math.abs(rawDx) < DRAG_THRESHOLD) {
-                if (Math.abs(rawDx) >= 10) {
-                    // 拖了一下但没翻页：也抑制 click，避免误触卡片 / 按钮
-                    suppressClickRef.current = true
-                    window.setTimeout(() => {
-                        suppressClickRef.current = false
-                    }, 80)
-                }
-                setDragging(false)
-                setDragX(0)
-                setSnapBacking(true)
-                snapTimerRef.current = window.setTimeout(() => {
-                    snapTimerRef.current = 0
-                    setSnapBacking(false)
-                    setDragDir(null)
-                }, SNAP_BACK_MS)
-                return
-            }
-            // 拖拽结束后抑制紧随其后的 click，避免误触卡片 / 按钮
-            suppressClickRef.current = true
-            window.setTimeout(() => {
-                suppressClickRef.current = false
-            }, 80)
-            setDragging(false)
-            setDragX(latest)
-            setDragShift(Math.abs(rawDx))
-            if (dir === 'next') goNext()
-            else goPrev()
-        }
-        const onUp = (ev: globalThis.PointerEvent) => {
-            if (ev.pointerId !== pointerId) return
-            finish(ev.clientX, false)
-        }
-        const onCancel = (ev: globalThis.PointerEvent) => {
-            if (ev.pointerId !== pointerId) return
-            finish(0, true)
-        }
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
-        window.addEventListener('pointercancel', onCancel)
-        dragCleanupRef.current = cleanup
-    }
-
-    const onBodyClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
-        if (!suppressClickRef.current) return
-        suppressClickRef.current = false
-        e.preventDefault()
-        e.stopPropagation()
     }
 
     if (view.phase === 'hidden') return null
@@ -516,37 +347,6 @@ function RecommendSection({
     const prevDisabled = view.phase !== 'ready' || pending || view.page <= 1
     const nextDisabled = view.phase !== 'ready' || pending || view.isEnd
     const slideDir = outgoing?.dir ?? null
-    const viewportStyle =
-        dragShift > 0 ? ({ '--drag-shift': `${dragShift}px` } as CSSProperties) : undefined
-    const currentLayerStyle: CSSProperties | undefined = outgoing
-        ? undefined
-        : {
-            transform: `translateX(${dragX}px)`,
-            transition: dragging ? 'none' : 'transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1)',
-        }
-    // 拖拽/回弹期间显示相邻已加载页（未加载则留白）
-    const neighborPage = dragDir
-        ? dragDir === 'next'
-            ? view.page + 1
-            : view.page - 1
-        : 0
-    const neighborCanShow =
-        dragDir !== null &&
-        (dragDir === 'next' ? !view.isEnd : view.page > 1) &&
-        (dragging || snapBacking)
-    const neighbor =
-        neighborCanShow && neighborPage > 0
-            ? pageCacheRef.current.get(pageCacheKey(selected, neighborPage))
-            : undefined
-    const neighborStyle: CSSProperties | undefined = dragDir
-        ? {
-            transform:
-                dragDir === 'next'
-                    ? `translateX(calc(100% + ${dragX}px))`
-                    : `translateX(calc(-100% + ${dragX}px))`,
-            transition: dragging ? 'none' : 'transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1)',
-        }
-        : undefined
 
     return (
         <section className="recommend-section" aria-label={def.title}>
@@ -577,12 +377,7 @@ function RecommendSection({
                     <Icon name="chevron-left" size={18}/>
                 </button>
 
-                <div
-                    className="recommend-section-body"
-                    onPointerDown={onBodyPointerDown}
-                    onClickCapture={onBodyClickCapture}
-                    onDragStart={(e) => e.preventDefault()}
-                >
+                <div className="recommend-section-body">
                     {view.phase === 'loading' ? (
                         <div className={`recommend-state recommend-state--${kind}`}>
                             <span>加载中…</span>
@@ -595,17 +390,7 @@ function RecommendSection({
                             </button>
                         </div>
                     ) : (
-                        <div className="recommend-pager-viewport" style={viewportStyle}>
-                            {neighbor && dragDir ? (
-                                <div
-                                    key={`neighbor:${dragDir}:${neighborPage}`}
-                                    className="recommend-page-layer recommend-page-layer--neighbor"
-                                    style={neighborStyle}
-                                    aria-hidden="true"
-                                >
-                                    {renderItems(neighbor.items)}
-                                </div>
-                            ) : null}
+                        <div className="recommend-pager-viewport">
                             {outgoing && slideDir ? (
                                 <div
                                     key={`out:${outgoing.page}:${selected}`}
@@ -622,7 +407,6 @@ function RecommendSection({
                                         ? `recommend-page-layer recommend-page-layer--in recommend-page-layer--in-${slideDir}`
                                         : 'recommend-page-layer'
                                 }
-                                style={currentLayerStyle}
                             >
                                 {renderItems(view.items)}
                             </div>

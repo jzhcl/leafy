@@ -83,13 +83,12 @@
 .recommend-section-body {
     min-width: 0;
     min-height: 0;
-    touch-action: pan-y;
     user-select: none;
 }
 
-/* 翻页视口：新旧两页/相邻页叠在同一网格单元，容器高度取较大值，翻页过程不塌高度；
+/* 翻页视口：新旧两页叠在同一网格单元，容器高度取较大值，翻页过程不塌高度；
    两页整宽的滑动由 transform 完成（缓快缓），动画结束后旧层卸载、高度回到新页。
-   固定水平裁剪（外扩 4px 内边距抵消负外边距）：滑动/相邻页不会溢出，平时卡片悬停放大
+   固定水平裁剪（外扩 4px 内边距抵消负外边距）：滑动不会溢出，平时卡片悬停放大
    也不受裁剪；纵向保持 visible。 */
 .recommend-pager-viewport {
     display: grid;
@@ -104,11 +103,7 @@
     min-width: 0;
 }
 
-.recommend-page-layer--neighbor,
-.recommend-page-layer--out {
-    pointer-events: none;
-}
-
+.recommend-page-layer--out,
 .recommend-page-layer--in {
     pointer-events: none;
 }
@@ -129,10 +124,9 @@
     animation: recommend-page-out-prev 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
 }
 
-/* 拖拽翻页时 --drag-shift 为松手时的位移（px），动画从跟手位置无缝续上 */
 @keyframes recommend-page-in-next {
     from {
-        transform: translateX(calc(100% - var(--drag-shift, 0px)));
+        transform: translateX(100%);
     }
     to {
         transform: translateX(0);
@@ -141,7 +135,7 @@
 
 @keyframes recommend-page-in-prev {
     from {
-        transform: translateX(calc(-100% + var(--drag-shift, 0px)));
+        transform: translateX(-100%);
     }
     to {
         transform: translateX(0);
@@ -150,7 +144,7 @@
 
 @keyframes recommend-page-out-next {
     from {
-        transform: translateX(calc(-1 * var(--drag-shift, 0px)));
+        transform: translateX(0);
     }
     to {
         transform: translateX(-100%);
@@ -159,7 +153,7 @@
 
 @keyframes recommend-page-out-prev {
     from {
-        transform: translateX(var(--drag-shift, 0px));
+        transform: translateX(0);
     }
     to {
         transform: translateX(100%);
@@ -254,9 +248,8 @@
     transition: opacity 0.12s ease;
 }
 
-/* 右侧槽：与左栏「歌手行」垂直对齐，默认显示「推荐原因 + 时长」，悬停时换成操作按钮 */
+/* 右侧槽：与左栏「歌手行」垂直对齐，默认显示「推荐原因 + 时长」，悬停时淡出让位给操作按钮 */
 .recommend-song-side {
-    position: relative;
     display: flex;
     align-items: center;
     align-self: flex-end;
@@ -274,10 +267,10 @@
     transition: opacity 0.12s ease;
 }
 
+/* 操作按钮相对整行卡片垂直居中（不跟随右侧槽贴底） */
 .recommend-song-actions {
     position: absolute;
-    left: 0;
-    right: 0;
+    right: 8px;
     top: 50%;
     height: 28px;
     transform: translateY(-50%);
@@ -374,7 +367,8 @@
     height: 100%;
 }
 
-/* 榜单卡片：用榜单前几名歌曲的封面拼贴（主封面左下大图 + 右上/右下两张小图） */
+/* 榜单卡片：用榜单前几名歌曲的封面拼贴（主封面左下大图 + 右上/右下两张小图）。
+   景深：主封面在最前保持清晰，后景两张略微缩小 + 轻度虚化后退；阴影层级由主题给。 */
 .recommend-card-cover.recommend-card-cover--collage {
     position: relative;
     display: block;
@@ -386,6 +380,7 @@
     width: 100%;
     height: 100%;
     border-radius: 8px;
+    transition: transform 0.25s ease, filter 0.25s ease;
 }
 
 .recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--0 {
@@ -402,6 +397,8 @@
     width: 46%;
     height: 46%;
     z-index: 1;
+    transform: scale(0.94);
+    filter: blur(1.2px);
 }
 
 .recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--2 {
@@ -410,6 +407,19 @@
     width: 46%;
     height: 46%;
     z-index: 1;
+    transform: scale(0.94);
+    filter: blur(1.2px);
+}
+
+/* 悬停时主封面略微前推、后景继续后退虚化，放大景深层次 */
+.recommend-card:hover .recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--0 {
+    transform: scale(1.02);
+}
+
+.recommend-card:hover .recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--1,
+.recommend-card:hover .recommend-card-cover.recommend-card-cover--collage .recommend-card-collage--2 {
+    transform: scale(0.92);
+    filter: blur(1.8px);
 }
 
 .recommend-card-name {

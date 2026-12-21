@@ -618,8 +618,13 @@
     box-shadow: none;
 }
 
+/* 景深：主封面阴影更深更远，后景两张更浅更近（看起来退到后面） */
 .recommend-card-collage {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+.recommend-card-collage.recommend-card-collage--0 {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
 .recommend-card:focus-visible .recommend-card-cover {

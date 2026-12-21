@@ -112,48 +112,48 @@ export function RecommendSongGrid({ songs, resetKey, showReason }: RecommendSong
                                         </span>
                                     ) : null}
                                     <span className="recommend-song-duration">{formatPlayTime(song.duration)}</span>
-                                    <span
-                                        className="recommend-song-actions"
-                                        onDoubleClick={(e) => e.stopPropagation()}
+                                </span>
+                                <span
+                                    className="recommend-song-actions"
+                                    onDoubleClick={(e) => e.stopPropagation()}
+                                >
+                                    <button
+                                        type="button"
+                                        className="recommend-song-action"
+                                        title="播放"
+                                        aria-label="播放"
+                                        onClick={(e) => {
+                                            e.stopPropagation()
+                                            playSong(song)
+                                        }}
                                     >
-                                        <button
-                                            type="button"
-                                            className="recommend-song-action"
-                                            title="播放"
-                                            aria-label="播放"
-                                            onClick={(e) => {
-                                                e.stopPropagation()
-                                                playSong(song)
-                                            }}
-                                        >
-                                            <Icon name="play" size={16}/>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`recommend-song-action${liked ? ' is-active' : ''}`}
-                                            title={liked ? '取消喜欢' : '喜欢'}
-                                            aria-label={liked ? '取消喜欢' : '喜欢'}
-                                            onClick={(e) => {
-                                                e.stopPropagation()
-                                                void toggleLike(song)
-                                            }}
-                                        >
-                                            <Icon name={liked ? 'heart-fill' : 'heart'} size={16}/>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="recommend-song-action"
-                                            title="更多"
-                                            aria-label="更多"
-                                            onClick={openMore}
-                                        >
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                <circle cx="5" cy="12" r="1.7"/>
-                                                <circle cx="12" cy="12" r="1.7"/>
-                                                <circle cx="19" cy="12" r="1.7"/>
-                                            </svg>
-                                        </button>
-                                    </span>
+                                        <Icon name="play" size={16}/>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={`recommend-song-action${liked ? ' is-active' : ''}`}
+                                        title={liked ? '取消喜欢' : '喜欢'}
+                                        aria-label={liked ? '取消喜欢' : '喜欢'}
+                                        onClick={(e) => {
+                                            e.stopPropagation()
+                                            void toggleLike(song)
+                                        }}
+                                    >
+                                        <Icon name={liked ? 'heart-fill' : 'heart'} size={16}/>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="recommend-song-action"
+                                        title="更多"
+                                        aria-label="更多"
+                                        onClick={openMore}
+                                    >
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                            <circle cx="5" cy="12" r="1.7"/>
+                                            <circle cx="12" cy="12" r="1.7"/>
+                                            <circle cx="19" cy="12" r="1.7"/>
+                                        </svg>
+                                    </button>
                                 </span>
                             </div>
                         </CtxMenu.Trigger>
