@@ -271,6 +271,12 @@ img.play-disc-cover-img {
    打开动画：浮层每次挂载即重放。
    节奏：浮层淡入铺底 → 背景轻缩放 → 唱盘带回弹旋入 → 文案/进度/控制
    依次上浮 → 歌词最后淡入。backwards 填充让延迟期间先保持隐藏。
+
+   关闭动画是入场的时间镜像（PlayOverlay 加 .is-closing 触发，播完才卸载）：
+   入场次序倒放 —— 歌词先沉出 → 控制 → 进度 → 文案 → 唱盘缩回旋出 → 背景
+   放大淡出，浮层底色最后才退完，露出下面的应用界面。缓动取各自入场曲线的
+   反函数（cubic-bezier 反转公式：新 = (1-x2, 1-y2, 1-x1, 1-y1)），所以唱盘
+   退场带一个与入场过冲对称的「预备」上浮。
    ================================================================ */
 
 @keyframes play-overlay-fade {
@@ -279,8 +285,21 @@ img.play-disc-cover-img {
     }
 }
 
+@keyframes play-overlay-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
 @keyframes play-bg-in {
     from {
+        opacity: 0;
+        transform: scale(1.05);
+    }
+}
+
+@keyframes play-bg-out {
+    to {
         opacity: 0;
         transform: scale(1.05);
     }
@@ -295,6 +314,13 @@ img.play-disc-cover-img {
     }
 }
 
+@keyframes play-disc-out {
+    to {
+        opacity: 0;
+        transform: scale(0.72) rotate(-28deg);
+    }
+}
+
 @keyframes play-rise-in {
     from {
         opacity: 0;
@@ -302,6 +328,14 @@ img.play-disc-cover-img {
     }
 }
 
+@keyframes play-sink-out {
+    to {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+}
+
+/* 入场缓动与退场缓动：后者是前者的时间反演 */
 .play-overlay {
     animation: play-overlay-fade 0.22s ease-out;
 }
@@ -331,15 +365,59 @@ img.play-disc-cover-img {
     animation: play-rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.3s backwards;
 }
 
+/* ---- 退场（.is-closing）：入场时间轴的倒放，所有动画在 0.58s 前收完（卸载在 0.6s） ----
+   入场是「浮层先铺底 → 背景 → 唱盘 → 文案/进度/控制/歌词依次上浮」，退场就
+   反过来「歌词 → 控制 → 进度 → 文案依次沉出 → 唱盘缩回旋出 → 背景放大淡出 →
+   浮层底色最后淡出」，让下面的应用界面在最后 0.16s 露出来。
+   浮层本身到 0.42s 才开始淡出，前半段保持不透明，各元素的分步退场才看得清。 */
+.play-overlay.is-closing {
+    pointer-events: none;
+    animation: play-overlay-fade-out 0.16s cubic-bezier(0.64, 0, 0.78, 0) 0.42s forwards;
+}
+
+.play-overlay.is-closing .play-lyric-col {
+    animation: play-sink-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) forwards;
+}
+
+.play-overlay.is-closing .play-controls {
+    animation: play-sink-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.03s forwards;
+}
+
+.play-overlay.is-closing .play-timeline {
+    animation: play-sink-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.08s forwards;
+}
+
+.play-overlay.is-closing .play-meta {
+    animation: play-sink-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.13s forwards;
+}
+
+/* 入场过冲 (0.34, 1.4, 0.64, 1) 的反演：负 y 值 = 先微微上浮再缩回 */
+.play-overlay.is-closing .play-disc-wrap {
+    animation: play-disc-out 0.42s cubic-bezier(0.36, 0, 0.66, -0.4) 0.15s forwards;
+}
+
+.play-overlay.is-closing .play-bg {
+    animation: play-bg-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.2s forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .play-overlay,
+    .play-overlay.is-closing,
     .play-bg,
+    .play-overlay.is-closing .play-bg,
     .play-disc-wrap,
+    .play-overlay.is-closing .play-disc-wrap,
     .play-meta,
+    .play-overlay.is-closing .play-meta,
     .play-timeline,
+    .play-overlay.is-closing .play-timeline,
     .play-controls,
-    .play-lyric-col {
-        animation: none;
+    .play-overlay.is-closing .play-controls,
+    .play-lyric-col,
+    .play-overlay.is-closing .play-lyric-col {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
     }
 }
 
