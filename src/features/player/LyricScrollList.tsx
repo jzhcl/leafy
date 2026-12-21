@@ -20,7 +20,7 @@ import { useLyricAutoScroll } from './useLyricAutoScroll'
 const MAX_DISTANCE = 3
 
 export function LyricScrollList() {
-    const { mode, lines, activeIndex, seekToLine } = useLyricView()
+    const { mode, lines, activeIndex, lockedLines, seekToLine } = useLyricView()
     const isPlaying = usePlayerStore((s) => s.state === 'playing')
     const songId = usePlayerStore((s) => s.currentSong?.id ?? '')
 
@@ -55,7 +55,7 @@ export function LyricScrollList() {
                     ref={(el) => {
                         lineRefs.current[i] = el
                     }}
-                    className={`play-lyric-line${i === activeIndex ? ' is-active' : ''}`}
+                    className={`play-lyric-line${i === activeIndex ? ' is-active' : ''}${lockedLines[i] ? ' is-locked' : ''}`}
                     data-d={Math.min(Math.abs(i - activeIndex), MAX_DISTANCE)}
                     onClick={() => seekToLine(i)}
                 >

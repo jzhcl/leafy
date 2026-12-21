@@ -9,6 +9,7 @@ import { recordPlay } from '@renderer/features/song/songPlayedStatsService'
 import { isQueueRef, queueEntryKey, toQueueRef, type QueueEntry } from '@renderer/features/song/songKey'
 import { getSongLink } from '@renderer/features/player/songLinkService'
 import { isLocalDeniedFailure } from '@renderer/features/player/sourceResolver'
+import { clampToTrial } from '@renderer/features/player/trial'
 import { invalidateLink } from '@renderer/features/player/linkCache'
 import * as engine from '@renderer/features/player/engine'
 import {
@@ -224,8 +225,19 @@ async function ensureStreamLoaded(requestedQuality?: Quality): Promise<boolean> 
         eventBus.emit(LP_EVENT['PLAYER.ERROR'], { song, error })
         return false
     }
-    const { quality, url } = urlR.value
-    return engine.commitLoad(gen, { key: `${song.id}:${quality}`, quality, url })
+    const { quality, url, isTrial, trial } = urlR.value
+    if (isTrial && !trial) {
+        // 契约要求试听链接必带窗口；缺失时没法画锁线/锁歌词，按普通链接处理并留一条日志
+        rlog.warn(`[player] 试听链接缺少试听区间，按普通链接播放：${song.name}-${song.singer}（id=${song.id}）`)
+    }
+    const trialWindow = isTrial && trial ? trial : undefined
+    return engine.commitLoad(gen, {
+        key: `${song.id}:${quality}`,
+        quality,
+        url,
+        ...(trialWindow ? { trial: trialWindow } : {}),
+        fullDuration: song.duration,
+    })
 }
 
 /**
@@ -364,10 +376,12 @@ async function playNext(): Promise<void> {
  * 位置写不进 audio（它可能是 null，或还没有 src），由引擎挂起、起播时兑现。
  */
 function applySeekTo(time: number): void {
-    const duration = usePlayerStore.getState().duration
+    const { duration, currentTrial } = usePlayerStore.getState()
     let target = time
     if (target < 0) target = 0
     if (Number.isFinite(duration) && duration > 0 && target > duration) target = duration
+    // 试听：目标夹回可听窗口（与进度条/歌词行的边界一致）
+    target = clampToTrial(target, currentTrial)
 
     engine.applySeek(target)
     usePlayerStore.setState({ currentTime: target })

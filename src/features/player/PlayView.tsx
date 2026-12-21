@@ -9,6 +9,7 @@ import { usePlayerStore, useSettingsStore } from '@renderer/store'
 import { LyricScrollList } from './LyricScrollList'
 import { VolumeKnob } from './VolumeKnob'
 import { NEXT_MODE, player } from './player'
+import { trialRangeSec } from './trial'
 
 /**
  * 播放详情页主体。
@@ -22,6 +23,7 @@ export function PlayView() {
     const currentSong = usePlayerStore((s) => s.currentSong)
     const currentTime = usePlayerStore((s) => s.currentTime)
     const duration = usePlayerStore((s) => s.duration)
+    const currentTrial = usePlayerStore((s) => s.currentTrial)
     const playState = usePlayerStore((s) => s.state)
     const mode = useSettingsStore((s) => s.settings['player.mode'])
     const { isLiked, toggle: toggleLike } = useCurrentSongLike()
@@ -112,6 +114,7 @@ export function PlayView() {
                             step={1}
                             disabled={!canSeek}
                             autoHideThumb
+                            valueRange={currentTrial ? trialRangeSec(currentTrial) : undefined}
                             ariaLabel="播放进度"
                             onChange={(v) => {
                                 if (canSeek) setSeeking(v)

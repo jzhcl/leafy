@@ -7,8 +7,9 @@
     background-color: var(--color-divider);
 }
 
-/* 已播段下方的渐隐，让进度像容器里升起的水位 */
-.control-timeline .slider-range::after {
+/* 已播段下方的渐隐，让进度像容器里升起的水位（边界滑块用自绘的 .slider-fill） */
+.control-timeline .slider-range::after,
+.control-timeline .slider-fill::after {
     content: '';
     position: absolute;
     left: 0;

@@ -165,6 +165,34 @@
     border-radius: 2px;
 }
 
+/* 边界滑块（.slider--bounded）：自绘填充 + 不可选段 + 边界竖线。
+   三者都盖在轨道上、不参与命中，拖拽/点击仍由 Radix 接管。 */
+.slider-fill,
+.slider-locked,
+.slider-lock-mark {
+    position: absolute;
+    pointer-events: none;
+}
+
+.slider-fill {
+    top: 0;
+    height: 100%;
+    border-radius: 2px;
+}
+
+.slider-locked {
+    top: 0;
+    height: 100%;
+}
+
+/* 边界竖线：上下各高出轨道 2px，居中压在 end 边界上 */
+.slider-lock-mark {
+    top: -2px;
+    bottom: -2px;
+    width: 1px;
+    transform: translateX(-0.5px);
+}
+
 .slider-thumb {
     display: block;
     width: 10px;

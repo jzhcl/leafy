@@ -14,6 +14,11 @@ export interface SliderProps {
      * 轨道与已填充始终可见。
      */
     autoHideThumb?: boolean
+    /**
+     * 可选值区间（与 value 同单位，落在 min..max 内）。省略 = 全区间可选。
+     * 拖拽/键盘的取值会被夹在区间内；区间外画成不可选段，end 侧边界画一道竖线。
+     */
+    valueRange?: { start: number; end: number }
     /** 值变化即触发（拖拽过程中会持续触发），适合纯展示/本地草稿态 */
     onChange: (v: number) => void
     /** 操作结束才触发一次（拖拽松手/键盘调整/点击轨道），适合提交型写入 */
@@ -30,6 +35,7 @@ export function Slider({
     step = 1,
     disabled = false,
     autoHideThumb = false,
+    valueRange,
     onChange,
     onCommit,
     className,
@@ -39,10 +45,18 @@ export function Slider({
     // :hover 就失效 —— 光靠 CSS 会让圆点在拖拽途中淡掉，所以这里自己记一笔。
     const [dragging, setDragging] = useState(false)
 
+    // 可选区间夹在 min..max 内；为空/等于全区间时按普通滑块处理
+    const lo = valueRange ? Math.min(max, Math.max(min, valueRange.start)) : min
+    const hi = valueRange ? Math.max(lo, Math.min(max, valueRange.end)) : max
+    const bounded = !!valueRange && (lo > min || hi < max)
+    const clamp = (v: number): number => (bounded ? Math.min(hi, Math.max(lo, v)) : v)
+    const pct = (v: number): number => (max > min ? ((v - min) / (max - min)) * 100 : 0)
+    const shown = clamp(value)
+
     return (
         <SliderPrimitive.Root
-            className={`slider${autoHideThumb ? ' slider--auto-hide' : ''}${dragging ? ' is-dragging' : ''} ${className ?? ''}`}
-            value={[value]}
+            className={`slider${autoHideThumb ? ' slider--auto-hide' : ''}${bounded ? ' slider--bounded' : ''}${dragging ? ' is-dragging' : ''} ${className ?? ''}`}
+            value={[shown]}
             min={min}
             max={max}
             step={step}
@@ -52,11 +66,30 @@ export function Slider({
             }}
             onPointerUp={() => setDragging(false)}
             onPointerCancel={() => setDragging(false)}
-            onValueChange={([v]) => onChange(v)}
-            onValueCommit={onCommit ? ([v]) => onCommit(v) : undefined}
+            onValueChange={([v]) => onChange(clamp(v))}
+            onValueCommit={onCommit ? ([v]) => onCommit(clamp(v)) : undefined}
         >
             <SliderPrimitive.Track className="slider-track">
-                <SliderPrimitive.Range className="slider-range"/>
+                {bounded ? (
+                    <>
+                        {/* 自绘填充：从可选区间起点填到当前值（Radix Range 恒从 0 起，区间前段会被错填） */}
+                        <span
+                            className="slider-fill"
+                            style={{ left: `${pct(lo)}%`, width: `${Math.max(0, pct(shown) - pct(lo))}%` }}
+                        />
+                        {lo > min ? (
+                            <span className="slider-locked slider-locked--start" style={{ width: `${pct(lo)}%` }}/>
+                        ) : null}
+                        {hi < max ? (
+                            <span className="slider-locked slider-locked--end" style={{ left: `${pct(hi)}%`, right: 0 }}/>
+                        ) : null}
+                        {hi < max ? (
+                            <span className="slider-lock-mark" style={{ left: `${pct(hi)}%` }}/>
+                        ) : null}
+                    </>
+                ) : (
+                    <SliderPrimitive.Range className="slider-range"/>
+                )}
             </SliderPrimitive.Track>
             <SliderPrimitive.Thumb className="slider-thumb" aria-label={ariaLabel ?? 'value'}/>
         </SliderPrimitive.Root>

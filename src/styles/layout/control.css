@@ -136,7 +136,8 @@
     cursor: default;
 }
 
-.control .slider-range {
+.control .slider-range,
+.control .slider-fill {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
 }

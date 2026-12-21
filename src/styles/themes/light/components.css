@@ -47,8 +47,22 @@
 }
 
 .slider-range,
+.slider-fill,
 .slider-thumb {
     background-color: var(--color-primary);
+}
+
+/* 不可选段（边界滑块）：低对比斜纹，与「还没播到」的空轨区分开 */
+.slider-locked {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(0, 0, 0, 0.18) 0 1.5px,
+        transparent 1.5px 4.5px
+    );
+}
+
+.slider-lock-mark {
+    background-color: var(--color-text-tertiary);
 }
 
 .slider--auto-hide .slider-thumb {

@@ -1,4 +1,5 @@
 import { toPlayableUrl } from '@renderer/lib/utils'
+import { clampToTrial, trialRangeSec } from './trial'
 
 
 /**
@@ -8,6 +9,12 @@ import { toPlayableUrl } from '@renderer/lib/utils'
  *  - 状态只能经 `transition()` 改，保证 store 写入与 `PLAY.STATE` 同步
  *  - 装载走代际（`beginLoad` / `commitLoad` / `abortLoad`），过期的异步取链回来一律丢弃
  *  - 失败只上报一次（`failureReported`），避免同一个故障弹两条消息
+ *
+ * 试听窗口（`LoadedSource.trial`）：
+ *  - 对外（store / 宿主 / UI / 歌词）的时间一律是原曲坐标；`<audio>` 内部是片段坐标，
+ *    换算只发生在本文件：`songTime = startMs/1000 + clipTime`（`startMs = 0` 时无偏移）。
+ *  - 片段比窗口长时，播到窗口尾按「自然播完」处理（暂停并上报 `onEnded`）；
+ *    片段比窗口短时，`ended` 事件走同一个出口 —— 试听就是一首歌，没有额外语义。
  */
 
 /** 对外状态沿用既有四态 */
@@ -19,6 +26,10 @@ interface LoadedSource {
     key: string
     quality: Quality
     url: string
+    /** 试听窗口（原曲时间轴，毫秒）；完整链接省略 */
+    trial?: TrialWindow
+    /** 原曲时长（秒）；试听时 duration 用它，而不是片段自身的 duration */
+    fullDuration?: number
 }
 
 /** 引擎 → 宿主 的回调 */
@@ -29,6 +40,8 @@ interface EngineSink {
         currentTime?: number
         duration?: number
         currentPlaybackQuality?: Quality | null
+        /** 当前装载源的试听窗口；null = 非试听 */
+        currentTrial?: TrialWindow | null
     }): void
     /** 跨窗 / 托盘用的 `PLAY.STATE` */
     emitPlayState(state: EngineState): void
@@ -50,9 +63,9 @@ let audio: HTMLAudioElement | null = null
 // ---- 引擎内部状态 ----
 let state: EngineState = 'stopped'
 let loaded: LoadedSource | null = null
-/** 用户指定的起播位置：流未加载时落在这里，src 就绪后兑现一次；已加载时恒为 null。 */
+/** 用户指定的起播位置（原曲坐标，秒）：流未加载时落在这里，src 就绪后兑现一次；已加载时恒为 null。 */
 let pendingSeek: number | null = null
-/** 代际：每次「作废 / 开始装载」+1。异步取链回来时代际不符 → 整条丢弃，绝不回写 */
+/** 代际：每次「作废 / 开始装载」+1；异步取链回来时代际不符 → 整条丢弃，绝不回写 */
 let generation = 0
 /**
  * 本代际的失败是否已经上报过。
@@ -63,6 +76,8 @@ let generation = 0
  * 谁先到谁上报，另一个只管收状态。
  */
 let failureReported = false
+/** 试听窗口尾是否已收尾上报过（`timeupdate` 与 `ended` 两条路径共用，避免重复切歌） */
+let trialEndReported = false
 
 // ---- 宿主推进来的配置 ----
 let volume = 1
@@ -98,10 +113,15 @@ export function isLoaded(): boolean {
 }
 
 /**
- * 当前播放位置。流未加载时返回 null
+ * 当前播放位置（原曲坐标，秒）。流未加载时返回 null
  */
 export function position(): number | null {
-    return loaded && audio ? audio.currentTime : null
+    return loaded && audio ? toSongTime(audio.currentTime) : null
+}
+
+/** 片段坐标（秒）→ 原曲坐标（秒） */
+function toSongTime(clipSec: number): number {
+    return loaded?.trial ? loaded.trial.startMs / 1000 + clipSec : clipSec
 }
 
 /** 状态迁移。`extra` 用于「一次写入多个字段」的收尾（如 stop 同时归零时间） */
@@ -121,14 +141,15 @@ export function setState(next: EngineState): void {
 
 /**
  * 作废当前流（切歌 / 停止 / 清空队列）：代际 +1，装载信息与挂起位置清空。
- * 一并把 `currentPlaybackQuality` 归 `null`
+ * 一并把 `currentPlaybackQuality` / `currentTrial` 归 `null`
  */
 export function invalidate(): void {
     generation++
     loaded = null
     pendingSeek = null
     failureReported = false
-    requireSink().patch({ currentPlaybackQuality: null })
+    trialEndReported = false
+    requireSink().patch({ currentPlaybackQuality: null, currentTrial: null })
 }
 
 /**
@@ -141,9 +162,10 @@ export function beginLoad(): number {
     const a = ensureAudio()
     generation++
     failureReported = false
+    trialEndReported = false
     transition('loading', false)
     a.pause()
-    requireSink().patch({ duration: 0 })
+    requireSink().patch({ duration: 0, currentTrial: null })
     return generation
 }
 
@@ -168,6 +190,26 @@ export function commitLoad(gen: number, source: LoadedSource): boolean {
     // 实际解析出的音质记录到 store（可能已因兜底替换）；链接校验在取源层完成，此处不再重复。
     requireSink().patch({ currentPlaybackQuality: source.quality })
     a.src = toPlayableUrl(source.url)
+
+    if (source.trial) {
+        const trial = source.trial
+        const { start, end } = trialRangeSec(trial)
+        // 起播位置（原曲坐标）→ 片段坐标。挂起位置落在窗口外（换档/重取链留下的旧进度）
+        // 就从窗口起点起播：跳到窗口尾再立刻播完切歌是最差的结果。
+        const wanted = pendingSeek
+        const songPos = wanted !== null && wanted >= start && wanted < end ? wanted : start
+        a.currentTime = songPos - start
+        pendingSeek = null
+        loaded = source
+        requireSink().patch({
+            currentTrial: trial,
+            // 试听片段自己的 duration 是片段长度，对外的时长必须是原曲时长
+            duration: source.fullDuration && source.fullDuration > 0 ? source.fullDuration : end,
+            currentTime: songPos,
+        })
+        return true
+    }
+
     // 起播位置
     a.currentTime = pendingSeek ?? 0
     pendingSeek = null
@@ -203,6 +245,15 @@ export async function start(): Promise<void> {
     const gen = generation
     try {
         const a = ensureAudio()
+        // 试听：停在窗口尾（已播完）再按播放 → 片段从头重来
+        const trial = loaded?.trial
+        if (trial) {
+            const { start: s, end: e } = trialRangeSec(trial)
+            if (a.currentTime >= e - s - 0.05) {
+                a.currentTime = 0
+                trialEndReported = false
+            }
+        }
         await a.play()
         requireSink().onStarted()
     } catch (e) {
@@ -224,7 +275,10 @@ export async function start(): Promise<void> {
 /** 归零重播 */
 export function replay(): void {
     const a = ensureAudio()
+    trialEndReported = false
     a.currentTime = 0
+    // 试听：片段 0 对应原曲窗口起点；立刻写进 store，不等下一次 timeupdate
+    if (loaded?.trial) requireSink().patch({ currentTime: loaded.trial.startMs / 1000 })
     void a.play()
     requireSink().onStarted()
 }
@@ -254,21 +308,43 @@ export function halt(): void {
 }
 
 /**
- * 跳转。流未加载时位置挂起，由 `commitLoad` 兑现；
- * 已加载时直接写元素，并丢弃之前挂起的值。
+ * 跳转（入参是原曲坐标，秒）。流未加载时位置挂起，由 `commitLoad` 兑现；
+ * 已加载时换算成片段坐标写入元素，并丢弃之前挂起的值。试听窗口外夹到最近边界。
  */
 export function applySeek(time: number): void {
     if (loaded && audio) {
-        audio.currentTime = time
+        const trial = loaded.trial
+        const target = trial ? clampToTrial(time, trial) : time
+        audio.currentTime = trial ? target - trial.startMs / 1000 : target
         pendingSeek = null
     } else {
         pendingSeek = time
     }
 }
 
-/** 直接挂起一个起播位置（供「保持进度的换档」用，调用方保证顺序：先 invalidate 再挂） */
+/** 直接挂起一个起播位置（原曲坐标，供「保持进度的换档」用，调用方保证顺序：先 invalidate 再挂） */
 export function suspendSeek(time: number): void {
     pendingSeek = time
+}
+
+/**
+ * 试听窗口尾收尾：暂停在窗口内最后一刻，按「自然播完」上报（与普通歌 `ended` 同一个出口）。
+ */
+function finishTrial(): void {
+    if (trialEndReported) return
+    const trial = loaded?.trial
+    if (!trial) return
+    trialEndReported = true
+    const a = ensureAudio()
+    const { start, end } = trialRangeSec(trial)
+    // 片段播到了自己的尾巴（片段不短于窗口）→ 位置落到窗口尾；
+    // 片段比窗口短就提前结束 → 停在真实到达的位置（不是窗口尾）
+    const reachedEnd = a.currentTime >= end - start - 0.05
+    const pos = reachedEnd ? end : Math.min(toSongTime(a.currentTime), end)
+    a.pause()
+    requireSink().patch({ currentTime: pos })
+    requireSink().emitProgress(pos)
+    requireSink().onEnded()
 }
 
 function ensureAudio(): HTMLAudioElement {
@@ -285,16 +361,32 @@ function ensureAudio(): HTMLAudioElement {
             if (state === 'playing') transition('paused', true)
         })
         audio.addEventListener('timeupdate', () => {
-            const t = audio!.currentTime
+            const a = audio!
+            const trial = loaded?.trial
+            if (trial && !a.paused) {
+                const { start, end } = trialRangeSec(trial)
+                // 片段比窗口长：播到窗口尾就当自然播完（停住，不再越过锁线）
+                if (a.currentTime >= end - start - 0.05) {
+                    finishTrial()
+                    return
+                }
+            }
+            const t = toSongTime(a.currentTime)
             requireSink().patch({ currentTime: t })
             requireSink().emitProgress(t)
         })
         audio.addEventListener('durationchange', () => {
+            // 试听：对外时长是原曲时长，不能被片段自身的 duration 覆盖
+            if (loaded?.trial) return
             if (Number.isFinite(audio!.duration) && audio!.duration > 0) {
                 requireSink().patch({ duration: audio!.duration })
             }
         })
         audio.addEventListener('ended', () => {
+            if (loaded?.trial) {
+                finishTrial()
+                return
+            }
             requireSink().onEnded()
         })
         audio.addEventListener('error', () => {

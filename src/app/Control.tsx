@@ -14,6 +14,7 @@ import { resolveActiveLineIndex } from '@renderer/features/lyrics/position'
 import { useIsPlaying, usePlayOverlayStore, usePlayerStore, useQueueStore, useSettingsStore } from '@renderer/store'
 import { NEXT_MODE, player, type QueueEntry } from '@renderer/features/player/player'
 import { describeQualityGap, displayQuality } from '@renderer/features/player/resolveQuality'
+import { trialRangeSec } from '@renderer/features/player/trial'
 import { ALL_QUALITIES } from '@renderer/lib/constants'
 import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
@@ -161,6 +162,7 @@ function Timeline() {
     const duration = usePlayerStore((s) => s.duration)
     const currentSong = usePlayerStore((s) => s.currentSong)
     const playState = usePlayerStore((s) => s.state)
+    const currentTrial = usePlayerStore((s) => s.currentTrial)
     const { seekTo } = player
 
     // 拖拽中的草稿时间：非 null 时接管显示。松手才 seek
@@ -182,6 +184,7 @@ function Timeline() {
                 step={1}
                 disabled={!canSeek}
                 autoHideThumb
+                valueRange={currentTrial ? trialRangeSec(currentTrial) : undefined}
                 ariaLabel="播放进度"
                 onChange={(v) => {
                     if (!canSeek) return

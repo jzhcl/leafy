@@ -6,6 +6,8 @@ type PlayerState = {
     currentTime: number
     currentSong: leafy.Song | null
     currentPlaybackQuality: Quality | null
+    /** 当前装载源的试听窗口（原曲时间轴，毫秒）；null = 非试听 */
+    currentTrial: TrialWindow | null
 
     setState: (s: PlayState) => void
     setCurrentTime: (t: number) => void
@@ -20,6 +22,7 @@ export const usePlayerStore = create<PlayerState>((set) => ({
     currentTime: 0,
     currentSong: null,
     currentPlaybackQuality: null,
+    currentTrial: null,
     setState: (state) => set({ state }),
     setCurrentTime: (currentTime) => set({ currentTime }),
     setDuration: (duration) => set({ duration }),
