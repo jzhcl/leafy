@@ -39,22 +39,22 @@ console.debug = (...args) => console.error(...args)
 
 const pad2 = (n) => String(n).padStart(2, '0')
 
-/** 本地日期段 YYYY-MM-DD（日志文件名按本地时间切天，与主进程日志一致） */
+/** 本地日期段 YYYY-MM-DD */
 function localDate(d) {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
-/** 本地时间戳 HH:mm:ss.SSS（与主进程 `[HH:mm:ss.ms]` 格式一致） */
+/** 本地时间戳 HH:mm:ss.SSS */
 function localStamp(d) {
     return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`
 }
 
-/** 按天日志文件：与宿主的 YYYY-MM-DD.log 分开，文件名加 plugin- 前缀 */
+/** 按天日志文件 */
 function dailyLogFile(date) {
     return join(logDir, `plugin-${date}.log`)
 }
 
-/** 插件日志保留天数：只沿用主进程同款按天文件，超过保留期的旧文件在启动 / 跨天时清掉 */
+/** 插件日志保留天数，超过保留期的旧文件在启动 / 跨天时清掉 */
 const LOG_RETENTION_DAYS = 7
 
 function pruneOldLogs() {

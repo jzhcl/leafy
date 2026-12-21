@@ -37,8 +37,6 @@ export async function createSongFromPlugin(
     if (!pluginSong.pluginId) return fail('歌曲缺少来源插件标识（pluginId）')
     if (!pluginSong.pluginSongId) return fail('歌曲缺少插件侧 ID')
 
-    // 显式挑出可落库字段：插件歌曲上可能挂着展示态扩展字段（如推荐条的 reason / tags、
-    // 搜索条的 lyricSnippet），它们不是 songs 表的列，直接展开会让 INSERT 拼出不存在的列名。
     const {
         pluginId,
         pluginSongId,
