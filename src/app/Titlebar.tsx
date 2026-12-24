@@ -120,17 +120,11 @@ export function Titlebar() {
                         <Icon name="sidebar" size={16}/>
                     </button>
                 )}
-                {/* 品牌印章（悬停播放生长/摇摆）+ 程序名：收起态隐藏程序名但保留展位 */}
+                {/* 品牌印章（悬停播放生长/摇摆）+ 程序名 */}
                 {!isMac && (
                     <>
                         <LogoMark className="titlebar-brand" aria-hidden="true"/>
-                        <span
-                            className={
-                                'titlebar-app-name' + (expanded ? '' : ' titlebar-app-name--hidden')
-                            }
-                        >
-                            leafy
-                        </span>
+                        <span className="titlebar-app-name">leafy</span>
                     </>
                 )}
                 <HistoryButtons />

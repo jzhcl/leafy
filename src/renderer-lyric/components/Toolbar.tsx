@@ -3,7 +3,7 @@ import { Icon } from '@renderer/components/Icon'
 import { invoke } from '@renderer/lib/ipc'
 import { TOPIC } from '@shared/topic'
 import { useDragGate } from '../useDragGate'
-import logoIcon from '@assets/images/logo-icon-round.png'
+import LogoMark from '@assets/logo-mark.svg?react'
 
 interface ToolbarProps {
     /** 播放态，决定中间那颗按钮是「播放」还是「暂停」 */
@@ -54,7 +54,7 @@ export function Toolbar({ playState, locked, onToggleLock, visible }: ToolbarPro
                         title={tip('显示主窗口')}
                         onClick={() => void invoke<boolean>('mainWindow:show')}
                     >
-                        <img className="lyric-toolbar-logo" src={logoIcon} alt="" draggable={false}/>
+                        <LogoMark className="lyric-toolbar-logo" aria-hidden="true"/>
                     </button>
 
                     <button className="lyric-toolbar-btn" title={tip('锁定')} onClick={onToggleLock}>

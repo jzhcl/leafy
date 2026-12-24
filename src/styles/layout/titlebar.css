@@ -59,15 +59,11 @@
     transform-origin: center;
 }
 
-/* 程序名：收起态用 visibility 隐藏但保留展位，右侧前进后退组不移位 */
+/* 程序名：始终显示，不随导航栏收起隐藏 */
 .titlebar-app-name {
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
-}
-
-.titlebar-app-name--hidden {
-    visibility: hidden;
 }
 
 /* ===== logo 悬停动画 =====
