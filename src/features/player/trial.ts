@@ -13,16 +13,3 @@ export function clampToTrial(sec: number, trial: TrialWindow | null): number {
     const { start, end } = trialRangeSec(trial)
     return Math.min(end, Math.max(start, sec))
 }
-
-/**
- * 歌词行的生效区间 `[timeMs, nextTimeMs)` 是否与试听窗口有交集。
- */
-export function isLineInTrial(
-    timeMs: number,
-    nextTimeMs: number | null,
-    trial: TrialWindow | null,
-): boolean {
-    if (!trial) return true
-    const next = nextTimeMs ?? Number.POSITIVE_INFINITY
-    return timeMs < trial.endMs && next > trial.startMs
-}

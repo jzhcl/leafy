@@ -317,6 +317,17 @@ export function applySeek(time: number): void {
         const target = trial ? clampToTrial(time, trial) : time
         audio.currentTime = trial ? target - trial.startMs / 1000 : target
         pendingSeek = null
+        // 试听窗口尾：落到边界等同播完（点窗口后的歌词行会夹到这里）。
+        // 延后一拍收尾 —— 调用方在 applySeek 返回后还要把 currentTime 写进 store，
+        // 同步触发 onEnded 会让切歌后的新状态被这次写入覆盖。
+        if (trial && state === 'playing') {
+            const { end } = trialRangeSec(trial)
+            if (target >= end) {
+                queueMicrotask(() => {
+                    if (loaded?.trial === trial && state === 'playing' && audio) finishTrial()
+                })
+            }
+        }
     } else {
         pendingSeek = time
     }

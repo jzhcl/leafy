@@ -648,11 +648,6 @@ img.play-disc-cover-img {
     transform: scale(1.32);
 }
 
-/* 试听窗口外的歌词行：不可点、不可跳 */
-.play-lyric-line.is-locked {
-    pointer-events: none;
-}
-
 .play-lyric-translation {
     margin: 4px 0 0;
     font-size: 13px;
