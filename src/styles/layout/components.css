@@ -15,6 +15,34 @@
     height: 55%;
 }
 
+/* 骨架屏封面占位：图片未加载完成 / 无图 / 加载失败时的色块（推荐页用） */
+.cover-skeleton {
+    display: block;
+    background: linear-gradient(
+        90deg,
+        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 25%,
+        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 37%,
+        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 63%
+    );
+    background-size: 400% 100%;
+    animation: cover-skeleton-shimmer 1.4s ease infinite;
+}
+
+.cover-skeleton--static {
+    animation: none;
+}
+
+@keyframes cover-skeleton-shimmer {
+    0% { background-position: 100% 50%; }
+    100% { background-position: 0 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cover-skeleton {
+        animation: none;
+    }
+}
+
 /* ListView 行容器基类 */
 .list-row {
     outline: none;

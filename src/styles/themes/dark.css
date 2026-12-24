@@ -49,6 +49,9 @@
     --color-surface-float: rgb(62, 62, 70);
     --color-surface-raised-hover: rgb(60, 60, 68);
     --color-surface-float-hover: rgb(74, 74, 84);
+    /* 骨架屏占位：深底上的浅色半透明块 + 扫光高亮 */
+    --color-skeleton: rgba(255, 255, 255, 0.06);
+    --color-skeleton-highlight: rgba(255, 255, 255, 0.11);
 
     --color-divider: rgba(255, 255, 255, 0.07);
 

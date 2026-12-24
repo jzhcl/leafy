@@ -95,7 +95,7 @@ export function RecommendSongGrid({ songs, resetKey, showReason }: RecommendSong
                                 onDoubleClick={() => playSong(song)}
                                 onKeyDown={(e) => onCardKeyDown(e, song)}
                             >
-                                <Cover pic={song.pic} className="recommend-song-cover" lazy/>
+                                <Cover pic={song.pic} className="recommend-song-cover" lazy placeholder="skeleton"/>
                                 <span className="recommend-song-info">
                                     <span className="recommend-song-name ellipsis">{song.name}</span>
                                     <SongSingerLine
@@ -105,14 +105,14 @@ export function RecommendSongGrid({ songs, resetKey, showReason }: RecommendSong
                                         emptySingerText="未知歌手"
                                     />
                                 </span>
-                                <span className="recommend-song-side">
-                                    {showReason && song.reason ? (
+                                {showReason && song.reason ? (
+                                    <span className="recommend-song-side">
                                         <span className="recommend-song-reason ellipsis" title={song.reason}>
                                             {song.reason}
                                         </span>
-                                    ) : null}
-                                    <span className="recommend-song-duration">{formatPlayTime(song.duration)}</span>
-                                </span>
+                                    </span>
+                                ) : null}
+                                <span className="recommend-song-duration">{formatPlayTime(song.duration)}</span>
                                 <span
                                     className="recommend-song-actions"
                                     onDoubleClick={(e) => e.stopPropagation()}

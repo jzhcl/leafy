@@ -7,14 +7,14 @@ import { Cover } from '@renderer/components/ui/Cover'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouteNavigation } from '@renderer/hooks/useRouteNavigation'
 import { useSettingsStore } from '@renderer/store'
-import { toMediaUrl } from '@renderer/lib/utils'
 import { message } from '@renderer/lib/message'
 import { player } from '@renderer/features/player/player'
 import { ensureSong } from '@renderer/features/song/songIngest'
 import { createPlaylist, addSongsToPlaylist } from '@renderer/features/playlist/playlistService'
-import { fetchRecommendPlaylistDetail } from './recommendService'
+import { fetchRecommendPlaylistDetail, peekRecommendPlaylistDetail } from './recommendService'
 import { getRememberedPlaylistSummary } from './recommendNavigation'
 import { RecommendTrackList } from './RecommendTrackList'
+import { RecommendDetailSkeleton } from './RecommendSkeleton'
 import { stripRecommendExtras } from './RecommendSongMenu'
 import { formatCount } from './recommendFormat'
 
@@ -36,15 +36,20 @@ export function RecommendPlaylistPage() {
         return remembered ?? { pluginPlaylistId: playlistId, name: '' }
     }, [pluginId, playlistId])
 
-    const [detail, setDetail] = useState<leafy.Plugin.RecommendPlaylistDetail | null>(null)
-    const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+    const [detail, setDetail] = useState<leafy.Plugin.RecommendPlaylistDetail | null>(() => {
+        const cached = peekRecommendPlaylistDetail(pluginId, summary)
+        return cached?.success && cached.value ? cached.value : null
+    })
+    const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>(() => {
+        const cached = peekRecommendPlaylistDetail(pluginId, summary)
+        return cached?.success && cached.value ? 'ready' : 'loading'
+    })
     const [error, setError] = useState('')
     const [importing, setImporting] = useState(false)
     const seqRef = useRef(0)
 
     const load = useCallback(async () => {
         const seq = ++seqRef.current
-        setPhase('loading')
         setError('')
         if (!pluginId || !playlistId) {
             setDetail(null)
@@ -52,6 +57,13 @@ export function RecommendPlaylistPage() {
             setPhase('error')
             return
         }
+        const cached = peekRecommendPlaylistDetail(pluginId, summary)
+        if (cached?.success && cached.value) {
+            setDetail(cached.value)
+            setPhase('ready')
+            return
+        }
+        setPhase('loading')
         const res = await fetchRecommendPlaylistDetail(pluginId, summary)
         if (seq !== seqRef.current) return
         if (res.success && res.value) {
@@ -128,7 +140,7 @@ export function RecommendPlaylistPage() {
         ? [
             detail.creator ? <span className="playlist-meta-item" key="creator">
                 {detail.creatorAvatar ? (
-                    <img className="recommend-creator-avatar" src={toMediaUrl(detail.creatorAvatar)} alt=""/>
+                    <Cover pic={detail.creatorAvatar} className="recommend-creator-avatar" placeholder="skeleton"/>
                 ) : (
                     <Icon name="music-note" size={14}/>
                 )}
@@ -159,9 +171,7 @@ export function RecommendPlaylistPage() {
             </div>
 
             {phase === 'loading' ? (
-                <div className="recommend-detail-state center">
-                    <span>加载中…</span>
-                </div>
+                <RecommendDetailSkeleton/>
             ) : phase === 'error' || !detail ? (
                 <div className="recommend-detail-state center">
                     <span>{error || '获取歌单详情失败'}</span>
@@ -173,7 +183,7 @@ export function RecommendPlaylistPage() {
                 <>
                     <div className="playlist-header recommend-detail-header">
                         <div className="playlist-cover">
-                            <Cover pic={detail.pic} className="playlist-cover-img"/>
+                            <Cover pic={detail.pic} className="playlist-cover-img" placeholder="skeleton"/>
                         </div>
                         <div className="playlist-header-right">
                             <div className="playlist-header-info">

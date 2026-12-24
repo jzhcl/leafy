@@ -5,9 +5,10 @@ import { Cover } from '@renderer/components/ui/Cover'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouteNavigation } from '@renderer/hooks/useRouteNavigation'
 import { player } from '@renderer/features/player/player'
-import { fetchTopListDetail } from './recommendService'
+import { fetchTopListDetail, peekTopListDetail } from './recommendService'
 import { getRememberedTopListSummary } from './recommendNavigation'
 import { RecommendTrackList } from './RecommendTrackList'
+import { RecommendDetailSkeleton } from './RecommendSkeleton'
 
 /**
  * 榜单详情子页（路由 /recommend/toplist/:pluginId/:topListId）。
@@ -27,14 +28,19 @@ export function RecommendTopListPage() {
         return remembered ?? { pluginTopListId: topListId, name: '' }
     }, [pluginId, topListId])
 
-    const [detail, setDetail] = useState<leafy.Plugin.TopListDetail | null>(null)
-    const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+    const [detail, setDetail] = useState<leafy.Plugin.TopListDetail | null>(() => {
+        const cached = peekTopListDetail(pluginId, summary)
+        return cached?.success && cached.value ? cached.value : null
+    })
+    const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>(() => {
+        const cached = peekTopListDetail(pluginId, summary)
+        return cached?.success && cached.value ? 'ready' : 'loading'
+    })
     const [error, setError] = useState('')
     const seqRef = useRef(0)
 
     const load = useCallback(async () => {
         const seq = ++seqRef.current
-        setPhase('loading')
         setError('')
         if (!pluginId || !topListId) {
             setDetail(null)
@@ -42,6 +48,13 @@ export function RecommendTopListPage() {
             setPhase('error')
             return
         }
+        const cached = peekTopListDetail(pluginId, summary)
+        if (cached?.success && cached.value) {
+            setDetail(cached.value)
+            setPhase('ready')
+            return
+        }
+        setPhase('loading')
         const res = await fetchTopListDetail(pluginId, summary)
         if (seq !== seqRef.current) return
         if (res.success && res.value) {
@@ -100,9 +113,7 @@ export function RecommendTopListPage() {
             </div>
 
             {phase === 'loading' ? (
-                <div className="recommend-detail-state center">
-                    <span>加载中…</span>
-                </div>
+                <RecommendDetailSkeleton/>
             ) : phase === 'error' || !detail ? (
                 <div className="recommend-detail-state center">
                     <span>{error || '获取榜单详情失败'}</span>
@@ -114,7 +125,7 @@ export function RecommendTopListPage() {
                 <>
                     <div className="playlist-header recommend-detail-header">
                         <div className="playlist-cover">
-                            <Cover pic={detail.pic} className="playlist-cover-img"/>
+                            <Cover pic={detail.pic} className="playlist-cover-img" placeholder="skeleton"/>
                         </div>
                         <div className="playlist-header-right">
                             <div className="playlist-header-info">

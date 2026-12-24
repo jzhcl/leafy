@@ -243,27 +243,28 @@
     max-width: 120px;
     padding: 1px 6px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 11px;
     line-height: 16px;
     transition: opacity 0.12s ease;
 }
 
-/* 右侧槽：与左栏「歌手行」垂直对齐，默认显示「推荐原因 + 时长」，悬停时淡出让位给操作按钮 */
+/* 右侧槽：只放推荐原因，与歌手行贴底；时长独立成列（与 info 同级），垂直居中，
+   不与歌手同水平线，也不与推荐原因同列 */
 .recommend-song-side {
     display: flex;
     align-items: center;
     align-self: flex-end;
     justify-content: flex-end;
-    gap: 12px;
-    min-width: 100px;
     height: 18px;
     flex-shrink: 0;
 }
 
 .recommend-song-duration {
     flex-shrink: 0;
+    min-width: 32px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+    text-align: right;
     transition: opacity 0.12s ease;
 }
 
@@ -519,4 +520,171 @@
     gap: 12px;
     padding-bottom: 40px;
     font-size: 13px;
+}
+
+/* ===== 骨架屏占位 ===== */
+.recommend-skeleton {
+    display: block;
+    border-radius: 4px;
+    background: linear-gradient(
+        90deg,
+        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 25%,
+        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 37%,
+        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 63%
+    );
+    background-size: 400% 100%;
+    animation: recommend-skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes recommend-skeleton-shimmer {
+    0% { background-position: 100% 50%; }
+    100% { background-position: 0 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recommend-skeleton {
+        animation: none;
+    }
+}
+
+/* 歌曲区：8 条双列卡片占位，尺寸对齐 .recommend-song-card（54 高） */
+.recommend-skeleton-grid {
+    pointer-events: none;
+}
+
+.recommend-skeleton-song {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+}
+
+.recommend-skeleton-song-cover {
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.recommend-skeleton-song-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.recommend-skeleton-line {
+    height: 12px;
+}
+
+.recommend-skeleton-line--title {
+    width: 62%;
+    height: 14px;
+}
+
+.recommend-skeleton-line--sub {
+    width: 38%;
+    height: 11px;
+}
+
+/* 卡片区：6 张单行占位，尺寸对齐 .recommend-card */
+.recommend-skeleton-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    pointer-events: none;
+}
+
+.recommend-skeleton-card-cover {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+}
+
+.recommend-skeleton-card .recommend-skeleton-line--title {
+    width: 82%;
+}
+
+.recommend-skeleton-card .recommend-skeleton-line--sub {
+    width: 46%;
+}
+
+/* 详情子页：页头（封面 + 信息 + 按钮）+ 曲目行占位 */
+.recommend-detail-skeleton {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.recommend-skeleton-detail-cover {
+    width: 160px;
+    height: 160px;
+    border-radius: 12px;
+    flex-shrink: 0;
+}
+
+.recommend-skeleton-line--detail-title {
+    width: 42%;
+    height: 26px;
+}
+
+.recommend-skeleton-line--meta {
+    width: 28%;
+    height: 14px;
+}
+
+.recommend-skeleton-line--desc {
+    width: 70%;
+    height: 12px;
+}
+
+.recommend-skeleton-line--short {
+    width: 48%;
+}
+
+.recommend-skeleton-pill {
+    width: 108px;
+    height: 36px;
+    border-radius: 999px;
+}
+
+.recommend-skeleton-tracks {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 16px;
+    overflow: hidden;
+}
+
+.recommend-skeleton-track {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.recommend-skeleton-track-index {
+    width: 18px;
+    height: 12px;
+}
+
+.recommend-skeleton-track-pic {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.recommend-skeleton-track-line {
+    flex: 0 1 220px;
+    height: 13px;
+}
+
+.recommend-skeleton-track-line--short {
+    flex: 0 1 120px;
 }

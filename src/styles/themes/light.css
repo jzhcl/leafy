@@ -46,6 +46,9 @@
     --color-page: #FFFFFF;
     --color-fill: #E9E9E9;
     --color-surface: #FFFFFF;
+    /* 骨架屏占位：比纸面略深的中性灰块 + 扫光高亮 */
+    --color-skeleton: rgba(20, 19, 18, 0.06);
+    --color-skeleton-highlight: rgba(20, 19, 18, 0.11);
 
     /* ===== hover / 选中 / 边框 =====
        hover 保持极浅的半透明黑；选中态用实灰 #E6E6E6，

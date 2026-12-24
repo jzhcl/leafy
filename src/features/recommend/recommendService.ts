@@ -1,3 +1,4 @@
+import { LRUCache } from 'lru-cache'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { usePluginStore } from '@renderer/store/pluginStore'
 
@@ -63,6 +64,73 @@ export interface RecommendPageResult<T> {
     requestError?: string
 }
 
+/** 详情请求结果（指名命令只会有一个插件结果） */
+export interface RecommendDetailResult<T> {
+    success: boolean
+    value?: T
+    error?: string
+}
+
+export interface RecommendPageOptions {
+    page: number
+    pageSize: number
+    scope?: 'all' | string
+    appendOwner?: boolean
+}
+
+/** 宿主结果缓存：5 分钟、最多 80 条（页结果 + 详情共用） */
+const CACHE_TTL_MS = 5 * 60 * 1000
+const CACHE_MAX = 80
+const cache = new LRUCache<string, object>({ max: CACHE_MAX })
+const inflight = new Map<string, Promise<object>>()
+
+/** 已安装插件 / 启停 / 命令开关的指纹：变了就说明旧推荐结果可能来自已失效的插件配置 */
+function pluginEpoch(): string {
+    const installed = usePluginStore.getState().installed
+    return installed
+        .map((p) => {
+            const commands = p.commands
+                .filter((c) => c.enable)
+                .map((c) => c.command)
+                .join(',')
+            return `${p.id}@${p.version}:${p.state}:${p.name}:${commands}`
+        })
+        .join('|')
+}
+
+let lastEpoch: string | null = null
+
+/** 同步插件纪元：检测到变化时清空缓存与在途请求表，返回当前纪元 */
+function syncEpoch(): string {
+    const epoch = pluginEpoch()
+    if (lastEpoch !== null && lastEpoch !== epoch) {
+        cache.clear()
+        inflight.clear()
+    }
+    lastEpoch = epoch
+    return epoch
+}
+
+function cacheGet<T>(key: string): T | undefined {
+    syncEpoch()
+    return cache.get(key) as unknown as T | undefined
+}
+
+function cacheSet(key: string, value: object, epoch: string): void {
+    if (syncEpoch() !== epoch) return
+    cache.set(key, value, { ttl: CACHE_TTL_MS })
+}
+
+function pageCacheKey(
+    command: RecommendCommand,
+    scope: string,
+    page: number,
+    pageSize: number,
+    appendOwner: boolean,
+): string {
+    return `page:${command}:${scope}:${page}:${pageSize}:${appendOwner ? 1 : 0}`
+}
+
 /** 插件展示名：取已安装清单里的 name，兜底 pluginId */
 function pluginDisplayName(pluginId: string): string {
     const info = usePluginStore.getState().installed.find((p) => p.id === pluginId)
@@ -107,8 +175,29 @@ function normalizeSource<T>(
     }
 }
 
+/** 只有全部来源成功的结果才入缓存：失败项要留给重试，不能被缓存固定成错误态 */
+function shouldCachePage<T>(res: RecommendPageResult<T>): boolean {
+    return !res.unsupported && !res.requestError && res.sources.length > 0 &&
+        res.sources.every((s) => s.success)
+}
+
 /**
- * 发一次推荐内容区聚合请求。
+ * 读已缓存的推荐页结果（同步）。用于重挂载首帧直接渲染，避免先闪骨架屏再切到内容。
+ * 返回 undefined = 未命中 / 已过期 / 插件配置已变化。
+ */
+export function peekRecommendPage<T>(
+    command: RecommendCommand,
+    opts: RecommendPageOptions,
+): RecommendPageResult<T> | undefined {
+    const scope = opts.scope ?? 'all'
+    const appendOwner = opts.appendOwner === true
+    return cacheGet<RecommendPageResult<T>>(
+        pageCacheKey(command, scope, opts.page, opts.pageSize, appendOwner),
+    )
+}
+
+/**
+ * 发一次推荐内容区聚合请求（命中缓存则不发 IPC；在途同 key 请求合并）。
  *
  * @param command 内容区对应的聚合命令
  * @param opts.scope 'all' = 拿全部可服务插件的结果（首屏发现来源用）；pluginId = 只请求当前选中来源（翻页用）
@@ -116,35 +205,64 @@ function normalizeSource<T>(
  */
 export async function fetchRecommendPage<T>(
     command: RecommendCommand,
-    opts: { page: number; pageSize: number; scope?: 'all' | string; appendOwner?: boolean },
+    opts: RecommendPageOptions,
 ): Promise<RecommendPageResult<T>> {
-    let raw: unknown
-    try {
-        raw = await pluginClient.request<leafy.Plugin.CommandResult<leafy.Plugin.PagedResult<T>>[]>(command, {
-            scope: opts.scope ?? 'all',
-            page: opts.page,
-            pageSize: opts.pageSize,
-        })
-    } catch (err) {
-        const message = errorText(err)
-        if (UNSUPPORTED_MESSAGES.some((m) => message.includes(m))) {
-            return { sources: [], unsupported: true }
-        }
-        return { sources: [], unsupported: false, requestError: message }
-    }
-    const list = Array.isArray(raw) ? raw : []
+    const scope = opts.scope ?? 'all'
     const appendOwner = opts.appendOwner === true
-    return {
-        sources: list.map((item) => normalizeSource<T>(item, appendOwner)),
-        unsupported: false,
-    }
-}
+    const key = pageCacheKey(command, scope, opts.page, opts.pageSize, appendOwner)
 
-/** 详情请求结果（指名命令只会有一个插件结果） */
-export interface RecommendDetailResult<T> {
-    success: boolean
-    value?: T
-    error?: string
+    const epoch = syncEpoch()
+    const hit = cache.get(key) as RecommendPageResult<T> | undefined
+    if (hit) return hit
+    const pending = inflight.get(key)
+    if (pending) return pending as Promise<RecommendPageResult<T>>
+
+    const task = (async (): Promise<RecommendPageResult<T>> => {
+        let raw: unknown
+        try {
+            raw = await pluginClient.request<leafy.Plugin.CommandResult<leafy.Plugin.PagedResult<T>>[]>(command, {
+                scope,
+                page: opts.page,
+                pageSize: opts.pageSize,
+            })
+        } catch (err) {
+            const message = errorText(err)
+            if (UNSUPPORTED_MESSAGES.some((m) => message.includes(m))) {
+                return { sources: [], unsupported: true }
+            }
+            return { sources: [], unsupported: false, requestError: message }
+        }
+        const list = Array.isArray(raw) ? raw : []
+        const result: RecommendPageResult<T> = {
+            sources: list.map((item) => normalizeSource<T>(item, appendOwner)),
+            unsupported: false,
+        }
+        if (!result.unsupported && !result.requestError && result.sources.length > 0 &&
+            syncEpoch() === epoch) {
+            // scope='all' 首屏一次拿齐所有来源：顺手把每个成功来源的第 N 页按单来源 key 缓存，
+            // 之后切源 / 翻回这一页可以直接命中，不必再发一次 scope=pluginId 请求。
+            // 单个来源失败不影响其它来源各自的缓存；整包只在全部成功时才缓存（失败项要留给重试）。
+            if (scope === 'all') {
+                for (const source of result.sources) {
+                    if (!source.pluginId || !source.success) continue
+                    cache.set(
+                        pageCacheKey(command, source.pluginId, opts.page, opts.pageSize, appendOwner),
+                        { sources: [source], unsupported: false },
+                        { ttl: CACHE_TTL_MS },
+                    )
+                }
+            }
+            if (shouldCachePage(result)) cache.set(key, result, { ttl: CACHE_TTL_MS })
+        }
+        return result
+    })()
+
+    inflight.set(key, task)
+    const cleanup = (): void => {
+        if (inflight.get(key) === task) inflight.delete(key)
+    }
+    void task.then(cleanup, cleanup)
+    return task
 }
 
 /** 给详情命令返回的歌曲补 pluginId（插件不写；详情走单插件指名，来源即入参 pluginId） */
@@ -152,23 +270,74 @@ function withOwner<T extends leafy.Plugin.Song>(value: T, pluginId: string): T {
     return value.pluginId ? value : { ...value, pluginId }
 }
 
+function playlistDetailKey(pluginId: string, playlist: leafy.Plugin.RecommendPlaylistSummary): string {
+    return `getRecommendPlaylistDetail:${pluginId}:${playlist.pluginPlaylistId}`
+}
+
+/** 榜单详情依赖摘要里的 updateFrequency / group（源站未给时回退摘要），摘要不同缓存分开 */
+function topListDetailKey(pluginId: string, topList: leafy.Plugin.TopListSummary): string {
+    return `getTopListDetail:${pluginId}:${topList.pluginTopListId}:${topList.updateFrequency ?? ''}:${topList.group ?? ''}`
+}
+
 async function requestDetail<T>(
     command: 'getRecommendPlaylistDetail' | 'getTopListDetail',
     params: Record<string, unknown>,
+    cacheKey: string,
     fixup?: (value: T) => T,
 ): Promise<RecommendDetailResult<T>> {
-    let raw: unknown
-    try {
-        raw = await pluginClient.request<leafy.Plugin.CommandResult<T>[]>(command, params)
-    } catch (err) {
-        return { success: false, error: errorText(err) }
+    const key = `detail:${cacheKey}`
+    const epoch = syncEpoch()
+    const hit = cache.get(key) as RecommendDetailResult<T> | undefined
+    if (hit) return hit
+    const pending = inflight.get(key)
+    if (pending) return pending as Promise<RecommendDetailResult<T>>
+
+    const task = (async (): Promise<RecommendDetailResult<T>> => {
+        let raw: unknown
+        try {
+            raw = await pluginClient.request<leafy.Plugin.CommandResult<T>[]>(command, params)
+        } catch (err) {
+            return { success: false, error: errorText(err) }
+        }
+        const result = Array.isArray(raw) ? raw[0] : undefined
+        if (!result) return { success: false, error: '插件未返回结果' }
+        if (result.success === true && result.value !== undefined && result.value !== null) {
+            const out: RecommendDetailResult<T> = {
+                success: true,
+                value: fixup ? fixup(result.value) : result.value,
+            }
+            cacheSet(key, out, epoch)
+            return out
+        }
+        return { success: false, error: result.error?.message ?? '插件未返回结果' }
+    })()
+
+    inflight.set(key, task)
+    const cleanup = (): void => {
+        if (inflight.get(key) === task) inflight.delete(key)
     }
-    const result = Array.isArray(raw) ? raw[0] : undefined
-    if (!result) return { success: false, error: '插件未返回结果' }
-    if (result.success === true && result.value !== undefined && result.value !== null) {
-        return { success: true, value: fixup ? fixup(result.value) : result.value }
-    }
-    return { success: false, error: result.error?.message ?? '插件未返回结果' }
+    void task.then(cleanup, cleanup)
+    return task
+}
+
+/** 读已缓存的歌单详情（同步，供子页首帧免闪烁使用） */
+export function peekRecommendPlaylistDetail(
+    pluginId: string,
+    playlist: leafy.Plugin.RecommendPlaylistSummary,
+): RecommendDetailResult<leafy.Plugin.RecommendPlaylistDetail> | undefined {
+    return cacheGet<RecommendDetailResult<leafy.Plugin.RecommendPlaylistDetail>>(
+        `detail:${playlistDetailKey(pluginId, playlist)}`,
+    )
+}
+
+/** 读已缓存的榜单详情（同步，供子页首帧免闪烁使用） */
+export function peekTopListDetail(
+    pluginId: string,
+    topList: leafy.Plugin.TopListSummary,
+): RecommendDetailResult<leafy.Plugin.TopListDetail> | undefined {
+    return cacheGet<RecommendDetailResult<leafy.Plugin.TopListDetail>>(
+        `detail:${topListDetailKey(pluginId, topList)}`,
+    )
 }
 
 /** 推荐歌单详情：摘要原样回传给插件（含 meta），返回摘要 + 完整曲目 */
@@ -179,6 +348,7 @@ export function fetchRecommendPlaylistDetail(
     return requestDetail<leafy.Plugin.RecommendPlaylistDetail>(
         'getRecommendPlaylistDetail',
         { pluginId, playlist },
+        playlistDetailKey(pluginId, playlist),
         (value) => ({
             ...value,
             songs: Array.isArray(value.songs) ? value.songs.map((s) => withOwner(s, pluginId)) : [],
@@ -194,6 +364,7 @@ export function fetchTopListDetail(
     return requestDetail<leafy.Plugin.TopListDetail>(
         'getTopListDetail',
         { pluginId, topList },
+        topListDetailKey(pluginId, topList),
         (value) => ({
             ...value,
             songs: Array.isArray(value.songs) ? value.songs.map((s) => withOwner(s, pluginId)) : [],

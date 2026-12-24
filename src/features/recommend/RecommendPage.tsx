@@ -8,6 +8,7 @@ import { useSettingsStore } from '@renderer/store'
 import {
     RECOMMEND_SECTIONS,
     fetchRecommendPage,
+    peekRecommendPage,
     type RecommendSectionDef,
     type RecommendSource,
 } from './recommendService'
@@ -18,6 +19,7 @@ import {
     rememberTopListSummary,
 } from './recommendNavigation'
 import { RecommendSongGrid } from './RecommendSongGrid'
+import { RecommendSectionSkeleton } from './RecommendSkeleton'
 import { formatCount } from './recommendFormat'
 
 /**
@@ -60,15 +62,37 @@ interface OutgoingView {
     dir: PageDirection
 }
 
-/** 已加载页缓存：翻回已看过的页不再请求 */
-interface CachedPage {
-    items: SectionItem[]
-    isEnd: boolean
-}
-
 const INITIAL_VIEW: ViewState = { phase: 'loading', items: [], isEnd: true, page: 1 }
 const PAGE_ANIM_MS = 420
-const pageCacheKey = (pluginId: string, page: number): string => `${pluginId}:${page}`
+
+/** 从宿主结果缓存同步还原首屏状态 */
+interface HydratedView {
+    sources: SourceOption[]
+    selected: string
+    view: ViewState
+}
+
+function readCachedInitial(def: RecommendSectionDef): HydratedView | null {
+    const { command, pageSize, kind } = def
+    const res = peekRecommendPage<SectionItem>(command, {
+        page: 1,
+        pageSize,
+        scope: 'all',
+        appendOwner: kind === 'songs',
+    })
+    if (!res || res.unsupported || res.requestError) return null
+    const sources = res.sources.map((s) => ({ pluginId: s.pluginId, pluginName: s.pluginName }))
+    if (sources.length === 0) return null
+    const remembered = useSettingsStore.getState().settings['recommend.sources'][command]
+    const selected = sources.find((s) => s.pluginId === remembered)?.pluginId ?? sources[0]?.pluginId ?? ''
+    const picked = res.sources.find((s) => s.pluginId === selected)
+    if (!picked?.success) return null
+    return {
+        sources,
+        selected,
+        view: { phase: 'ready', items: picked.items, isEnd: picked.isEnd, page: 1 },
+    }
+}
 
 export function RecommendPage() {
     const [layoutRev, setLayoutRev] = useState(0)
@@ -103,9 +127,15 @@ function RecommendSection({
     const { command, pageSize, kind } = def
     const navigateTo = useNavigateTo()
 
-    const [sources, setSources] = useState<SourceOption[]>([])
-    const [selected, setSelected] = useState('')
-    const [view, setView] = useState<ViewState>(INITIAL_VIEW)
+    // 首帧尝试从宿主缓存还原
+    const initRef = useRef<HydratedView | null | undefined>(undefined)
+    if (initRef.current === undefined) initRef.current = readCachedInitial(def)
+    const init = initRef.current
+    const hydratedRef = useRef(init !== null)
+
+    const [sources, setSources] = useState<SourceOption[]>(init?.sources ?? [])
+    const [selected, setSelected] = useState(init?.selected ?? '')
+    const [view, setView] = useState<ViewState>(init?.view ?? INITIAL_VIEW)
     const [pending, setPending] = useState(false)
     const [outgoing, setOutgoing] = useState<OutgoingView | null>(null)
 
@@ -114,8 +144,6 @@ function RecommendSection({
     viewRef.current = view
     // 请求代际：切源 / 翻页 / 重试 / 卸载时旧请求的响应作废
     const seqRef = useRef(0)
-    // 已加载页缓存：key = `${pluginId}:${page}`
-    const pageCacheRef = useRef<Map<string, CachedPage>>(new Map())
 
     // 翻页动画结束后清掉滑出的旧层（动画时长 + 余量）
     useEffect(() => {
@@ -128,7 +156,6 @@ function RecommendSection({
         const seq = ++seqRef.current
         setPending(false)
         setOutgoing(null)
-        pageCacheRef.current.clear()
         setView({ phase: 'loading', items: [], isEnd: true, page: 1 })
         const res = await fetchRecommendPage<SectionItem>(command, {
             page: 1,
@@ -158,18 +185,27 @@ function RecommendSection({
         setSelected(pickId)
 
         const picked = res.sources.find((s) => s.pluginId === pickId)
-        if (picked?.success) {
-            pageCacheRef.current.set(pageCacheKey(pickId, 1), {
-                items: picked.items,
-                isEnd: picked.isEnd,
-            })
-        }
         applySource(picked, 1)
     }, [command, pageSize, kind])
 
     const loadPage = useCallback(
         async (targetPage: number, pluginId: string, direction: PageDirection | null = null) => {
             const seq = ++seqRef.current
+            // 命中宿主缓存（含首屏 scope='all' 顺手缓存的单来源页）→ 直接切页，不置 pending
+            const cached = peekRecommendPage<SectionItem>(command, {
+                page: targetPage,
+                pageSize,
+                scope: pluginId,
+                appendOwner: kind === 'songs',
+            })
+            const cachedPicked = cached && !cached.unsupported && !cached.requestError
+                ? (cached.sources.find((s) => s.pluginId === pluginId) ?? cached.sources[0])
+                : undefined
+            if (cachedPicked?.success) {
+                setPending(false)
+                applySource(cachedPicked, targetPage, direction)
+                return
+            }
             // 已有内容时保留旧页继续显示（不塌高度），等新页回来再做整页滑动
             if (viewRef.current.phase === 'ready') {
                 setPending(true)
@@ -196,12 +232,6 @@ function RecommendSection({
                 return
             }
             const picked = res.sources.find((s) => s.pluginId === pluginId) ?? res.sources[0]
-            if (picked?.success) {
-                pageCacheRef.current.set(pageCacheKey(picked.pluginId || pluginId, targetPage), {
-                    items: picked.items,
-                    isEnd: picked.isEnd,
-                })
-            }
             applySource(picked, targetPage, direction)
         },
         [command, pageSize, kind],
@@ -238,6 +268,8 @@ function RecommendSection({
     }
 
     useEffect(() => {
+        // 首屏已从宿主缓存还原：无需再请求，等到缓存过期后的下一次进入再刷新
+        if (hydratedRef.current) return
         void loadInitial()
         return () => {
             // 卸载作废在途请求，避免 setState on unmounted
@@ -267,8 +299,15 @@ function RecommendSection({
     }
 
     function switchToCachedPage(targetPage: number, direction: PageDirection): boolean {
-        const cached = pageCacheRef.current.get(pageCacheKey(selected, targetPage))
-        if (!cached) return false
+        const res = peekRecommendPage<SectionItem>(command, {
+            page: targetPage,
+            pageSize,
+            scope: selected,
+            appendOwner: kind === 'songs',
+        })
+        if (!res || res.unsupported || res.requestError) return false
+        const cached = res.sources.find((s) => s.pluginId === selected) ?? res.sources[0]
+        if (!cached?.success) return false
         const prev = viewRef.current
         if (prev.phase === 'ready' && prev.items.length > 0) {
             setOutgoing({ items: prev.items, page: prev.page, dir: direction })
@@ -379,9 +418,7 @@ function RecommendSection({
 
                 <div className="recommend-section-body">
                     {view.phase === 'loading' ? (
-                        <div className={`recommend-state recommend-state--${kind}`}>
-                            <span>加载中…</span>
-                        </div>
+                        <RecommendSectionSkeleton kind={kind}/>
                     ) : view.phase === 'error' ? (
                         <div className={`recommend-state recommend-state--${kind}`}>
                             <span className="recommend-state-text">{view.error || '加载失败'}</span>
@@ -451,7 +488,7 @@ function RecommendPlaylistCard({
             onClick={() => onOpen(item)}
         >
             <span className="recommend-card-cover">
-                <Cover pic={item.pic} className="recommend-card-img" lazy/>
+                <Cover pic={item.pic} className="recommend-card-img" lazy placeholder="skeleton"/>
             </span>
             <span className="recommend-card-name">{item.name}</span>
             {meta ? <span className="recommend-card-meta ellipsis">{meta}</span> : null}
@@ -494,10 +531,11 @@ function RecommendTopListCard({
                             pic={pic}
                             className={`recommend-card-img recommend-card-collage recommend-card-collage--${i}`}
                             lazy
+                            placeholder="skeleton"
                         />
                     ))
                 ) : (
-                    <Cover pic={previewPics[0] ?? item.pic} className="recommend-card-img" lazy/>
+                    <Cover pic={previewPics[0] ?? item.pic} className="recommend-card-img" lazy placeholder="skeleton"/>
                 )}
             </span>
             <span className="recommend-card-name">{item.name}</span>
