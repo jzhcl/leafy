@@ -7,7 +7,9 @@ edition = "2021"
 
 [lib]
 name = "leafy_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# 桌面端只需 rlib 供 main.rs 链接；staticlib/cdylib 仅供移动端，
+# 且在 Windows debug 下会额外产出 ~1GB 的 leafy_lib.lib 并随每次 build script 重跑累积。
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
