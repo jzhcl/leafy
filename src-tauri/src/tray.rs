@@ -3,7 +3,9 @@
 //! 主窗把播放状态按 20ms 防抖推过来（`tray:updateState`），这里合并成完整快照，
 //! 一份存起来给菜单窗拉取，一份顺手刷成图标 tooltip，变化时再按 topic 推给菜单窗。
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,11 +30,12 @@ const CLOSE_TO_TRAY_KEY: &str = "window.closeToTray";
 /// 请求退出事件：渲染端收到后决定「直接退」还是「先确认未完成的下载」。
 const QUIT_REQUESTED_EVENT: &str = "app:quitRequested";
 
-/// 菜单窗尺寸（逻辑像素）：卡片 200×209 + 四周 12px 阴影边，CSS 按这个尺寸写。
-const MENU_WIDTH: f64 = 224.0;
-const MENU_HEIGHT: f64 = 233.0;
+/// 菜单窗尺寸（逻辑像素）= 卡片 200×209：窗口与内容同尺寸，卡片底边就是窗口底边，
+/// 不再留透明底边造成「菜单与托盘之间空一截」。
+const MENU_WIDTH: f64 = 200.0;
+const MENU_HEIGHT: f64 = 209.0;
 /// 菜单与图标、与屏幕工作区边缘的间距（逻辑像素）。
-const ICON_GAP: f64 = 6.0;
+const ICON_GAP: f64 = 4.0;
 const EDGE_GAP: f64 = 4.0;
 
 /// 托盘菜单的状态快照，字段与 `LP.TrayMenuState` 一一对应。
@@ -117,10 +120,30 @@ pub fn init(app: &AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// 菜单窗最近一次 show 的时刻（Unix 毫秒）。
+///
+/// 首次懒建窗显示时，系统会先补一条 `Focused(false)`（建窗/聚焦时序的杂音）。
+/// 若见失焦就收起，首次右键刷出来的窗会被自己立刻藏掉 —— 表现为「要右键两次才显示」。
+/// 刚 show 的极短时间内忽略失焦，之后才按正常「点别处收起」处理。
+static MENU_SHOWN_AT_MS: AtomicU64 = AtomicU64::new(0);
+const MENU_FOCUS_GRACE_MS: u64 = 250;
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 /// 窗口级事件：托盘菜单失焦收起、主窗关窗到托盘。
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::Focused(false) if window.label() == MENU_LABEL => {
+            if now_ms().saturating_sub(MENU_SHOWN_AT_MS.load(Ordering::Relaxed))
+                < MENU_FOCUS_GRACE_MS
+            {
+                return;
+            }
             let _ = window.hide();
         }
         WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_LABEL => {
@@ -385,6 +408,7 @@ fn show_menu_window(app: &AppHandle, rect: Rect) {
         let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
         let _ = window.show();
         let _ = window.set_focus();
+        MENU_SHOWN_AT_MS.store(now_ms(), Ordering::Relaxed);
     });
 }
 
@@ -396,7 +420,7 @@ fn build_menu_window(app: &AppHandle) -> CmdResult<tauri::WebviewWindow> {
         .skip_taskbar(true)
         .shadow(false)
         .resizable(false)
-        .focused(true)
+        .focused(false)
         .visible(false)
         .inner_size(MENU_WIDTH, MENU_HEIGHT)
         // 菜单窗不吃文件拖放：拖进来只会被 WebView 当默认行为，盖住托盘逻辑。
@@ -471,15 +495,15 @@ mod tests {
     #[test]
     fn menu_sits_above_icon() {
         let (x, y) = menu_position(1000.0, 1040.0, 24.0, 24.0, 1.0, Some((0.0, 0.0, 1920.0, 1080.0)));
-        assert_eq!(x, 900.0);
-        assert_eq!(y, 1040.0 - 6.0 - 233.0);
+        assert_eq!(x, 1000.0 + 12.0 - MENU_WIDTH / 2.0);
+        assert_eq!(y, 1040.0 - ICON_GAP - MENU_HEIGHT);
     }
 
     /// 上方放不下（图标贴近工作区顶边）时翻到下方。
     #[test]
     fn menu_flips_below_when_no_room_above() {
         let (_, y) = menu_position(1000.0, 20.0, 24.0, 24.0, 1.0, Some((0.0, 0.0, 1920.0, 1080.0)));
-        assert_eq!(y, 20.0 + 24.0 + 6.0);
+        assert_eq!(y, 20.0 + 24.0 + ICON_GAP);
     }
 
     /// 图标贴近右边缘：x 被夹回工作区内，不会溢出屏幕。

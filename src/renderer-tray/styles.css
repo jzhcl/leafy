@@ -4,58 +4,57 @@
     color-scheme: light dark;
 
     --menu-bg: #ffffff;
-    /* 浅底用一根很淡的边收口 + 一层软阴影浮起来 */
-    --menu-border: rgba(0, 0, 0, 0.06);
-    --menu-shadow: 0 4px 16px rgba(0, 0, 0, 0.13), 0 1px 3px rgba(0, 0, 0, 0.07);
+    /* 窗口与卡片同尺寸（无透明阴影边）：浅底用一根很淡的边收口 */
+    --menu-border: rgba(20, 19, 18, 0.08);
+    --menu-shadow: none;
 
-    --text-primary: #1b1b1f;
-    --text-secondary: #8a8a93;
+    --text-primary: rgba(32, 30, 27, 0.90);
+    --text-secondary: rgba(32, 30, 27, 0.62);
 
-    --icon-primary: #46464d;
-    --icon-secondary: #8a8a93;
+    --icon-primary: rgba(32, 30, 27, 0.72);
+    --icon-secondary: rgba(32, 30, 27, 0.46);
 
-    --hover: rgba(0, 0, 0, 0.05);
-    --active: rgba(0, 0, 0, 0.085);
+    --hover: rgba(20, 19, 18, 0.05);
+    --active: rgba(20, 19, 18, 0.085);
 
-    --accent: rgb(230, 0, 83);
-    --accent-hover: rgb(205, 0, 74);
+    --accent: rgb(46, 190, 107);
+    --accent-hover: rgb(38, 168, 92);
     --play-fg: #ffffff;
-    --danger: #d8352f;
-    --danger-hover: rgba(216, 53, 47, 0.08);
+    --danger: rgb(226, 75, 74);
+    --danger-hover: rgba(226, 75, 74, 0.08);
 
-    --slider-track: rgba(0, 0, 0, 0.13);
-    --slider-fill: #46464d;
+    --slider-track: rgba(20, 19, 18, 0.10);
+    --slider-fill: rgb(46, 190, 107);
     --slider-thumb: #ffffff;
-    --slider-thumb-border: #4a4a52;
+    --slider-thumb-border: rgb(46, 190, 107);
 }
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --menu-bg: #26262a;
-        /* 深色不用边框：暗底上一圈亮边像贴了胶带。
-           改用「顶部 1px 内高光 + 更深的投影」表达层级 —— 光从上方来，边缘自然收口 */
-        --menu-border: transparent;
-        --menu-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        --menu-bg: #2a2a30;
+        /* 深色：暗底上一圈亮边像贴了胶带，改用顶部 1px 内高光表达层级 */
+        --menu-border: rgba(255, 255, 255, 0.07);
+        --menu-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
-        --text-primary: #f1f1f4;
-        --text-secondary: #92929b;
+        --text-primary: rgba(242, 242, 244, 0.92);
+        --text-secondary: rgba(242, 242, 244, 0.62);
 
-        --icon-primary: #e2e2e8;
-        --icon-secondary: #92929b;
+        --icon-primary: rgba(242, 242, 244, 0.78);
+        --icon-secondary: rgba(242, 242, 244, 0.46);
 
-        --hover: rgba(255, 255, 255, 0.07);
-        --active: rgba(255, 255, 255, 0.11);
+        --hover: rgba(255, 255, 255, 0.06);
+        --active: rgba(255, 255, 255, 0.10);
 
-        --accent: #ff4d8d;
-        --accent-hover: #ff6ba1;
-        --play-fg: #17171a;
-        --danger: #ff6b6e;
-        --danger-hover: rgba(255, 107, 110, 0.1);
+        --accent: rgb(46, 190, 107);
+        --accent-hover: rgb(66, 204, 123);
+        --play-fg: #ffffff;
+        --danger: rgb(255, 92, 92);
+        --danger-hover: rgba(255, 92, 92, 0.1);
 
-        --slider-track: rgba(255, 255, 255, 0.16);
-        --slider-fill: #dcdce2;
-        --slider-thumb: #26262a;
-        --slider-thumb-border: #d2d2d8;
+        --slider-track: rgba(255, 255, 255, 0.14);
+        --slider-fill: rgb(46, 190, 107);
+        --slider-thumb: #2a2a30;
+        --slider-thumb-border: rgb(46, 190, 107);
     }
 }
 
@@ -118,15 +117,16 @@ input:focus {
 .app {
     width: 100%;
     height: 100%;
-    padding: 12px;
+    padding: 0;
 }
 
 .menu {
     display: flex;
     flex-direction: column;
     width: 100%;
+    height: 100%;
     border: 1px solid var(--menu-border);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--menu-bg);
     box-shadow: var(--menu-shadow);
     overflow: hidden;
@@ -153,7 +153,7 @@ input:focus {
     overflow: hidden;
     color: var(--text-primary);
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 17px;
     text-align: center;
     text-overflow: ellipsis;
@@ -310,12 +310,12 @@ input:focus {
     appearance: none;
 }
 
-/* 拖动 / 滚轮时音量条转成品牌色：给出「正在操作」的即时反馈 */
+/* 拖动 / 滚轮时音量条提亮：给出「正在操作」的即时反馈 */
 .volume:hover input,
 .volume input:active {
     background: linear-gradient(
         to right,
-        var(--accent) var(--pct, 0%),
+        var(--accent-hover) var(--pct, 0%),
         var(--slider-track) var(--pct, 0%)
     );
 }
