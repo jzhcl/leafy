@@ -12,6 +12,8 @@ const PLAY_OVERLAY_EXIT_MS = 600
 export function PlayOverlay() {
     const visible = usePlayOverlayStore((s) => s.visible)
     const close = usePlayOverlayStore((s) => s.close)
+    // 右栏评论区是否展开：Esc / 收起浮层都走这里，PlayView 只拿结果渲染
+    const [commentsOpen, setCommentsOpen] = useState(false)
     // 退场期间仍保持挂载：visible 变 false 后延迟卸载，让关闭动画播完
     const [shown, setShown] = useState(visible)
 
@@ -21,18 +23,25 @@ export function PlayOverlay() {
             return
         }
         if (!shown) return
-        const timer = window.setTimeout(() => setShown(false), PLAY_OVERLAY_EXIT_MS)
+        const timer = window.setTimeout(() => {
+            // 退场动画播完、卸载再复位：退出过程右栏不跳变，下次打开从歌词列开始
+            setCommentsOpen(false)
+            setShown(false)
+        }, PLAY_OVERLAY_EXIT_MS)
         return () => window.clearTimeout(timer)
     }, [visible, shown])
 
     useEffect(() => {
         if (!visible) return
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') close()
+            if (e.key !== 'Escape') return
+            // 评论区展开时 Esc 先收起评论面板，再按一次才收起整个播放详情
+            if (commentsOpen) setCommentsOpen(false)
+            else close()
         }
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-    }, [visible, close])
+    }, [visible, commentsOpen, close])
 
     const closing = shown && !visible
     if (!shown && !visible) return null
@@ -58,7 +67,7 @@ export function PlayOverlay() {
                 </button>
             </div>
 
-            <PlayView/>
+            <PlayView commentsOpen={commentsOpen} onToggleComments={() => setCommentsOpen((v) => !v)}/>
         </div>
     )
 }

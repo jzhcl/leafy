@@ -288,3 +288,14 @@ export const qualityLabel = (q: Quality): string => QUALITY_LABELS[q] ?? q
  * 音质档位的短展示名：「标准」保留中文，其余只用品类缩写
  */
 export const qualityShortLabel = (q: Quality): string => (q === 'Standard' ? QUALITY_LABELS.Standard : q)
+
+/**
+ * 大数字 → 展示用短文案（1.2万 / 3.4亿）；10 万以内原样（含 0），非法值返回空串。
+ * 用于播放量、评论数、点赞数这类计数展示。
+ */
+export function formatCount(value?: number): string {
+    if (value === undefined || !Number.isFinite(value) || value < 0) return ''
+    if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`
+    if (value >= 10_000) return `${(value / 10_000).toFixed(1).replace(/\.0$/, '')}万`
+    return String(Math.round(value))
+}

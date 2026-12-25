@@ -5,21 +5,31 @@ import { Icon } from '@renderer/components/Icon'
 import { Cover } from '@renderer/components/ui/Cover'
 import { Slider } from '@renderer/components/ui/Slider'
 import { useCurrentSongLike } from '@renderer/features/song/useCurrentSongLike'
+import { CommentPanel } from '@renderer/features/comments/CommentPanel'
+import { SongCommentButton } from '@renderer/features/comments/SongCommentButton'
+import { useCommentCapability } from '@renderer/features/comments/useCommentCapability'
 import { usePlayerStore, useSettingsStore } from '@renderer/store'
 import { LyricScrollList } from './LyricScrollList'
 import { VolumeKnob } from './VolumeKnob'
 import { NEXT_MODE, player } from './player'
 import { trialRangeSec } from './trial'
 
+export interface PlayViewProps {
+    /** 右栏是否切到评论面板（状态在 PlayOverlay：Esc 先收面板、再收浮层） */
+    commentsOpen: boolean
+    /** 评论入口按钮：展开 / 收起评论面板 */
+    onToggleComments: () => void
+}
+
 /**
  * 播放详情页主体。
  *
- * 左栏 43% 从上到下依次是：唱盘 → 容器A（信息 + 喜欢）→ 进度条 → 容器B（模式 | 上一首/播放/下一首 | 音量）；
- * 右栏 57% 是歌词列表。
+ * 左栏 43% 从上到下依次是：唱盘 → 容器A（信息 + 评论入口 / 喜欢）→ 进度条 → 容器B（模式 | 上一首/播放/下一首 | 音量）；
+ * 右栏 57% 在歌词列表与评论面板之间互斥切换（评论打开时整列换成评论区）。
  *
  * 层序即绘制顺序：`.play-bg` → `.play-veil` → `.play-body`。
  */
-export function PlayView() {
+export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
     const currentSong = usePlayerStore((s) => s.currentSong)
     const currentTime = usePlayerStore((s) => s.currentTime)
     const duration = usePlayerStore((s) => s.duration)
@@ -27,6 +37,9 @@ export function PlayView() {
     const playState = usePlayerStore((s) => s.state)
     const mode = useSettingsStore((s) => s.settings['player.mode'])
     const { isLiked, toggle: toggleLike } = useCurrentSongLike()
+    // 当前歌曲所属插件不提供评论（如本地歌曲 / 未实现评论的插件）时入口不渲染、面板也不显示
+    const canComment = useCommentCapability(currentSong?.pluginId).panel
+    const showComments = commentsOpen && canComment
 
     // 拖拽中走本地草稿值、松手才 seek
     const [seeking, setSeeking] = useState<number | null>(null)
@@ -79,7 +92,7 @@ export function PlayView() {
                         <div className="play-disc-sheen"/>
                     </div>
 
-                    {/* 容器A：左侧歌名 / 歌手·专辑，右侧喜欢 */}
+                    {/* 容器A：左侧歌名 / 歌手·专辑，右侧评论入口（图标 + 评论数）与喜欢 */}
                     <div className="play-meta">
                         <div className="play-meta-text">
                             <span className="play-name ellipsis" title={currentSong?.name}>
@@ -89,6 +102,8 @@ export function PlayView() {
                                 {subtitle}
                             </span>
                         </div>
+
+                        <SongCommentButton song={currentSong} active={showComments} onToggle={onToggleComments}/>
 
                         <button
                             className={`play-button${isLiked ? ' is-active' : ''}`}
@@ -179,7 +194,11 @@ export function PlayView() {
                 </div>
 
                 <div className="play-lyric-col">
-                    <LyricScrollList/>
+                    {showComments ? (
+                        <CommentPanel song={currentSong} onClose={onToggleComments}/>
+                    ) : (
+                        <LyricScrollList/>
+                    )}
                 </div>
             </div>
         </div>

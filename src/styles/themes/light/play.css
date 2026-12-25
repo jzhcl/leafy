@@ -126,3 +126,111 @@ img.play-bg-img {
     background-color: var(--color-primary);
     color: var(--color-text-inverse);
 }
+
+/* ===== 歌曲评论（右栏评论面板 + 入口胶囊） ===== */
+
+.play-comments-title {
+    color: var(--color-text-primary);
+}
+
+.play-comments-total {
+    color: var(--color-text-tertiary);
+}
+
+.play-comments-tab {
+    color: var(--color-text-secondary);
+}
+
+.play-comments-tab:hover {
+    color: var(--color-text-primary);
+}
+
+.play-comments-tab.is-active,
+.play-comments-tab.is-active:hover {
+    color: var(--color-accent);
+}
+
+.play-comments-tab.is-active::after {
+    background-color: var(--color-accent);
+}
+
+.play-comments-close {
+    color: var(--color-text-secondary);
+}
+
+.play-comments-close:hover {
+    color: var(--color-text-primary);
+}
+
+.play-comment-avatar {
+    background-color: var(--color-surface);
+}
+
+.play-comment-avatar--fallback {
+    color: var(--color-text-secondary);
+}
+
+.play-comment-nick {
+    color: var(--color-text-secondary);
+}
+
+.play-comment-time {
+    color: var(--color-text-tertiary);
+}
+
+.play-comment-content {
+    color: var(--color-text-primary);
+}
+
+.play-comment-reply {
+    color: var(--color-text-secondary);
+}
+
+.play-comment-like {
+    color: var(--color-text-tertiary);
+}
+
+.play-comments-state-text {
+    color: var(--color-text-secondary);
+}
+
+.play-comments-state-detail,
+.play-comments-empty,
+.play-comments-foot {
+    color: var(--color-text-tertiary);
+}
+
+.play-comments-action,
+.play-comments-more {
+    background-color: rgba(20, 19, 18, 0.05);
+    color: var(--color-text-secondary);
+}
+
+.play-comments-action:hover,
+.play-comments-more:hover {
+    background-color: rgba(20, 19, 18, 0.09);
+    color: var(--color-text-primary);
+}
+
+/* 回复楼层：折叠开关 / 加载与失败态 / 更多回复 */
+.play-comment-replies-toggle {
+    color: var(--color-text-secondary);
+}
+
+.play-comment-replies-toggle:hover {
+    color: var(--color-text-primary);
+}
+
+.play-comment-replies-state {
+    color: var(--color-text-tertiary);
+}
+
+.play-comment-replies-action,
+.play-comment-replies-more {
+    color: var(--color-text-secondary);
+}
+
+.play-comment-replies-action:hover,
+.play-comment-replies-more:hover {
+    color: var(--color-text-primary);
+}

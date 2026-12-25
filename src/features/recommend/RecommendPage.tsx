@@ -20,7 +20,7 @@ import {
 } from './recommendNavigation'
 import { RecommendSongGrid } from './RecommendSongGrid'
 import { RecommendSectionSkeleton } from './RecommendSkeleton'
-import { formatCount } from './recommendFormat'
+import { formatCount } from '@shared/format'
 
 /**
  * 推荐页（路由 /recommend，默认首页）。

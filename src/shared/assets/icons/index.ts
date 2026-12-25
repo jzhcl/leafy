@@ -15,6 +15,7 @@ import ChevronRight from './chevron-right.svg?react'
 import Clock from './clock.svg?react'
 import ClockHistory from './clock-history.svg?react'
 import Code from './code.svg?react'
+import Comment from './comment.svg?react'
 import Dash from './dash.svg?react'
 import Download from './download.svg?react'
 import ExclamationCircle from './exclamation-circle.svg?react'
@@ -67,6 +68,7 @@ export const icons = {
     clock: Clock,
     'clock-history': ClockHistory,
     code: Code,
+    comment: Comment,
     dash: Dash,
     download: Download,
     'exclamation-circle': ExclamationCircle,

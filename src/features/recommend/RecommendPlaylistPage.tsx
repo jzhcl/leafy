@@ -16,7 +16,7 @@ import { getRememberedPlaylistSummary } from './recommendNavigation'
 import { RecommendTrackList } from './RecommendTrackList'
 import { RecommendDetailSkeleton } from './RecommendSkeleton'
 import { stripRecommendExtras } from './RecommendSongMenu'
-import { formatCount } from './recommendFormat'
+import { formatCount } from '@shared/format'
 
 /**
  * 推荐歌单详情子页（路由 /recommend/playlist/:pluginId/:playlistId）。

@@ -47,6 +47,75 @@ declare namespace leafy {
             lyricSnippet?: string[]
         }
 
+        /**
+         * 评论附图（源站支持图片评论且本条带图时才有）。
+         * 宿主当前不渲染图片，仅保留契约位；以后启用时直接消费该字段。
+         */
+        interface SongCommentImage {
+            /** 图片地址（http(s)） */
+            url: string
+        }
+
+        /** 被回复对象：评论在源站的主键 + 昵称 */
+        interface SongCommentReplyTo {
+            /** 被回复评论在源站的主键（楼主的顶层评论 id，或同楼里另一条回复的 id） */
+            id: string
+            /** 被回复者昵称 */
+            nickname: string
+        }
+
+        /** 一条歌曲评论：顶层评论与回复共用同一形状，靠 replyTo 区分 */
+        interface SongComment {
+            /** 评论在源站的主键 */
+            id: string
+            /** 评论正文 */
+            content: string
+            /** 评论者展示信息 */
+            user: {
+                /** 昵称 */
+                nickname: string
+                /** 头像地址（http(s)）；无则省略 */
+                avatar?: string
+            }
+            /** 发表时间（毫秒时间戳） */
+            createdAt: number
+            /** 点赞数；源站不提供时省略 */
+            likedCount?: number
+            /**
+             * 本条是回复时给出：被回复的评论 id 与昵称；省略 = 顶层评论。
+             * 顶层列表（getSongComments 的 items / hot / recentHot）里不应出现带 replyTo 的条目，
+             * 回复只在 getSongCommentReplies 的结果里返回，由宿主嵌套展示在所属顶层评论下。
+             */
+            replyTo?: SongCommentReplyTo
+            /**
+             * 回复数：仅顶层评论有，无回复或源站不提供时省略。
+             * 宿主据此显示「查看 N 条回复」，展开时调用 getSongCommentReplies。
+             */
+            replyCount?: number
+            /** 附图；无图或源站不支持时省略 */
+            images?: SongCommentImage[]
+        }
+
+        /**
+         * 评论列表统一的分页返回，四条列表命令共用：
+         *  - `getSongComments`：全部评论（顶层评论，按时间倒序，最新在前）；
+         *  - `getSongHotComments`：精彩评论（顶层评论，按源站热度 / 精选排序）；
+         *  - `getSongRecentHotComments`：近期热评（顶层评论，个别平台特有）；
+         *  - `getSongCommentReplies`：某条顶层评论下的回复（按源站顺序，通常时间正序）。
+         *
+         * 入参固定为 `{ song, page, pageSize }`（回复另带 `commentId`），`page` 从 1 开始；
+         * 除回复列表外，`items` 只放顶层评论（不带 replyTo），回复不混入顶层列表。
+         * 平台没有某个分类时，只要不声明对应命令即可；宿主按声明决定是否出现该页签。
+         */
+        interface SongCommentPage {
+            /** 当前页条目；顶层评论列表里不含回复 */
+            items: SongComment[]
+            /** 是否已到最后一页；当前页没有数据时必须为 true */
+            isEnd: boolean
+            /** 该列表的条目总数（如全部评论总数）；拿不到时省略 */
+            total?: number
+        }
+
         /** 插件返回的歌词；无歌词时用 { success: false } */
         interface SongLyric {
             lyric: string
@@ -214,17 +283,20 @@ declare namespace leafy {
 
         /**
          * 契约命令（search / searchSuggest / hotSearch / getSongLink / getSongLyric /
-         * getRecommendDaily / getRecommendPlaylists / getRecommendPlaylistDetail /
-         * getRecommendNewSongs / getTopLists / getTopListDetail）
+         * getSongCommentCount / getSongComments / getSongHotComments / getSongRecentHotComments /
+         * getSongCommentReplies / getRecommendDaily / getRecommendPlaylists /
+         * getRecommendPlaylistDetail / getRecommendNewSongs / getTopLists / getTopListDetail）
          * 的插件进程响应信封。`__` 前缀内置命令不使用此形状（仍为 { code, msg, data }）。
+         * `getSongCommentCount` 成功时 value 为评论总数（number），其余命令见各自类型注释。
          *
          * 链式与聚合：
          *  - 每条契约命令对「某个插件身份」都按链执行：provider 增强（priority 降序）→ target 自身；
          *  - 聚合命令（search / searchSuggest / hotSearch / getRecommendDaily /
          *    getRecommendPlaylists / getRecommendNewSongs / getTopLists）对每个可服务的插件身份
          *    各跑一条链，results 每项对应一个身份（顺序按 pluginId 升序）；
-         *  - 指名命令（getSongLink / getSongLyric / getRecommendPlaylistDetail /
-         *    getTopListDetail）只对一个身份执行，results 长度为 1；
+         *  - 指名命令（getSongLink / getSongLyric / getSongCommentCount / getSongComments /
+         *    getSongHotComments / getSongRecentHotComments / getSongCommentReplies /
+         *    getRecommendPlaylistDetail / getTopListDetail）只对一个身份执行，results 长度为 1；
          *  - 请求级失败（未知方法 / 没有可用插件 / 没有能处理此命令的插件）code=400 且 results=[]。
          */
         interface CommandResponse<T = unknown> {
