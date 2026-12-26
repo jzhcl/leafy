@@ -845,6 +845,31 @@ img.play-disc-cover-img {
     margin-top: 5px;
 }
 
+/* 贴图 / 表情：源图只有 160~300px，按原比例小尺寸直出（不裁剪、不提供点击放大） */
+.play-comment-stickers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.play-comment-sticker {
+    display: block;
+    flex: none;
+    width: auto;
+    height: auto;
+    max-width: 160px;
+    max-height: 160px;
+    border-radius: 4px;
+    object-fit: contain;
+}
+
+.play-comment--reply .play-comment-sticker {
+    max-width: 120px;
+    max-height: 120px;
+}
+
 .play-comment-image {
     flex: none;
     width: 108px;

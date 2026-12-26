@@ -19,25 +19,34 @@ interface CommentItemProps {
     compact?: boolean
 }
 
-/** 只收 http(s) 图片地址并去重；脏数据 / 非图片协议直接丢掉 */
-function commentImageUrls(images: leafy.Plugin.SongCommentImage[] | undefined): string[] {
+/** 一条评论媒体：普通配图（可放大）或贴图 / 表情（小图直出，不可点） */
+interface CommentMedia {
+    url: string
+    sticker: boolean
+}
+
+/** 只收 http(s) 地址并去重；脏数据 / 非图片协议直接丢掉 */
+function commentMedia(images: leafy.Plugin.SongCommentImage[] | undefined): CommentMedia[] {
     if (!Array.isArray(images)) return []
-    const urls: string[] = []
+    const out: CommentMedia[] = []
     for (const image of images) {
         const url = typeof image?.url === 'string' ? image.url.trim() : ''
-        if (/^https?:\/\//i.test(url) && !urls.includes(url)) urls.push(url)
+        if (!/^https?:\/\//i.test(url) || out.some((item) => item.url === url)) continue
+        out.push({ url, sticker: image.sticker === true })
     }
-    return urls
+    return out
 }
 
 /**
- * 评论附图：方形缩略图（多图自动换行）+ 点击打开大图预览。
+ * 评论附图。
+ *  - 普通配图：方形缩略图（多图自动换行）+ 点击打开裸图预览（ModalShell 只渲染图片，无标题 / 底板 / 内边距）；
+ *  - 贴图 / 表情（sticker）：按原图比例小尺寸直出，不裁剪、不提供点击放大 —— 源图只有 160~300px，
+ *    放大只会发糊，它是正文的替代内容而不是可细看的照片。
  *
- * 预览是裸图：用 ModalShell 只渲染图片本身（无标题栏 / 底板 / 内边距），点蒙层或 ESC 关闭。
- * 单张加载失败只剔除那一条，全部失败时容器一起消失 —— 不留破图占位。
+ * 单张加载失败只剔除那一条，全部失败时整组消失 —— 不留破图占位。
  * `referrerPolicy="no-referrer"`：图床在第三方域名，不把播放器页面地址带过去（也避免热链拦截）。
  */
-function CommentImages({ urls }: { urls: string[] }) {
+function CommentImages({ media }: { media: CommentMedia[] }) {
     const [failed, setFailed] = useState<string[]>([])
     const [preview, setPreview] = useState<string | null>(null)
     const previewOpen = preview !== null
@@ -49,35 +58,56 @@ function CommentImages({ urls }: { urls: string[] }) {
         setDepth(acquired)
         return () => releaseModalDepth(acquired)
     }, [previewOpen])
-    const visible = urls.filter((url) => !failed.includes(url))
+
+    const fail = (url: string) => setFailed((prev) => (prev.includes(url) ? prev : [...prev, url]))
+    const visible = media.filter((item) => !failed.includes(item.url))
     if (visible.length === 0) return null
+    const stickers = visible.filter((item) => item.sticker)
+    const photos = visible.filter((item) => !item.sticker)
 
     return (
         <>
-            <div className="play-comment-images">
-                {visible.map((url, i) => (
-                    <button
-                        key={url}
-                        type="button"
-                        className="play-comment-image"
-                        aria-label={`查看评论图片 ${i + 1}`}
-                        title="点击查看大图"
-                        onClick={() => setPreview(url)}
-                    >
+            {stickers.length > 0 && (
+                <div className="play-comment-stickers">
+                    {stickers.map((item) => (
                         <img
-                            src={url}
-                            alt=""
+                            key={item.url}
+                            className="play-comment-sticker"
+                            src={item.url}
+                            alt="表情"
                             loading="lazy"
                             decoding="async"
                             draggable={false}
                             referrerPolicy="no-referrer"
-                            onError={() =>
-                                setFailed((prev) => (prev.includes(url) ? prev : [...prev, url]))
-                            }
+                            onError={() => fail(item.url)}
                         />
-                    </button>
-                ))}
-            </div>
+                    ))}
+                </div>
+            )}
+            {photos.length > 0 && (
+                <div className="play-comment-images">
+                    {photos.map((item, i) => (
+                        <button
+                            key={item.url}
+                            type="button"
+                            className="play-comment-image"
+                            aria-label={`查看评论图片 ${i + 1}`}
+                            title="点击查看大图"
+                            onClick={() => setPreview(item.url)}
+                        >
+                            <img
+                                src={item.url}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                draggable={false}
+                                referrerPolicy="no-referrer"
+                                onError={() => fail(item.url)}
+                            />
+                        </button>
+                    ))}
+                </div>
+            )}
             <ModalShell
                 open={previewOpen}
                 onOpenChange={(open) => {
@@ -120,7 +150,7 @@ export function CommentItem({ comment, rootId, compact = false }: CommentItemPro
     const replyNick = replyTo?.nickname?.trim() ?? ''
     // 直接回复楼主不重复「回复 @楼主」，回复同楼其他回复才显示
     const showReplyTo = replyNick.length > 0 && replyTo?.id !== rootId
-    const images = commentImageUrls(comment.images)
+    const media = commentMedia(comment.images)
 
     return (
         <article className={`play-comment${compact ? ' play-comment--reply' : ''}`}>
@@ -161,7 +191,7 @@ export function CommentItem({ comment, rootId, compact = false }: CommentItemPro
                     {showReplyTo ? <span className="play-comment-reply">回复 @{replyNick}：</span> : null}
                     {content}
                 </p>
-                {images.length > 0 && <CommentImages urls={images}/>}
+                {media.length > 0 && <CommentImages media={media}/>}
             </div>
         </article>
     )
