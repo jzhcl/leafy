@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { formatDate, formatCount } from '@shared/format'
 import { Icon } from '@renderer/components/Icon'
-import { Modal } from '@renderer/components/ui/Modal'
+import { ModalShell } from '@renderer/components/ui/Modal'
+import { acquireModalDepth, releaseModalDepth } from '@renderer/lib/modalDepth'
 import { formatCommentTime } from './commentFormat'
 
 /** 毫秒时间戳可被 Date 正常解析的上限 */
@@ -32,12 +33,22 @@ function commentImageUrls(images: leafy.Plugin.SongCommentImage[] | undefined): 
 /**
  * 评论附图：方形缩略图（多图自动换行）+ 点击打开大图预览。
  *
+ * 预览是裸图：用 ModalShell 只渲染图片本身（无标题栏 / 底板 / 内边距），点蒙层或 ESC 关闭。
  * 单张加载失败只剔除那一条，全部失败时容器一起消失 —— 不留破图占位。
  * `referrerPolicy="no-referrer"`：图床在第三方域名，不把播放器页面地址带过去（也避免热链拦截）。
  */
 function CommentImages({ urls }: { urls: string[] }) {
     const [failed, setFailed] = useState<string[]>([])
     const [preview, setPreview] = useState<string | null>(null)
+    const previewOpen = preview !== null
+    // 裸图预览同样要占一层 modal depth：默认 0 是插件层，会压不到播放详情浮层上
+    const [depth, setDepth] = useState(0)
+    useLayoutEffect(() => {
+        if (!previewOpen) return
+        const acquired = acquireModalDepth()
+        setDepth(acquired)
+        return () => releaseModalDepth(acquired)
+    }, [previewOpen])
     const visible = urls.filter((url) => !failed.includes(url))
     if (visible.length === 0) return null
 
@@ -67,14 +78,15 @@ function CommentImages({ urls }: { urls: string[] }) {
                     </button>
                 ))}
             </div>
-            <Modal
-                open={preview !== null}
+            <ModalShell
+                open={previewOpen}
                 onOpenChange={(open) => {
                     if (!open) setPreview(null)
                 }}
-                title="图片预览"
                 className="play-comment-image-modal"
+                contentLabel="图片预览"
                 maskClosable
+                depth={depth}
             >
                 {preview && (
                     <img
@@ -85,7 +97,7 @@ function CommentImages({ urls }: { urls: string[] }) {
                         referrerPolicy="no-referrer"
                     />
                 )}
-            </Modal>
+            </ModalShell>
         </>
     )
 }

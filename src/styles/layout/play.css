@@ -873,18 +873,22 @@ img.play-disc-cover-img {
     height: 84px;
 }
 
-/* 大图预览：弹窗内按可用宽高缩放，不撑破滚动区 */
+/* 大图预览：裸图（无标题栏 / 底板 / 内边距），按视口缩放 */
 .play-comment-image-modal.modal-container {
-    max-width: min(80vw, 720px);
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
 }
 
 .play-comment-image-preview {
     display: block;
-    max-width: min(76vw, 680px);
-    max-height: 68vh;
+    max-width: 86vw;
+    max-height: 86vh;
     width: auto;
     height: auto;
-    margin: 0 auto;
     border-radius: 4px;
     object-fit: contain;
 }
