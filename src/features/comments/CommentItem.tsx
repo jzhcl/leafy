@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatDate, formatCount } from '@shared/format'
 import { Icon } from '@renderer/components/Icon'
+import { Modal } from '@renderer/components/ui/Modal'
 import { formatCommentTime } from './commentFormat'
 
 /** 毫秒时间戳可被 Date 正常解析的上限 */
@@ -17,9 +18,80 @@ interface CommentItemProps {
     compact?: boolean
 }
 
+/** 只收 http(s) 图片地址并去重；脏数据 / 非图片协议直接丢掉 */
+function commentImageUrls(images: leafy.Plugin.SongCommentImage[] | undefined): string[] {
+    if (!Array.isArray(images)) return []
+    const urls: string[] = []
+    for (const image of images) {
+        const url = typeof image?.url === 'string' ? image.url.trim() : ''
+        if (/^https?:\/\//i.test(url) && !urls.includes(url)) urls.push(url)
+    }
+    return urls
+}
+
 /**
- * 单条评论：头像 + 昵称 + 时间 + 正文（回复同楼他人时带「回复 @xxx」前缀）+ 点赞数。
- * 插件若返回 images（图片评论）当前不渲染，契约已预留。
+ * 评论附图：方形缩略图（多图自动换行）+ 点击打开大图预览。
+ *
+ * 单张加载失败只剔除那一条，全部失败时容器一起消失 —— 不留破图占位。
+ * `referrerPolicy="no-referrer"`：图床在第三方域名，不把播放器页面地址带过去（也避免热链拦截）。
+ */
+function CommentImages({ urls }: { urls: string[] }) {
+    const [failed, setFailed] = useState<string[]>([])
+    const [preview, setPreview] = useState<string | null>(null)
+    const visible = urls.filter((url) => !failed.includes(url))
+    if (visible.length === 0) return null
+
+    return (
+        <>
+            <div className="play-comment-images">
+                {visible.map((url, i) => (
+                    <button
+                        key={url}
+                        type="button"
+                        className="play-comment-image"
+                        aria-label={`查看评论图片 ${i + 1}`}
+                        title="点击查看大图"
+                        onClick={() => setPreview(url)}
+                    >
+                        <img
+                            src={url}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                                setFailed((prev) => (prev.includes(url) ? prev : [...prev, url]))
+                            }
+                        />
+                    </button>
+                ))}
+            </div>
+            <Modal
+                open={preview !== null}
+                onOpenChange={(open) => {
+                    if (!open) setPreview(null)
+                }}
+                title="图片预览"
+                className="play-comment-image-modal"
+                maskClosable
+            >
+                {preview && (
+                    <img
+                        className="play-comment-image-preview"
+                        src={preview}
+                        alt="评论图片"
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                    />
+                )}
+            </Modal>
+        </>
+    )
+}
+
+/**
+ * 单条评论：头像 + 昵称 + 时间 + 正文（回复同楼他人时带「回复 @xxx」前缀）+ 点赞数 + 附图。
  */
 export function CommentItem({ comment, rootId, compact = false }: CommentItemProps) {
     const [avatarFailed, setAvatarFailed] = useState(false)
@@ -36,6 +108,7 @@ export function CommentItem({ comment, rootId, compact = false }: CommentItemPro
     const replyNick = replyTo?.nickname?.trim() ?? ''
     // 直接回复楼主不重复「回复 @楼主」，回复同楼其他回复才显示
     const showReplyTo = replyNick.length > 0 && replyTo?.id !== rootId
+    const images = commentImageUrls(comment.images)
 
     return (
         <article className={`play-comment${compact ? ' play-comment--reply' : ''}`}>
@@ -76,6 +149,7 @@ export function CommentItem({ comment, rootId, compact = false }: CommentItemPro
                     {showReplyTo ? <span className="play-comment-reply">回复 @{replyNick}：</span> : null}
                     {content}
                 </p>
+                {images.length > 0 && <CommentImages urls={images}/>}
             </div>
         </article>
     )

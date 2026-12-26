@@ -34,7 +34,9 @@ export function PlayOverlay() {
     useEffect(() => {
         if (!visible) return
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape') return
+            // 内层弹窗（评论图片预览等 Modal）在 document 捕获阶段已处理并 preventDefault，
+            // 这里不能再响应，否则一次 Esc 会把评论面板 / 整个播放详情一起收掉
+            if (e.key !== 'Escape' || e.defaultPrevented) return
             // 评论区展开时 Esc 先收起评论面板，再按一次才收起整个播放详情
             if (commentsOpen) setCommentsOpen(false)
             else close()

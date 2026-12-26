@@ -837,6 +837,58 @@ img.play-disc-cover-img {
     white-space: pre-wrap;
 }
 
+/* 评论附图：固定方形缩略图，多图自动换行；点击打开大图预览 */
+.play-comment-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.play-comment-image {
+    flex: none;
+    width: 108px;
+    height: 108px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: zoom-in;
+}
+
+.play-comment-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.18s ease;
+}
+
+.play-comment-image:hover img {
+    transform: scale(1.04);
+}
+
+.play-comment--reply .play-comment-image {
+    width: 84px;
+    height: 84px;
+}
+
+/* 大图预览：弹窗内按可用宽高缩放，不撑破滚动区 */
+.play-comment-image-modal.modal-container {
+    max-width: min(80vw, 720px);
+}
+
+.play-comment-image-preview {
+    display: block;
+    max-width: min(76vw, 680px);
+    max-height: 68vh;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 4px;
+    object-fit: contain;
+}
+
 /* 点赞数在标题行、时间左侧：靠右推起自己和后面的时间；没有时间时由时间自己贴右 */
 .play-comment-like {
     flex: none;
