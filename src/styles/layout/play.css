@@ -845,7 +845,7 @@ img.play-disc-cover-img {
     margin-top: 5px;
 }
 
-/* 贴图 / 表情：源图只有 160~300px，按原比例小尺寸直出（不裁剪、不提供点击放大） */
+/* 贴图 / 表情：源图只有 160~300px，按原比例小尺寸直出 */
 .play-comment-stickers {
     display: flex;
     flex-wrap: wrap;

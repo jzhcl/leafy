@@ -39,12 +39,11 @@ function commentMedia(images: leafy.Plugin.SongCommentImage[] | undefined): Comm
 
 /**
  * 评论附图。
- *  - 普通配图：方形缩略图（多图自动换行）+ 点击打开裸图预览（ModalShell 只渲染图片，无标题 / 底板 / 内边距）；
- *  - 贴图 / 表情（sticker）：按原图比例小尺寸直出，不裁剪、不提供点击放大 —— 源图只有 160~300px，
- *    放大只会发糊，它是正文的替代内容而不是可细看的照片。
+ *  - 普通配图：方形缩略图（多图自动换行）+ 点击打开裸图预览；
+ *  - 贴图 / 表情（sticker）：按原图比例小尺寸直出，不裁剪、不提供点击放大。
  *
- * 单张加载失败只剔除那一条，全部失败时整组消失 —— 不留破图占位。
- * `referrerPolicy="no-referrer"`：图床在第三方域名，不把播放器页面地址带过去（也避免热链拦截）。
+ * 单张加载失败只剔除那一条，全部失败时整组消失。
+ * `referrerPolicy="no-referrer"`：图床在第三方域名，不把播放器页面地址带过去。
  */
 function CommentImages({ media }: { media: CommentMedia[] }) {
     const [failed, setFailed] = useState<string[]>([])

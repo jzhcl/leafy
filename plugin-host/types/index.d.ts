@@ -54,10 +54,7 @@ declare namespace leafy {
         interface SongCommentImage {
             /** 图片地址（http(s)） */
             url: string
-            /**
-             * 表情 / 贴图（如 QQ 音乐的 EmoPic）：本条是表情图而不是普通配图。
-             * 宿主按贴图小尺寸原样展示（不裁剪、不提供点击放大）；省略 = 普通配图。
-             */
+            /** 表情 / 贴图 */
             sticker?: boolean
         }
 
