@@ -63,14 +63,14 @@
     flex-shrink: 0;
 }
 
-/* 组内共享的选中高亮块：尺寸与位置由 ActivePill 量取选中项后写入；
+/* 整条导航共用的选中高亮块：三段导航项都左右内缩 8px，左右由 CSS 固定、JS 只写 top / bottom；
    切项时前缘快、后缘慢（JS 按方向设置 transition），这里是默认兜底 */
 .navbar-active-pill {
     position: absolute;
-    left: 0;
+    left: 8px;
+    right: 8px;
     top: 0;
     bottom: 0;
-    width: 0;
     border-radius: 10px;
     opacity: 0;
     pointer-events: none;

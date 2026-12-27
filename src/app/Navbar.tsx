@@ -51,7 +51,7 @@ interface PlaylistItemProps {
 }
 
 // 单个用户歌单项：可拖拽排序（仅展开态 / 非编辑态 启用）、双击重命名、悬停出现删除按钮
-function PlaylistItem(props: PlaylistItemProps) {
+const PlaylistItem = React.memo(function PlaylistItem(props: PlaylistItemProps) {
     const {
         playlist,
         isEditing,
@@ -195,7 +195,7 @@ function PlaylistItem(props: PlaylistItemProps) {
             )}
         </AppLink>
     )
-}
+})
 
 /** 高亮块滑动：前缘快、后缘慢 */
 const PILL_LEAD = '240ms cubic-bezier(0.5, 0, 0.2, 1)'
@@ -207,7 +207,7 @@ const PILL_TRAIL = '520ms cubic-bezier(0.34, 1.56, 0.64, 1)'
  */
 function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefObject<HTMLDivElement | null> }) {
     const ref = useRef<HTMLSpanElement>(null)
-    const prevRef = useRef<{ top: number; bottom: number; left: number; width: number } | null>(null)
+    const prevRef = useRef<{ top: number; bottom: number; visible: boolean; clipPath: string } | null>(null)
 
     useLayoutEffect(() => {
         const pill = ref.current
@@ -217,18 +217,15 @@ function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefO
         const place = (animate: boolean) => {
             const active = host.querySelector<HTMLElement>('.navbar-item--active')
             if (!active) {
-                pill.style.opacity = '0'
+                // 搜索页等无选中项的页面：RO 每帧回调，已隐藏时不再重复写样式
+                if (pill.style.opacity !== '0') pill.style.opacity = '0'
                 prevRef.current = null
                 return
             }
             const hr = host.getBoundingClientRect()
             const ar = active.getBoundingClientRect()
-            const next = {
-                top: ar.top - hr.top,
-                bottom: hr.bottom - ar.bottom,
-                left: ar.left - hr.left,
-                width: ar.width,
-            }
+            const top = ar.top - hr.top
+            const bottom = hr.bottom - ar.bottom
 
             // 选中项若在歌单滚动区里：滚出视口就隐藏，半露时用 clip-path 裁到滚动区边界
             let visible = true
@@ -243,8 +240,17 @@ function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefO
             }
 
             const prev = prevRef.current
-            if (animate && prev && visible && motionEnabled() && Math.abs(prev.top - next.top) > 0.5) {
-                const down = next.top > prev.top
+            if (
+                !animate &&
+                prev &&
+                prev.visible === visible &&
+                prev.clipPath === clipPath &&
+                Math.abs(prev.top - top) <= 0.5 &&
+                Math.abs(prev.bottom - bottom) <= 0.5
+            ) return
+
+            if (animate && prev && visible && motionEnabled() && Math.abs(prev.top - top) > 0.5) {
+                const down = top > prev.top
                 const lead = down ? 'bottom' : 'top'
                 const trail = down ? 'top' : 'bottom'
                 pill.style.transition = `${lead} ${PILL_LEAD}, ${trail} ${PILL_TRAIL} 70ms, opacity 180ms ease`
@@ -252,12 +258,10 @@ function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefO
                 pill.style.transition = 'opacity 180ms ease'
             }
             pill.style.clipPath = clipPath
-            pill.style.left = `${next.left}px`
-            pill.style.width = `${next.width}px`
-            pill.style.top = `${next.top}px`
-            pill.style.bottom = `${next.bottom}px`
+            pill.style.top = `${top}px`
+            pill.style.bottom = `${bottom}px`
             pill.style.opacity = visible ? '1' : '0'
-            prevRef.current = next
+            prevRef.current = { top, bottom, visible, clipPath }
         }
 
         place(true)
@@ -287,19 +291,33 @@ function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefO
     return <span ref={ref} className="navbar-active-pill" aria-hidden="true"/>
 }
 
+const NavbarShell = React.memo(function NavbarShell({
+    children,
+    onClickCapture,
+}: {
+    children: ReactNode
+    onClickCapture: (e: React.MouseEvent) => void
+}) {
+    const expanded = useSettingsStore((s) => Boolean(s.settings['ui.navbarExpanded']))
+    return (
+        <div className="navbar flex-v" data-expanded={expanded} onClickCapture={onClickCapture}>
+            {children}
+        </div>
+    )
+})
+
 // 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）+ 底部设置。
 // 展开态由 settings['ui.navbarExpanded'] 驱动（折叠钮在标题栏），宽度与文字显隐均通过 data-expanded 交给 CSS。
 export const Navbar = React.memo(function Navbar() {
     const router = useRouter()
     const navigateTo = useNavigateTo()
-    const expanded = useSettingsStore((s) => s.settings['ui.navbarExpanded'])
     const setSetting = useSettingsStore((s) => s.setSetting)
     const playlists = usePlaylistStore((s) => s.playlists)
     const activeCount = useDownloadStore((s) => s.activeCount)
 
-    // 路由变化要让高亮块重新量选中项；歌单顺序/展开态变化也要重新贴位
+    // 路由变化要让高亮块重新量选中项；歌单顺序变化也要重新贴位（展开/收起由 ResizeObserver 贴位）
     const pathname = useSyncExternalStore(subscribeLocation, getPathname)
-    const pillWatch = `${pathname}|${expanded}|${playlists.map((p) => p.id).join(',')}`
+    const pillWatch = `${pathname}|${playlists.map((p) => p.id).join(',')}`
 
     const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -307,6 +325,7 @@ export const Navbar = React.memo(function Navbar() {
     const [editingId, setEditingId] = useState<string | null>(null)
     const [editValue, setEditValue] = useState('')
     const editingIdRef = useRef<string | null>(null)
+    const editValueRef = useRef('')
 
     // 删除二次确认
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
@@ -330,22 +349,28 @@ export const Navbar = React.memo(function Navbar() {
         [updateAutoScroll],
     )
 
-    const enterEdit = (playlist: leafy.Playlist) => {
+    const enterEdit = useCallback((playlist: leafy.Playlist) => {
         editingIdRef.current = playlist.id
+        editValueRef.current = playlist.name
         setEditValue(playlist.name)
         setEditingId(playlist.id)
-    }
+    }, [])
 
-    const cancelEdit = () => {
+    const cancelEdit = useCallback(() => {
         editingIdRef.current = null
         setEditingId(null)
-    }
+    }, [])
 
-    const commitName = async (playlist: leafy.Playlist) => {
+    const handleEditChange = useCallback((value: string) => {
+        editValueRef.current = value
+        setEditValue(value)
+    }, [])
+
+    const commitName = useCallback(async (playlist: leafy.Playlist) => {
         // 防止 Enter 提交后 blur 重复触发
         if (editingIdRef.current !== playlist.id) return
         editingIdRef.current = null
-        const trimmed = editValue.trim()
+        const trimmed = editValueRef.current.trim()
         setEditingId(null)
         // 空文本 / 未变化 → 回退取消，不写库
         if (!trimmed || trimmed === playlist.name) return
@@ -355,7 +380,7 @@ export const Navbar = React.memo(function Navbar() {
             return
         }
         usePlaylistStore.getState().patchPlaylist(playlist.id, { name: trimmed })
-    }
+    }, [])
 
     const handleCreatePlaylist = async () => {
         const current = usePlaylistStore.getState().playlists
@@ -368,7 +393,7 @@ export const Navbar = React.memo(function Navbar() {
         }
 
         // 编辑框仅在展开态可见，确保新建后立即进入编辑态能看见
-        if (!expanded) setSetting('ui.navbarExpanded', true)
+        if (!useSettingsStore.getState().settings['ui.navbarExpanded']) setSetting('ui.navbarExpanded', true)
         const order = useSettingsStore.getState().settings['playlist.order']
         setSetting('playlist.order', [...order, id])
 
@@ -376,31 +401,7 @@ export const Navbar = React.memo(function Navbar() {
         navigateTo(`/playlist/${id}`)
     }
 
-    // 删除确认卡
-    const renderDeleteConfirm = (playlist: leafy.Playlist) => (
-        <div className="popover-confirm">
-            <div className="popover-confirm-text">确认删除歌单“{playlist.name}”？</div>
-            <div className="popover-confirm-actions">
-                <button
-                    className="popover-confirm-cancel"
-                    onClick={() => setPendingDeleteId(null)}
-                >
-                    取消
-                </button>
-                <button
-                    className="popover-confirm-ok"
-                    onClick={() => {
-                        void doDelete(playlist)
-                        setPendingDeleteId(null)
-                    }}
-                >
-                    删除
-                </button>
-            </div>
-        </div>
-    )
-
-    const doDelete = async (playlist: leafy.Playlist) => {
+    const doDelete = useCallback(async (playlist: leafy.Playlist) => {
         const { id } = playlist
         const r = await deletePlaylist(id)
         if (!isOk(r)) {
@@ -423,7 +424,33 @@ export const Navbar = React.memo(function Navbar() {
             else void router.navigate('/recent', { replace: true })
         }
         message.success(`已删除歌单「${playlist.name}」`)
-    }
+    }, [router, setSetting])
+
+    // 删除确认卡
+    const renderDeleteConfirm = useCallback((playlist: leafy.Playlist) => (
+        <div className="popover-confirm">
+            <div className="popover-confirm-text">确认删除歌单“{playlist.name}”？</div>
+            <div className="popover-confirm-actions">
+                <button
+                    className="popover-confirm-cancel"
+                    onClick={() => setPendingDeleteId(null)}
+                >
+                    取消
+                </button>
+                <button
+                    className="popover-confirm-ok"
+                    onClick={() => {
+                        void doDelete(playlist)
+                        setPendingDeleteId(null)
+                    }}
+                >
+                    删除
+                </button>
+            </div>
+        </div>
+    ), [doDelete])
+
+    const cancelDelete = useCallback(() => setPendingDeleteId(null), [])
 
     const handleDragStart = () => {
         dragOngoing.current = true
@@ -459,18 +486,18 @@ export const Navbar = React.memo(function Navbar() {
     }
 
     // 拖拽结束后的误触 click（含落在固定项上）统一在此拦截
-    const handleRootClickCapture = (e: React.MouseEvent) => {
+    const handleRootClickCapture = useCallback((e: React.MouseEvent) => {
         if (dragOngoing.current) {
             e.preventDefault()
             e.stopPropagation()
         }
-    }
+    }, [])
 
     const itemClass = ({ isActive }: { isActive: boolean }) =>
         `navbar-item h-center${isActive ? ' navbar-item--active' : ''}`
 
     return (
-        <div className="navbar flex-v" data-expanded={expanded} onClickCapture={handleRootClickCapture}>
+        <NavbarShell onClickCapture={handleRootClickCapture}>
             <ActivePill watch={pillWatch} scrollRef={scrollRef}/>
             <div className="navbar-inner flex-v">
                 {/* 顶部：固定导航 + 分隔 + 歌单标题，置于滚动区之外。
@@ -516,7 +543,7 @@ export const Navbar = React.memo(function Navbar() {
                     trigger="hover"
                     autoHide
                     hideDelay={800}
-                    deps={[expanded, playlists.length]}
+                    deps={[playlists.length]}
                     scrollRef={scrollRef}
                 >
                     <div className="navbar-group flex-v">
@@ -537,14 +564,14 @@ export const Navbar = React.memo(function Navbar() {
                                         key={playlist.id}
                                         playlist={playlist}
                                         isEditing={editingId === playlist.id}
-                                        editValue={editValue}
+                                        editValue={editingId === playlist.id ? editValue : ''}
                                         pendingDelete={pendingDeleteId === playlist.id}
                                         onStartEdit={enterEdit}
                                         onCommitName={commitName}
                                         onCancelEdit={cancelEdit}
-                                        onEditChange={setEditValue}
+                                        onEditChange={handleEditChange}
                                         onRequestDelete={setPendingDeleteId}
-                                        onCancelDelete={() => setPendingDeleteId(null)}
+                                        onCancelDelete={cancelDelete}
                                         renderDeleteConfirm={renderDeleteConfirm}
                                     />
                                 ))}
@@ -563,6 +590,6 @@ export const Navbar = React.memo(function Navbar() {
                     </AppLink>
                 </div>
             </div>
-        </div>
+        </NavbarShell>
     )
 })

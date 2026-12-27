@@ -54,8 +54,6 @@ export function App() {
     // 桌面歌词窗：仅在歌词窗可见时同步歌词/播放态/进度，并接收它的控制命令
     useLyricSync()
 
-    const expanded = useSettingsStore((s) => s.settings['ui.navbarExpanded'])
-    const setSetting = useSettingsStore((s) => s.setSetting)
     const motionEnabled = useSettingsStore((s) => s.settings['appearance.motion.enabled'])
     const windowWidth = useWindowWidth()
     // 播放页浮层是否打开：打开时下层界面整块熄掉（见 layout/play.css 的 data-play-overlay）
@@ -81,10 +79,11 @@ export function App() {
 
     // 窗口过窄时自动收起导航栏，避免内容区被挤压到最小宽度以下
     useEffect(() => {
-        if (expanded && windowWidth < NAVBAR_EXPAND_THRESHOLD) {
-            setSetting('ui.navbarExpanded', false)
+        const state = useSettingsStore.getState()
+        if (windowWidth < NAVBAR_EXPAND_THRESHOLD && state.settings['ui.navbarExpanded']) {
+            state.setSetting('ui.navbarExpanded', false)
         }
-    }, [expanded, windowWidth])
+    }, [windowWidth])
 
     return (
         <div className="app flex-v" data-play-overlay={playOverlayVisible ? 'open' : 'closed'}>

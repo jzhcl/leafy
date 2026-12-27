@@ -51,6 +51,17 @@
     outline: none;
 }
 
+/* ListView 行分块：
+   屏外块整体跳过布局，宽度过渡每帧只重排视口内的 1~2 块。
+   contain-intrinsic-size 按行数估高（约 59px 行高 + 2px 间距），渲染过的块记住真实高度。 */
+.list-chunk {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto calc(var(--list-chunk-rows, 40) * 61px);
+}
+
 /* ===== 线性加载条 =====
    一根轨道 + 两根进度段：第一根慢起、走满；第二根延迟半程再出发（更快、更短）。
    两段速度与曲线都不同，长度未知时也读不出「循环点」。 */

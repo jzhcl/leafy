@@ -36,6 +36,9 @@ import { ContextMenu } from './ContextMenu'
  */
 const POINTER_SENSOR_OPTIONS: PointerSensorOptions = { activationConstraint: { distance: 5 } }
 
+/** 列表行分块大小：每 CHUNK_SIZE 行包一层 `.list-chunk`（content-visibility: auto） */
+const CHUNK_SIZE = 24
+
 /**
  * 通用列表容器（headless 的行容器序列）。
  *  - 渲染顺序、行容器的鼠标 / 键盘事件、选中状态机、右键菜单的显隐。
@@ -658,6 +661,28 @@ function ListViewInner<T>({
         />
     ))
 
+    /**
+     * 列表分块：未开启拖拽排序时，把行按 CHUNK_SIZE 分组包进 `.list-chunk`
+     * （content-visibility: auto）。屏外块整体跳过布局 —— 侧栏展开/收起这类宽度过渡
+     * 每帧只重排视口内的 1~2 块。
+     */
+    const chunked = !sortable
+    const content: ReactNode = chunked
+        ? Array.from({ length: Math.ceil(rows.length / CHUNK_SIZE) }, (_, c) => {
+              const start = c * CHUNK_SIZE
+              const slice = rows.slice(start, start + CHUNK_SIZE)
+              return (
+                  <div
+                      key={start}
+                      className="list-chunk"
+                      style={{ '--list-chunk-rows': slice.length } as React.CSSProperties}
+                  >
+                      {slice}
+                  </div>
+              )
+          })
+        : rows
+
     const list = (
         <div
             ref={rootRef}
@@ -667,7 +692,7 @@ function ListViewInner<T>({
             // 容器级委派：仅在确实要渲染菜单时才挂
             onContextMenu={renderContextMenu ? handleContextMenu : undefined}
         >
-            {rows}
+            {content}
         </div>
     )
 
