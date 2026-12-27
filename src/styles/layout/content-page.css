@@ -180,6 +180,25 @@
     font-size: 13px;
 }
 
+/* 搜索页页头：给「搜索中」的线性加载条一个定位包含块（条压在页头底部留白里，出现 / 消失都不挤动布局） */
+.search-header {
+    position: relative;
+}
+
+.search-progress {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 8px;
+    height: 2px;
+}
+
+/* 页脚「加载中」：与文字并排的小尺寸线性加载条 */
+.search-progress--inline {
+    width: 96px;
+    height: 3px;
+}
+
 /* 重试按钮：搜索页空态 / 页脚、歌单页加载失败空态共用（`.content-retry` 是通用别名） */
 .search-retry,
 .content-retry {
@@ -196,21 +215,6 @@
 .search-retry:active,
 .content-retry:active {
     transform: scale(0.97);
-}
-
-.search-spinner {
-    width: 18px;
-    height: 18px;
-    border-width: 2px;
-    border-style: solid;
-    border-radius: 50%;
-    animation: search-spin 0.8s linear infinite;
-}
-
-@keyframes search-spin {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 /* ================================================================

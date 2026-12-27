@@ -24,6 +24,7 @@ import { dedupeEntries, planAdd, planPlayAfter, planRemove, planReorder } from '
 import { eventBus, LP_EVENT } from '@renderer/lib/eventBus'
 import { songDeleted } from '@renderer/lib/batchedEvents'
 import { shuffle } from '@renderer/lib/utils'
+import { setTrackChangeDirection } from '@renderer/lib/motion'
 
 
 /**
@@ -360,12 +361,15 @@ function stop(): void {
 /** 上一首（用户操作） */
 async function playPrev(): Promise<void> {
     noteUserAction()
+    // 登记切歌方向：封面过渡据此反向（上一首：旧图往右滑出、新图从左侧进入）
+    setTrackChangeDirection(-1)
     await advancePrev()
 }
 
 /** 下一首（用户操作） */
 async function playNext(): Promise<void> {
     noteUserAction()
+    setTrackChangeDirection(1)
     await advanceNext()
 }
 

@@ -45,6 +45,12 @@
     object-fit: cover;
 }
 
+/* 切歌封面过渡：两层叠在按钮里，铺满 42×42 */
+.control-cover-swap {
+    width: 100%;
+    height: 100%;
+}
+
 .control-info {
     display: flex;
     flex-direction: column;

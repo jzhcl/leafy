@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { formatPlayTime } from '@shared/format'
 import type { IconName } from '@assets/icons'
 import { Icon } from '@renderer/components/Icon'
 import { LikeHeart } from '@renderer/components/LikeHeart'
-import { burstHeart } from '@renderer/lib/motion'
+import { burstHeart, nudgeSkip } from '@renderer/lib/motion'
 import { Cover } from '@renderer/components/ui/Cover'
+import { SwapCover } from '@renderer/components/ui/SwapCover'
 import { Slider } from '@renderer/components/ui/Slider'
 import { useCurrentSongLike } from '@renderer/features/song/useCurrentSongLike'
 import { CommentPanel } from '@renderer/features/comments/CommentPanel'
@@ -50,8 +51,26 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
     const canSeek = !!currentSong && duration > 0 && playState !== 'loading'
     const isPlaying = playState === 'playing'
 
-    // 唱盘转速与唱臂角度：每帧推进角速度，见 useVinylSpin
-    const { discRef, armRef } = useVinylSpin(isPlaying)
+    // 切歌键：封面过渡靠它判断换没换歌
+    const songKey = currentSong?.id ?? ''
+
+    // 唱盘转速与唱臂角度：每帧推进角速度，见 useVinylSpin；换歌先归正盘面，settledKey 放行后再换图
+    const { discRef, armRef, settledKey } = useVinylSpin(isPlaying, songKey)
+
+    // 详情页三处封面（背景 / 色晕 / 圆窗）共用的「已放行」快照：等盘归正后再一起换；
+    // 换图期间旧歌封面保持不动（唱盘带着旧图转正）
+    const [shownTrack, setShownTrack] = useState<{ key: string; pic?: string }>(() => ({
+        key: songKey,
+        pic: currentSong?.pic,
+    }))
+    useEffect(() => {
+        setShownTrack((prev) => {
+            if (prev.key !== settledKey) return { key: settledKey, pic: currentSong?.pic }
+            // 同一首：封面地址后到（占位 → 真图）原地补上
+            if (settledKey === songKey && prev.pic !== currentSong?.pic) return { ...prev, pic: currentSong?.pic }
+            return prev
+        })
+    }, [settledKey, songKey, currentSong?.pic])
 
     const toggleMode = useCallback(() => {
         player.setMode(NEXT_MODE[mode])
@@ -68,9 +87,15 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
         <div className={`play-view${isPlaying ? ' is-playing' : ''}`}>
             {/* 背景层：封面放大 + 模糊。低清封面放大到满屏会糊成马赛克，blur 之后只剩色调做氛围。
                 没有封面时整层不渲染，靠罩层的实色兜底。 */}
-            {currentSong?.pic && (
+            {shownTrack.pic && (
                 <div className="play-bg">
-                    <Cover pic={currentSong.pic} className="play-bg-img"/>
+                    <SwapCover
+                        swapKey={shownTrack.key}
+                        pic={shownTrack.pic}
+                        mode="fade"
+                        className="play-bg-img"
+                        wrapperClassName="play-bg-swap"
+                    />
                 </div>
             )}
 
@@ -86,12 +111,30 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                                 {/* 内环混色：圆窗外那一圈铺两层不同角度旋转的封面采样（重度模糊 + 径向遮罩），
                                     环的色调仍由封面决定，但读不出与封面同向的图样。 */}
                                 <div className="play-disc-tint">
-                                    <Cover pic={currentSong?.pic} className="play-disc-tint-img"/>
-                                    <Cover pic={currentSong?.pic} className="play-disc-tint-img play-disc-tint-img--alt"/>
+                                    {/* 色晕跟着封面走：盘归正后随封面一起淡换（两层采样图一起换），不滑 */}
+                                    <SwapCover
+                                        swapKey={shownTrack.key}
+                                        pic={shownTrack.pic}
+                                        mode="fade"
+                                        wrapperClassName="play-disc-tint-swap"
+                                        render={(p) => (
+                                            <>
+                                                <Cover pic={p} className="play-disc-tint-img"/>
+                                                <Cover pic={p} className="play-disc-tint-img play-disc-tint-img--alt"/>
+                                            </>
+                                        )}
+                                    />
                                 </div>
 
                                 <div className="play-disc-cover">
-                                    <Cover pic={currentSong?.pic} className="play-disc-cover-img"/>
+                                    {/* 圆窗里的封面：随盘转。先由唱盘把旧图转到正位，再换图 ——
+                                        此时盘在正位，旧图滑走、新图从另一侧水平滑入 */}
+                                    <SwapCover
+                                        swapKey={shownTrack.key}
+                                        pic={shownTrack.pic}
+                                        className="play-disc-cover-img"
+                                        wrapperClassName="play-disc-cover-swap"
+                                    />
                                 </div>
                             </div>
 
@@ -185,7 +228,10 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                                 type="button"
                                 title="上一首"
                                 aria-label="上一首"
-                                onClick={() => void player.playPrev()}
+                                onClick={(e) => {
+                                    nudgeSkip(e.currentTarget, -1)
+                                    void player.playPrev()
+                                }}
                             >
                                 <Icon name="prev" size={18}/>
                             </button>
@@ -206,7 +252,10 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                                 type="button"
                                 title="下一首"
                                 aria-label="下一首"
-                                onClick={() => void player.playNext()}
+                                onClick={(e) => {
+                                    nudgeSkip(e.currentTarget, 1)
+                                    void player.playNext()
+                                }}
                             >
                                 <Icon name="next" size={18}/>
                             </button>

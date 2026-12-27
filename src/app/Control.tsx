@@ -3,7 +3,7 @@ import type { IconName } from '@assets/icons'
 import { LP_EVENT } from '@shared/event'
 import { formatPlayTime, qualityLabel, qualityShortLabel } from '@shared/format'
 import { Icon } from '@renderer/components/Icon'
-import { Cover } from '@renderer/components/ui/Cover'
+import { SwapCover } from '@renderer/components/ui/SwapCover'
 import { LikeHeart } from '@renderer/components/LikeHeart'
 import { Popover } from '@renderer/components/ui/Popover'
 import { Slider } from '@renderer/components/ui/Slider'
@@ -19,7 +19,7 @@ import { trialRangeSec } from '@renderer/features/player/trial'
 import { ALL_QUALITIES } from '@renderer/lib/constants'
 import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
-import { burstHeart } from '@renderer/lib/motion'
+import { burstHeart, nudgeSkip } from '@renderer/lib/motion'
 
 /** 选到这些档位时提醒一句：普通音频输出下更高音质的收益有限、更耗流量 */
 const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res'])
@@ -354,7 +354,12 @@ export function Control() {
                     aria-label="播放详情"
                     onClick={openPlayOverlay}
                 >
-                    <Cover pic={currentSong?.pic} className="control-cover-img"/>
+                    <SwapCover
+                        swapKey={currentSong?.id ?? ''}
+                        pic={currentSong?.pic}
+                        className="control-cover-img"
+                        wrapperClassName="control-cover-swap"
+                    />
                 </button>
 
                 <div className="control-info">
@@ -394,7 +399,10 @@ export function Control() {
                     title="上一首"
                     aria-label="上一首"
                     disabled={!hasQueue}
-                    onClick={() => void playPrev()}
+                    onClick={(e) => {
+                        nudgeSkip(e.currentTarget, -1)
+                        void playPrev()
+                    }}
                 >
                     <Icon name="prev" size={18}/>
                 </button>
@@ -416,7 +424,10 @@ export function Control() {
                     title="下一首"
                     aria-label="下一首"
                     disabled={!hasQueue}
-                    onClick={() => void playNext()}
+                    onClick={(e) => {
+                        nudgeSkip(e.currentTarget, 1)
+                        void playNext()
+                    }}
                 >
                     <Icon name="next" size={18}/>
                 </button>

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ListView, type ListMenuArg, type ListRowContext } from '@renderer/components/ListView'
 import { ContextMenu } from '@renderer/components/ContextMenu'
 import { Icon } from '@renderer/components/Icon'
+import { LinearProgress } from '@renderer/components/ui/LinearProgress'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useInView } from '@renderer/hooks/useInView'
 import { useEvent } from '@renderer/hooks/useEvent'
@@ -530,7 +531,7 @@ export function SearchPage() {
         <div className="search-footer">
             {loadingMore ? (
                 <>
-                    <span className="search-spinner"/>
+                    <LinearProgress className="search-progress--inline" label="加载中"/>
                     <span>加载中…</span>
                 </>
             ) : (
@@ -541,7 +542,7 @@ export function SearchPage() {
 
     return (
         <div className="content-page">
-            <div className="content-header">
+            <div className="content-header search-header">
                 <div className="content-header-info">
                     <h1 className="content-title ellipsis">{kw ? `搜索'${kw}'` : '搜索'}</h1>
                     <p className="content-meta">
@@ -564,6 +565,7 @@ export function SearchPage() {
                         <span>播放</span>
                     </button>
                 </div>
+                {loading && <LinearProgress className="search-progress" label="搜索中"/>}
             </div>
 
             {showTabs && (

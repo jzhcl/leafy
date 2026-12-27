@@ -83,11 +83,6 @@
     color: var(--color-text-tertiary);
 }
 
-.search-spinner {
-    border-color: rgba(255, 255, 255, 0.12);
-    border-top-color: var(--color-primary);
-}
-
 .search-retry,
 .content-retry {
     background-color: var(--color-surface-raised);

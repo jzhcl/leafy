@@ -59,3 +59,44 @@ export function burstHeart(btn: HTMLElement | null): void {
         ).onfinish = () => dot.remove()
     }
 }
+
+/** 上一首 / 下一首图标被按下的「轻推」：图标朝切换方向挪一下再回位 */
+export function nudgeSkip(btn: HTMLElement | null, dir: 1 | -1): void {
+    const icon = btn?.querySelector('.icon')
+    if (!icon || !motionEnabled() || typeof icon.animate !== 'function') return
+    icon.animate(
+        [
+            { transform: 'none' },
+            { transform: `translateX(${dir * 5}px)` },
+            { transform: 'none' },
+        ],
+        { duration: 300, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }
+    )
+}
+
+/**
+ * 切歌方向：playPrev / playNext 登记（-1 / 1）；播完自动续播、点选歌曲不登记 → 默认按「下一首」方向。
+ * 登记 1.5s 内有效，过期回默认。
+ */
+let pendingTrackDir: 1 | -1 = 1
+let pendingTrackDirAt = 0
+let takenTrackDir: 1 | -1 = 1
+let takenTrackKey = ''
+
+export function setTrackChangeDirection(dir: 1 | -1): void {
+    pendingTrackDir = dir
+    pendingTrackDirAt = performance.now()
+}
+
+/**
+ * 取「这次切歌」的封面过渡方向。同一个 swapKey 只消费一次 —— 控制栏封面 / 详情页封面 / 背景 / 色晕
+ * 是各自独立的 SwapCover，必须读到同一个方向（否则第一个消费掉登记后，后面的全成默认 +1）。
+ */
+export function takeTrackChangeDirection(swapKey: string): 1 | -1 {
+    if (takenTrackKey === swapKey) return takenTrackDir
+    takenTrackKey = swapKey
+    takenTrackDir = performance.now() - pendingTrackDirAt < 1500 ? pendingTrackDir : 1
+    pendingTrackDir = 1
+    pendingTrackDirAt = 0
+    return takenTrackDir
+}

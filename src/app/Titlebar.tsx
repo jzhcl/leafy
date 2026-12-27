@@ -117,7 +117,10 @@ export function Titlebar() {
                         aria-label={expanded ? '收起导航栏' : '展开导航栏'}
                         onClick={toggleNavbar}
                     >
-                        <Icon name="sidebar" size={16}/>
+                        <svg className="titlebar-fold-icon" viewBox="0 0 16 16" data-expanded={expanded} aria-hidden="true">
+                            <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+                            <rect className="titlebar-fold-bar" x="4" y="4.75" width="4" height="6.5" rx="1" fill="currentColor"/>
+                        </svg>
                     </button>
                 )}
                 {/* 品牌印章（悬停播放生长/摇摆）+ 程序名 */}

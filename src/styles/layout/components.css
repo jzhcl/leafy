@@ -51,6 +51,130 @@
     outline: none;
 }
 
+/* ===== 线性加载条 =====
+   一根轨道 + 两根进度段：第一根慢起、走满；第二根延迟半程再出发（更快、更短）。
+   两段速度与曲线都不同，长度未知时也读不出「循环点」。 */
+.linear-progress {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: 2px;
+    background-color: var(--color-fill);
+}
+
+.linear-progress > i {
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    background-color: var(--color-primary);
+    transform-origin: 0 50%;
+    transform: translateX(-100%) scaleX(0);
+    will-change: transform;
+}
+
+.linear-progress > i:first-child {
+    animation: linear-progress-1 2.1s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
+}
+
+.linear-progress > i:last-child {
+    animation: linear-progress-2 2.1s cubic-bezier(0.165, 0.84, 0.44, 1) 1.15s infinite;
+}
+
+@keyframes linear-progress-1 {
+    0% { transform: translateX(-35%) scaleX(0.35); }
+    60%, 100% { transform: translateX(100%) scaleX(0.9); }
+}
+
+@keyframes linear-progress-2 {
+    0% { transform: translateX(-200%) scaleX(2); }
+    60%, 100% { transform: translateX(107%) scaleX(0.01); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .linear-progress > i {
+        animation: none !important;
+    }
+    /* 减弱动态时不再扫动，留一段静态的进度段示意「进行中」 */
+    .linear-progress > i:first-child {
+        transform: translateX(0) scaleX(0.35);
+    }
+    .linear-progress > i:last-child {
+        display: none;
+    }
+}
+
+/* ===== 切歌封面过渡 =====
+   旧层滑走 / 淡出、新层从另一侧滑入 / 淡入：层由 SwapCover 维护（旧层留到动画播完才摘）。
+   方向走 --swap-dir（1 = 下一首：新图从右进、旧图往左出；-1 = 上一首，反向）。 */
+.swap-cover {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.swap-cover-layer {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+.swap-cover-layer.is-enter {
+    z-index: 2;
+    animation: swap-cover-in 540ms cubic-bezier(0.2, 0.9, 0.3, 1.12) both;
+}
+
+.swap-cover-layer.is-leave {
+    z-index: 1;
+    animation: swap-cover-out 480ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.swap-cover--fade .swap-cover-layer.is-enter {
+    animation: swap-cover-fade-in 420ms ease-out both;
+}
+
+.swap-cover--fade .swap-cover-layer.is-leave {
+    animation: swap-cover-fade-out 420ms ease-in both;
+}
+
+@keyframes swap-cover-in {
+    from {
+        opacity: 0;
+        transform: translateX(calc(var(--swap-dir, 1) * 55%)) scale(0.86) rotate(calc(var(--swap-dir, 1) * 5deg));
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes swap-cover-out {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+    to {
+        opacity: 0;
+        transform: translateX(calc(var(--swap-dir, 1) * -55%)) scale(0.86) rotate(calc(var(--swap-dir, 1) * -5deg));
+    }
+}
+
+@keyframes swap-cover-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes swap-cover-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .swap-cover-layer {
+        animation: none !important;
+    }
+}
+
 /* ===== 喜欢图标：描边心 + 实心心叠放===== */
 .like-heart {
     position: relative;
