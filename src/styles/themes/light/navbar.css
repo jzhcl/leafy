@@ -13,7 +13,6 @@
 }
 
 .navbar-item:hover:not(.navbar-item--active) {
-    background-color: var(--color-hover-weak);
     color: var(--color-text-primary);
 }
 
@@ -21,8 +20,11 @@
    品牌色是「强调」不是「中性」—— 用它的浅色变体当选中底，等于在每个背景上都糊一块绿，
    而且绿色到处都是就不再是强调。绿色只保留在小面积的状态标记上（正在播放的波形）。 */
 .navbar-item--active {
-    background-color: var(--color-hover-strong);
     color: var(--color-text-primary);
+}
+
+.navbar-active-pill {
+    background-color: var(--color-hover-strong);
 }
 
 .navbar-divider {

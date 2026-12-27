@@ -269,7 +269,7 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                     {showComments ? (
                         <CommentPanel song={currentSong} onClose={onToggleComments}/>
                     ) : (
-                        <LyricScrollList/>
+                        <LyricScrollList songKey={songKey} shownKey={shownTrack.key}/>
                     )}
                 </div>
             </div>

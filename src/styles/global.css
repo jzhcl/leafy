@@ -45,6 +45,12 @@ body {
     "Noto Sans CJK TC", "Hiragino Sans GB", Arial, sans-serif;
 }
 
+/* 全站焦点环移除：点击按钮后按任意键触发的 outline 一并消掉 */
+:focus,
+:focus-visible {
+    outline: none !important;
+}
+
 .flex-h {
     display: flex;
 }

@@ -148,7 +148,12 @@
     color: var(--color-accent);
 }
 
-/* 「我喜欢」是红心，不跟其他 active 按钮一起用品牌绿 */
+/* 「我喜欢」是红心，不跟其他 active 按钮一起用品牌绿；未喜欢时无底色，悬停变红 */
+.control-button--like:hover:not(:disabled) {
+    background-color: transparent;
+    color: var(--color-like);
+}
+
 .control-button--like.is-active,
 .control-button--like.is-active:hover:not(:disabled) {
     color: var(--color-like);

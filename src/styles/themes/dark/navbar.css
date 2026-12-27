@@ -12,14 +12,16 @@
 }
 
 .navbar-item:hover:not(.navbar-item--active) {
-    background-color: rgba(255, 255, 255, 0.05);
     color: var(--color-text-primary);
 }
 
 /* 选中：抬升一级的底色 + 主色文字，不做侧条 */
 .navbar-item--active {
-    background-color: var(--color-surface-raised);
     color: var(--color-primary);
+}
+
+.navbar-active-pill {
+    background-color: var(--color-surface-raised);
 }
 
 .navbar-divider {

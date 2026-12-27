@@ -151,9 +151,14 @@
     color: var(--color-on-brand);
 }
 
-/* 心形按钮：未喜欢也保持明亮，喜欢态用红色 */
+/* 心形按钮：未喜欢也保持明亮、无底色，悬停变红；喜欢态用红色 */
 .control-button--like {
     color: rgba(242, 242, 244, 0.78);
+}
+
+.control-button--like:hover:not(:disabled) {
+    background-color: transparent;
+    color: rgb(255, 71, 87);
 }
 
 .control-button--like.is-active,

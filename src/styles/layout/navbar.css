@@ -5,6 +5,7 @@
    ================================================================ */
 
 .navbar {
+    position: relative;
     flex-shrink: 0;
     width: 60px;
     overflow: hidden;
@@ -32,6 +33,8 @@
 
 /* 收起时用 transform 上移盖住标题区：走合成器、不触发 layout，滚动视口高度恒定。 */
 .navbar-scroll-wrap {
+    position: relative;
+    z-index: 1;
     flex: 1;
     min-height: 0;
     transition: transform 0.2s ease;
@@ -40,6 +43,8 @@
 /* 固定顶部区：固定导航 + 歌单标题，置于滚动区之外。标题高度两态恒定（仅淡出），
    否则滚动到底部切换时会因 scrollHeight 逐帧变化而重排。 */
 .navbar-fixed {
+    position: relative;
+    z-index: 1;
     flex-shrink: 0;
     padding: 0 8px;
 }
@@ -53,12 +58,29 @@
 }
 
 .navbar-group {
+    position: relative;
     gap: 2px;
     flex-shrink: 0;
 }
 
+/* 组内共享的选中高亮块：尺寸与位置由 ActivePill 量取选中项后写入；
+   切项时前缘快、后缘慢（JS 按方向设置 transition），这里是默认兜底 */
+.navbar-active-pill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-radius: 10px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 0.18s ease;
+}
+
 .navbar-item {
-    position: relative; /* 文字与下载进度条的定位上下文 */
+    position: relative; /* 文字与下载进度条的定位上下文；z-index 抬到共享高亮块之上 */
+    z-index: 1;
     gap: 12px;
     height: 40px;
     padding: 0 10px;
@@ -68,6 +90,7 @@
     cursor: pointer;
     font-size: 13px;
     text-decoration: none;
+    transition: color 0.16s ease;
 }
 
 /* 收起态图标保持左对齐、位置恒定，避免窗窄时被推出可见区 */
@@ -150,6 +173,8 @@
 }
 
 .navbar-footer {
+    position: relative;
+    z-index: 1;
     gap: 8px;
     padding: 8px;
     flex-shrink: 0;

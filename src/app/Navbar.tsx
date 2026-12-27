@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors, type PointerSensorOptions, } from '@dnd-kit/core'
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, } from '@dnd-kit/sortable'
 import { Icon } from '@renderer/components/Icon'
@@ -11,6 +11,8 @@ import { Cover } from '@renderer/components/ui/Cover'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouter } from '@renderer/app/useRouter'
+import { getPathname, subscribeLocation } from '@renderer/app/locationStore'
+import { motionEnabled } from '@renderer/lib/motion'
 import { useAutoScroll } from '@renderer/hooks/useAutoScroll'
 import { isOk } from '@shared/result'
 import { message } from '@renderer/lib/message'
@@ -195,6 +197,96 @@ function PlaylistItem(props: PlaylistItemProps) {
     )
 }
 
+/** 高亮块滑动：前缘快、后缘慢 */
+const PILL_LEAD = '240ms cubic-bezier(0.5, 0, 0.2, 1)'
+const PILL_TRAIL = '520ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+
+/**
+ * 整条导航共用的选中高亮块（挂在 .navbar 下，绝对定位、在内容层之下）。
+ * 在歌单滚动区里时按滚动视口裁切或隐藏；切项时前缘快、后缘慢。
+ */
+function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefObject<HTMLDivElement | null> }) {
+    const ref = useRef<HTMLSpanElement>(null)
+    const prevRef = useRef<{ top: number; bottom: number; left: number; width: number } | null>(null)
+
+    useLayoutEffect(() => {
+        const pill = ref.current
+        const host = pill?.parentElement
+        if (!pill || !host) return
+
+        const place = (animate: boolean) => {
+            const active = host.querySelector<HTMLElement>('.navbar-item--active')
+            if (!active) {
+                pill.style.opacity = '0'
+                prevRef.current = null
+                return
+            }
+            const hr = host.getBoundingClientRect()
+            const ar = active.getBoundingClientRect()
+            const next = {
+                top: ar.top - hr.top,
+                bottom: hr.bottom - ar.bottom,
+                left: ar.left - hr.left,
+                width: ar.width,
+            }
+
+            // 选中项若在歌单滚动区里：滚出视口就隐藏，半露时用 clip-path 裁到滚动区边界
+            let visible = true
+            let clipPath = 'none'
+            const clipEl = active.closest<HTMLElement>('.navbar-scroll-wrap')
+            if (clipEl) {
+                const cr = clipEl.getBoundingClientRect()
+                const topCut = Math.max(0, cr.top - ar.top)
+                const bottomCut = Math.max(0, ar.bottom - cr.bottom)
+                if (topCut + bottomCut >= ar.height - 0.5) visible = false
+                else if (topCut > 0 || bottomCut > 0) clipPath = `inset(${topCut}px 0 ${bottomCut}px 0)`
+            }
+
+            const prev = prevRef.current
+            if (animate && prev && visible && motionEnabled() && Math.abs(prev.top - next.top) > 0.5) {
+                const down = next.top > prev.top
+                const lead = down ? 'bottom' : 'top'
+                const trail = down ? 'top' : 'bottom'
+                pill.style.transition = `${lead} ${PILL_LEAD}, ${trail} ${PILL_TRAIL} 70ms, opacity 180ms ease`
+            } else {
+                pill.style.transition = 'opacity 180ms ease'
+            }
+            pill.style.clipPath = clipPath
+            pill.style.left = `${next.left}px`
+            pill.style.width = `${next.width}px`
+            pill.style.top = `${next.top}px`
+            pill.style.bottom = `${next.bottom}px`
+            pill.style.opacity = visible ? '1' : '0'
+            prevRef.current = next
+        }
+
+        place(true)
+
+        const scrollEl = scrollRef.current
+        const onScroll = () => place(false)
+        scrollEl?.addEventListener('scroll', onScroll, { passive: true })
+
+        // 展开/收起（宽度 0.2s 过渡）或列表增删改高度：贴住选中项，不播滑动。
+        // 跳过 observe 后的首轮回调 —— 它在 place(true) 之后立刻触发，会把刚落下的
+        // 滑动 transition 冲成「仅 opacity」，导致高亮块看起来没有过渡。
+        let roFirst = true
+        const ro = new ResizeObserver(() => {
+            if (roFirst) {
+                roFirst = false
+                return
+            }
+            place(false)
+        })
+        ro.observe(host)
+        return () => {
+            ro.disconnect()
+            scrollEl?.removeEventListener('scroll', onScroll)
+        }
+    }, [watch, scrollRef])
+
+    return <span ref={ref} className="navbar-active-pill" aria-hidden="true"/>
+}
+
 // 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）+ 底部设置。
 // 展开态由 settings['ui.navbarExpanded'] 驱动（折叠钮在标题栏），宽度与文字显隐均通过 data-expanded 交给 CSS。
 export const Navbar = React.memo(function Navbar() {
@@ -204,6 +296,10 @@ export const Navbar = React.memo(function Navbar() {
     const setSetting = useSettingsStore((s) => s.setSetting)
     const playlists = usePlaylistStore((s) => s.playlists)
     const activeCount = useDownloadStore((s) => s.activeCount)
+
+    // 路由变化要让高亮块重新量选中项；歌单顺序/展开态变化也要重新贴位
+    const pathname = useSyncExternalStore(subscribeLocation, getPathname)
+    const pillWatch = `${pathname}|${expanded}|${playlists.map((p) => p.id).join(',')}`
 
     const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -375,6 +471,7 @@ export const Navbar = React.memo(function Navbar() {
 
     return (
         <div className="navbar flex-v" data-expanded={expanded} onClickCapture={handleRootClickCapture}>
+            <ActivePill watch={pillWatch} scrollRef={scrollRef}/>
             <div className="navbar-inner flex-v">
                 {/* 顶部：固定导航 + 分隔 + 歌单标题，置于滚动区之外。
                     目的：展开/收起过渡时「我的歌单」标题的高度变化（max-height 60→0）不再影响

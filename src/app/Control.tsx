@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { IconName } from '@assets/icons'
 import { LP_EVENT } from '@shared/event'
 import { formatPlayTime, qualityLabel, qualityShortLabel } from '@shared/format'
@@ -19,7 +19,7 @@ import { trialRangeSec } from '@renderer/features/player/trial'
 import { ALL_QUALITIES } from '@renderer/lib/constants'
 import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
-import { burstHeart, nudgeSkip } from '@renderer/lib/motion'
+import { burstHeart, motionEnabled, nudgeSkip } from '@renderer/lib/motion'
 
 /** 选到这些档位时提醒一句：普通音频输出下更高音质的收益有限、更耗流量 */
 const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res'])
@@ -204,17 +204,75 @@ function Timeline() {
     )
 }
 
+interface LyricLayer {
+    id: number
+    text: string
+    status: 'idle' | 'enter' | 'leave'
+}
+
+/** 垂直翻转轮播的单程时长（与 control.css 的动画对齐） */
+const LYRIC_ROLL_MS = 240
+
 /**
  * 控制栏歌词预览。
+ * 每换一句：旧句上滑淡出、新句从下方顶上（垂直翻转轮播）；只在这一行文本变化时播，
  */
 function LyricPreview() {
     const { lines: lyricLines, activeIndex } = useLyricView()
     // 间奏（空行）不能空着 —— 解析成「应显示的那一行」
     const lyricLine = lyricLines[resolveActiveLineIndex(lyricLines, activeIndex)]?.text ?? ''
 
+    const prevLineRef = useRef(lyricLine)
+    const nextIdRef = useRef(0)
+    const [layers, setLayers] = useState<LyricLayer[]>(() => (
+        lyricLine ? [{ id: 0, text: lyricLine, status: 'idle' }] : []
+    ))
+
+    useLayoutEffect(() => {
+        if (prevLineRef.current === lyricLine) return
+        prevLineRef.current = lyricLine
+
+        if (!motionEnabled()) {
+            setLayers(lyricLine ? [{ id: ++nextIdRef.current, text: lyricLine, status: 'idle' }] : [])
+            return
+        }
+        setLayers((prev) => {
+            // 已有的退场层留着等定时器统一清；上一层的「入场」若还没走完也转成退场
+            const leaving = prev
+                .filter((l) => l.status !== 'leave')
+                .map((l) => ({ ...l, status: 'leave' as const }))
+            const next = [...prev.filter((l) => l.status === 'leave'), ...leaving]
+            if (lyricLine) next.push({ id: ++nextIdRef.current, text: lyricLine, status: 'enter' })
+            return next
+        })
+    }, [lyricLine])
+
+    const hasLeaving = layers.some((l) => l.status === 'leave')
+    useEffect(() => {
+        if (!hasLeaving) return
+        const timer = window.setTimeout(() => {
+            setLayers((s) => s.filter((l) => l.status !== 'leave'))
+        }, LYRIC_ROLL_MS)
+        return () => window.clearTimeout(timer)
+    }, [hasLeaving, layers])
+
+    // 隐形标尺：参与布局撑出自然宽度（受 .control-center 的 520px 上限约束），轮播层再绝对定位盖上来 ——
+    // 否则全是绝对定位层时中栏没有内容宽度，只剩时间读数的宽度，长歌词会被提前省略。
+    const sizerText = layers.length ? layers[layers.length - 1].text : ''
+
     return (
         <div className="control-lyric">
-            <span className="control-lyric-text ellipsis">{lyricLine}</span>
+            <span className="control-lyric-text ellipsis control-lyric-sizer" aria-hidden="true">
+                {sizerText}
+            </span>
+            {layers.map((layer) => (
+                <span
+                    key={layer.id}
+                    className={`control-lyric-text ellipsis control-lyric-layer is-${layer.status}`}
+                >
+                    {layer.text}
+                </span>
+            ))}
         </div>
     )
 }

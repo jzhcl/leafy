@@ -63,7 +63,10 @@ export function useLyricAutoScroll({
             // 贴边区间不滚：否则每次行切换都会往反方向弹一下
             if (index < HEAD_MIN_INDEX || total - 1 - index < TAIL_MIN_REMAIN) return
 
-            const target = Math.max(0, line.offsetTop - el.clientHeight * ACTIVE_ANCHOR)
+            const target = Math.max(
+                0,
+                el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight * ACTIVE_ANCHOR,
+            )
             if (Math.abs(target - el.scrollTop) < 1) return
 
             gsap.killTweensOf(el)

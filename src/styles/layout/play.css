@@ -691,6 +691,40 @@ img.play-disc-cover-img {
     font-size: 14px;
 }
 
+/* 换歌过渡 */
+.play-lyric-content {
+    animation: play-lyric-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.play-lyric.is-leaving {
+    pointer-events: none;
+}
+
+.play-lyric.is-leaving .play-lyric-content {
+    animation: play-lyric-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes play-lyric-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@keyframes play-lyric-out {
+    to {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .play-lyric-content,
+    .play-lyric.is-leaving .play-lyric-content {
+        animation: none;
+    }
+}
+
 /* 上下留白让首行/末行也能停到 30% 锚点 */
 .play-lyric-spacer--top {
     height: 20%;
