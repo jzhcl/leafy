@@ -78,6 +78,9 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* 左右各留一点内边距：行盒是按文字收窄的，没有它时 overflow:hidden 会沿盒边
+       把文字外发光（text-shadow 最远伸出 ~5px）直接裁掉。 */
+    padding: 0 6px;
 }
 
 /* 当前句 = 「已唱」色 */
@@ -116,6 +119,8 @@
     text-overflow: ellipsis;
     opacity: 0.85;
     color: var(--lyric-text, rgb(255, 255, 255));
+    /* 同 .lyric-line：给外发光留出盒内空间，避免被自己的 overflow:hidden 裁掉 */
+    padding: 0 6px;
 }
 
 /* 跟着它那一行的状态走：未唱的那一侧也压暗 */

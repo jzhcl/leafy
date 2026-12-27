@@ -79,7 +79,7 @@ export function followAnchor(words: LyricWordSeg[], centers: number[], tMs: numb
  * - 溢出 → 把 `wordCenter` 顶到视口中心，两端 clamp 卡住：首词贴左、末词贴右
  *   （不卡的话行首行尾会滑出视口露出空白）。
  *
- * @param view       视口宽（行盒 clientWidth）
+ * @param view       视口宽（行盒内容宽 = clientWidth − 左右 padding）
  * @param lineWidth  整行宽（滑动层 offsetWidth）
  * @param wordCenter 目标词中心，相对滑动层左边缘
  */

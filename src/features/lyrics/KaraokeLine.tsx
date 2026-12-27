@@ -22,7 +22,7 @@ interface TrackGeometry {
     centers: number[]
     /** 整行宽 */
     lineWidth: number
-    /** 视口宽（行盒 clientWidth） */
+    /** 视口宽（行盒内容宽 = clientWidth − 左右 padding） */
     view: number
 }
 
@@ -79,7 +79,11 @@ export function KaraokeLine({ words, isPlaying, follow = false }: KaraokeLinePro
             const el = child as HTMLElement
             centers.push(el.offsetLeft + el.offsetWidth / 2)
         }
-        geometry.current = { centers, lineWidth: track.offsetWidth, view: view.clientWidth }
+        // 视口取「内容宽」而不是 clientWidth：行盒左右有 padding，滑动层从内容盒左缘起算；用 clientWidth 会多算两侧
+        // padding，导致居中偏右、行尾极值处多滑出 padding 宽而被裁。
+        const cs = getComputedStyle(view)
+        const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+        geometry.current = { centers, lineWidth: track.offsetWidth, view: view.clientWidth - padX }
     }
 
     // 换行：DOM 已提交，此刻量到的就是最终几何。顺手把位移直接落到目标上 ——
