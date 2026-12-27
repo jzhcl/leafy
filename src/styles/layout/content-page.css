@@ -556,6 +556,17 @@
     border-bottom-width: 1px;
     border-bottom-style: solid;
     flex-shrink: 0;
+    position: relative;
+}
+
+/* 下划线指示条 */
+.ld-tabs__line {
+    position: absolute;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--color-primary);
+    pointer-events: none;
 }
 
 .ld-tabs__item {

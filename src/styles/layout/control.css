@@ -151,6 +151,7 @@
 }
 
 .control-button {
+    position: relative; /* 喜欢时的光环 / 粒子（burstHeart）以它为定位包含块 */
     display: inline-flex;
     align-items: center;
     justify-content: center;

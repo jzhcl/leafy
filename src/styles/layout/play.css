@@ -97,13 +97,27 @@ img.play-bg-img {
     padding: 32px 8px 60px 0;
 }
 
-/* 盘必须是「塞得进可用宽高的正方形」（cqmin 取容器宽高较小者）。
-   ⚠️ 左栏内容宽度统一走 --play-left-content-width：随左栏放大但封顶 500px / 55vh，
-   避免全屏时大到失控；80% 放在容器上、盘取满（100cqmin）——「容器 100% + 盘 80%」会露死空间。
-   aspect-ratio 给容器确定高度（否则 cqmin 退化为 0）；flex:0 1 auto 允许窄窗压缩。 */
-.play-disc-wrap {
+/* 唱盘舞台 + 盘。
+   舞台是左栏里的 flex 项（宽走 --play-left-content-width：随左栏放大但封顶 500px / 55vh，
+   避免全屏时大到失控；aspect-ratio 给容器确定高度；flex:0 1 auto 允许窄窗压缩）。
+   盘取舞台的 92% 居中 —— 比原先略小，右上角给唱臂让出位置。
+   唱臂是舞台的兄弟层而不是 .play-disc-wrap 的子元素：盘入场时要 scale(0.72) rotate(-28deg) 回弹，
+   唱臂不能跟着一起转。
+   盘容器仍是 size container（cqmin 取容器宽高较小者），盘内一切都按它算。 */
+.play-disc-stage {
+    position: relative;
     flex: 0 1 auto;
     width: var(--play-left-content-width);
+    aspect-ratio: 1;
+    min-height: 0;
+    /* 用 flex 居中而不是 grid：wrap 的 width:92% 需要一个确定的包含块宽度（grid 的 auto 轨道会让百分比绕回来） */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.play-disc-wrap {
+    width: 92%;
     aspect-ratio: 1;
     min-height: 0;
     container-type: size;
@@ -245,26 +259,57 @@ img.play-disc-cover-img {
     mix-blend-mode: screen;
 }
 
-/* 播放时 20s/圈（真实 33⅓ rpm 太快）；播放态由 `.play-view.is-playing` 传入 */
-@keyframes play-disc-spin {
-    to {
-        transform: rotate(360deg);
-    }
+/* 唱盘旋转不走 CSS 动画：animation-play-state 是 0 帧起、0 帧停，像图片在转。
+   现在由 useVinylSpin 每帧推进角速度（播放时慢慢起转、暂停时靠摩擦衰减刹停）并写行内 transform；
+   这里只放唱臂。 */
+
+/* 唱臂：铺满 .play-disc-stage 的 100×100 坐标层（盘半径 46、圆心 (50, 50)；枢轴 (99, 10)，
+   与 useVinylSpin 的 PIVOT 一致）。唱臂是舞台的兄弟层而不是盘的子元素 ——
+   入场 / 退场与唱盘同节奏（同一时长、同一回弹曲线、同一延迟），只去掉 rotate：
+   盘是旋入旋出的，唱臂只做缩放 + 渐隐渐显 + 回弹。transform-origin 取舞台中心（= 盘心），
+   与盘从中心缩放一致。 */
+.play-disc-arm {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    transform-origin: 50% 50%;
+    filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
+    animation: play-arm-in 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) 0.06s backwards;
 }
 
-.play-disc {
-    animation: play-disc-spin 20s linear infinite;
-    animation-play-state: paused;
+.play-arm-base {
+    fill: #232323;
+    stroke: rgba(255, 255, 255, 0.3);
+    stroke-width: 0.9;
 }
 
-.play-view.is-playing .play-disc {
-    animation-play-state: running;
+.play-arm-pin {
+    fill: #4a4a4a;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .play-disc {
-        animation: none;
-    }
+.play-arm-bar {
+    stroke: #c9c9c9;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.play-arm-head {
+    stroke: #ededed;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+}
+
+.play-arm-needle {
+    fill: #f5f5f5;
+}
+
+.play-arm-weight {
+    fill: #b5b5b5;
+    stroke: rgba(0, 0, 0, 0.2);
+    stroke-width: 0.5;
 }
 
 /* ================================================================
@@ -318,6 +363,22 @@ img.play-disc-cover-img {
     to {
         opacity: 0;
         transform: scale(0.72) rotate(-28deg);
+    }
+}
+
+/* 唱臂入场 / 退场的起止：与 play-disc-in / play-disc-out 同一份曲线，只把旋转去掉。
+   （play-disc-in: opacity 0 → scale(0.72) rotate(-28deg) → 落定；退场反向） */
+@keyframes play-arm-in {
+    from {
+        opacity: 0;
+        transform: scale(0.72);
+    }
+}
+
+@keyframes play-arm-out {
+    to {
+        opacity: 0;
+        transform: scale(0.72);
     }
 }
 
@@ -396,6 +457,11 @@ img.play-disc-cover-img {
     animation: play-disc-out 0.42s cubic-bezier(0.36, 0, 0.66, -0.4) 0.15s forwards;
 }
 
+/* 唱臂退场：与唱盘同一时间轴、同一曲线、同一终点缩放（0.72），只是不旋转 */
+.play-overlay.is-closing .play-disc-arm {
+    animation: play-arm-out 0.42s cubic-bezier(0.36, 0, 0.66, -0.4) 0.15s forwards;
+}
+
 .play-overlay.is-closing .play-bg {
     animation: play-bg-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.2s forwards;
 }
@@ -407,6 +473,8 @@ img.play-disc-cover-img {
     .play-overlay.is-closing .play-bg,
     .play-disc-wrap,
     .play-overlay.is-closing .play-disc-wrap,
+    .play-disc-arm,
+    .play-overlay.is-closing .play-disc-arm,
     .play-meta,
     .play-overlay.is-closing .play-meta,
     .play-timeline,
@@ -567,6 +635,7 @@ img.play-disc-cover-img {
 }
 
 .play-button {
+    position: relative; /* 喜欢时的光环 / 粒子（burstHeart）以它为定位包含块 */
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -719,6 +788,18 @@ img.play-disc-cover-img {
     align-items: center;
     gap: 12px;
     min-width: 0;
+    position: relative;
+}
+
+/* 下划线指示条：整条栏只有这一根，跟着选中项走，
+   拉伸节奏由 useStretchUnderline 写内联 left/right + transition */
+.play-comments-underline {
+    position: absolute;
+    bottom: 0;
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--color-accent);
+    pointer-events: none;
 }
 
 .play-comments-tab {
@@ -733,16 +814,6 @@ img.play-disc-cover-img {
 
 .play-comments-tab.is-active {
     font-weight: 600;
-}
-
-.play-comments-tab.is-active::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    border-radius: 1px;
 }
 
 .play-comments-close {
@@ -1094,14 +1165,17 @@ img.play-disc-cover-img {
 .play-skeleton {
     display: block;
     border-radius: 4px;
-    background: linear-gradient(
-        90deg,
-        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 25%,
-        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 37%,
-        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 63%
+    /* 扫光：骨架底色 + 一条窄亮带自左扫到右 */
+    background-color: var(--color-skeleton, rgba(128, 128, 128, 0.12));
+    background-image: linear-gradient(
+        100deg,
+        transparent 35%,
+        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 50%,
+        transparent 65%
     );
-    background-size: 400% 100%;
-    animation: play-skeleton-shimmer 1.4s ease infinite;
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    animation: play-skeleton-shimmer 1.2s linear infinite;
 }
 
 .play-comment-avatar.play-skeleton {
@@ -1123,8 +1197,8 @@ img.play-disc-cover-img {
 }
 
 @keyframes play-skeleton-shimmer {
-    0% { background-position: 100% 50%; }
-    100% { background-position: 0 50%; }
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

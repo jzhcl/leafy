@@ -4,6 +4,7 @@ import { LP_EVENT } from '@shared/event'
 import { formatPlayTime, qualityLabel, qualityShortLabel } from '@shared/format'
 import { Icon } from '@renderer/components/Icon'
 import { Cover } from '@renderer/components/ui/Cover'
+import { LikeHeart } from '@renderer/components/LikeHeart'
 import { Popover } from '@renderer/components/ui/Popover'
 import { Slider } from '@renderer/components/ui/Slider'
 import { invoke } from '@renderer/lib/ipc'
@@ -18,6 +19,7 @@ import { trialRangeSec } from '@renderer/features/player/trial'
 import { ALL_QUALITIES } from '@renderer/lib/constants'
 import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
+import { burstHeart } from '@renderer/lib/motion'
 
 /** 选到这些档位时提醒一句：普通音频输出下更高音质的收益有限、更耗流量 */
 const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res'])
@@ -370,9 +372,12 @@ export function Control() {
                     title={currentSong?.isLiked ? '取消喜欢' : '喜欢'}
                     aria-label={currentSong?.isLiked ? '取消喜欢' : '喜欢'}
                     disabled={!currentSong}
-                    onClick={toggleLike}
+                    onClick={(e) => {
+                        if (!currentSong?.isLiked) burstHeart(e.currentTarget)
+                        toggleLike()
+                    }}
                 >
-                    <Icon name={currentSong?.isLiked ? 'heart-fill' : 'heart'} size={16}/>
+                    <LikeHeart liked={!!currentSong?.isLiked} size={16}/>
                 </button>
             </div>
 

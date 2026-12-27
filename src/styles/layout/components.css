@@ -18,23 +18,26 @@
 /* 骨架屏封面占位：图片未加载完成 / 无图 / 加载失败时的色块（推荐页用） */
 .cover-skeleton {
     display: block;
-    background: linear-gradient(
-        90deg,
-        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 25%,
-        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 37%,
-        var(--color-skeleton, rgba(128, 128, 128, 0.12)) 63%
+    background-color: var(--color-skeleton, rgba(128, 128, 128, 0.12));
+    background-image: linear-gradient(
+        100deg,
+        transparent 35%,
+        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 50%,
+        transparent 65%
     );
-    background-size: 400% 100%;
-    animation: cover-skeleton-shimmer 1.4s ease infinite;
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    animation: cover-skeleton-shimmer 1.2s linear infinite;
 }
 
 .cover-skeleton--static {
     animation: none;
+    background-image: none;
 }
 
 @keyframes cover-skeleton-shimmer {
-    0% { background-position: 100% 50%; }
-    100% { background-position: 0 50%; }
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -46,6 +49,55 @@
 /* ListView 行容器基类 */
 .list-row {
     outline: none;
+}
+
+/* ===== 喜欢图标：描边心 + 实心心叠放===== */
+.like-heart {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.like-heart > * {
+    grid-area: 1 / 1;
+}
+
+/* 未喜欢：实心心缩成一点藏在描边心里；变喜欢时用带过冲的弹簧弹出来 */
+.like-heart-fill {
+    transform: scale(0);
+    opacity: 0;
+    transition: transform 200ms cubic-bezier(0.4, 0, 1, 0.6), opacity 140ms linear;
+}
+
+.like-heart.is-liked .like-heart-fill {
+    transform: scale(1);
+    opacity: 1;
+    transition: transform 450ms cubic-bezier(0.3, 1.8, 0.5, 1), opacity 120ms linear;
+}
+
+/* 喜欢那一刻的迸发物：光环 + 粒子由 lib/motion 的 burstHeart 临时挂进按钮，播完即摘。
+   颜色固定用「喜欢」色（var(--color-like)）—— 按钮那一瞬可能还没切到 is-active，不能跟着 currentColor 变灰 */
+.heart-burst-ring {
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--color-like, currentColor);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.heart-burst-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin: -2px 0 0 -2px;
+    border-radius: 50%;
+    background-color: var(--color-like, currentColor);
+    opacity: 0;
+    pointer-events: none;
 }
 
 /* ===== 图标按钮===== */
@@ -499,7 +551,11 @@
     pointer-events: none;
 }
 
-/* 位移与缩放由内联样式按 visualIndex 注入，此处只负责过渡与入场 */
+/* 位移 / 缩放 / 透明度都由内联样式按 visualIndex 注入，
+   这里只负责过渡与入场：
+   - 新消息从下方冒出来，落定时带一点过冲；
+   - 旧层被往上顶时走同一条 spring 曲线（被顶动的层会轻轻弹一下再回位）；
+   - 退场收缩淡出。 */
 .message-item {
     position: absolute;
     bottom: 0;
@@ -510,14 +566,13 @@
     padding: 12px 16px;
     border-radius: 10px;
     font-size: 14px;
-    transition: transform 500ms cubic-bezier(0.2, 1, 0.3, 1), z-index 200ms;
-    animation: message-in 500ms cubic-bezier(0.2, 1, 0.3, 1);
+    transition: transform 550ms cubic-bezier(0.34, 1.5, 0.64, 1), opacity 400ms ease, z-index 200ms;
+    animation: message-in 550ms cubic-bezier(0.34, 1.5, 0.64, 1) backwards;
 }
 
-/* 离场与堆叠位移共用同一条 transition */
+/* 离场：淡出更快，位移仍与堆叠共用同一条曲线 */
 .message-item.is-leaving {
-    opacity: 0;
-    transition: transform 500ms cubic-bezier(0.2, 1, 0.3, 1), z-index 200ms, opacity 400ms ease;
+    transition: transform 550ms cubic-bezier(0.34, 1.5, 0.64, 1), opacity 300ms ease, z-index 200ms;
 }
 
 .message-item-icon {
@@ -551,37 +606,14 @@
 
 @keyframes message-in {
     from {
-        transform: translateY(60px) scale(0.6);
-    }
-}
-
-/* 父级 opacity < 1 会让子元素 backdrop-filter 失效（Chromium），
-   故淡入淡出只作用在内容上，容器恒为 opacity: 1 */
-.message-item-icon,
-.message-item-text,
-.message-item-close {
-    animation: message-content-in 400ms ease;
-}
-
-.message-item.is-leaving .message-item-icon,
-.message-item.is-leaving .message-item-text,
-.message-item.is-leaving .message-item-close {
-    opacity: 0;
-    transition: opacity 400ms ease;
-}
-
-@keyframes message-content-in {
-    from {
         opacity: 0;
+        transform: translateY(26px) scale(1.06);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .message-item,
-    .message-item.is-leaving,
-    .message-item-icon,
-    .message-item-text,
-    .message-item-close {
+    .message-item.is-leaving {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;

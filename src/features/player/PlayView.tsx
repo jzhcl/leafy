@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { formatPlayTime } from '@shared/format'
 import type { IconName } from '@assets/icons'
 import { Icon } from '@renderer/components/Icon'
+import { LikeHeart } from '@renderer/components/LikeHeart'
+import { burstHeart } from '@renderer/lib/motion'
 import { Cover } from '@renderer/components/ui/Cover'
 import { Slider } from '@renderer/components/ui/Slider'
 import { useCurrentSongLike } from '@renderer/features/song/useCurrentSongLike'
@@ -11,6 +13,7 @@ import { useCommentCapability } from '@renderer/features/comments/useCommentCapa
 import { usePlayerStore, useSettingsStore } from '@renderer/store'
 import { LyricScrollList } from './LyricScrollList'
 import { VolumeKnob } from './VolumeKnob'
+import { useVinylSpin } from './useVinylSpin'
 import { NEXT_MODE, player } from './player'
 import { trialRangeSec } from './trial'
 
@@ -47,6 +50,9 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
     const canSeek = !!currentSong && duration > 0 && playState !== 'loading'
     const isPlaying = playState === 'playing'
 
+    // 唱盘转速与唱臂角度：每帧推进角速度，见 useVinylSpin
+    const { discRef, armRef } = useVinylSpin(isPlaying)
+
     const toggleMode = useCallback(() => {
         player.setMode(NEXT_MODE[mode])
     }, [mode])
@@ -73,23 +79,37 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
 
             <div className="play-body">
                 <div className="play-left">
-                    {/* 唱盘 */}
-                    <div className="play-disc-wrap">
-                        <div className="play-disc">
-                            {/* 内环混色：圆窗外那一圈铺两层不同角度旋转的封面采样（重度模糊 + 径向遮罩），
-                                环的色调仍由封面决定，但读不出与封面同向的图样。 */}
-                            <div className="play-disc-tint">
-                                <Cover pic={currentSong?.pic} className="play-disc-tint-img"/>
-                                <Cover pic={currentSong?.pic} className="play-disc-tint-img play-disc-tint-img--alt"/>
+                    {/* 唱盘 + 唱臂 */}
+                    <div className="play-disc-stage">
+                        <div className="play-disc-wrap">
+                            <div className="play-disc" ref={discRef}>
+                                {/* 内环混色：圆窗外那一圈铺两层不同角度旋转的封面采样（重度模糊 + 径向遮罩），
+                                    环的色调仍由封面决定，但读不出与封面同向的图样。 */}
+                                <div className="play-disc-tint">
+                                    <Cover pic={currentSong?.pic} className="play-disc-tint-img"/>
+                                    <Cover pic={currentSong?.pic} className="play-disc-tint-img play-disc-tint-img--alt"/>
+                                </div>
+
+                                <div className="play-disc-cover">
+                                    <Cover pic={currentSong?.pic} className="play-disc-cover-img"/>
+                                </div>
                             </div>
 
-                            <div className="play-disc-cover">
-                                <Cover pic={currentSong?.pic} className="play-disc-cover-img"/>
-                            </div>
+                            {/* 高光：与盘同格的兄弟层，不随盘旋转 */}
+                            <div className="play-disc-sheen"/>
                         </div>
 
-                        {/* 高光：与盘同格的兄弟层，不随盘旋转 */}
-                        <div className="play-disc-sheen"/>
+                        {/* 唱臂 */}
+                        <svg className="play-disc-arm" viewBox="0 0 100 100" aria-hidden="true">
+                            <g ref={armRef} transform="rotate(0 99 10)">
+                                <line className="play-arm-bar" x1="99" y1="10" x2="100.4" y2="40"/>
+                                <line className="play-arm-head" x1="100.4" y1="40" x2="101" y2="49"/>
+                                <circle className="play-arm-needle" cx="101" cy="49" r="1.1"/>
+                                <circle className="play-arm-weight" cx="98.7" cy="3" r="2.4"/>
+                            </g>
+                            <circle className="play-arm-base" cx="99" cy="10" r="5.4"/>
+                            <circle className="play-arm-pin" cx="99" cy="10" r="1.8"/>
+                        </svg>
                     </div>
 
                     {/* 容器A：左侧歌名 / 歌手·专辑，右侧评论入口（图标 + 评论数）与喜欢 */}
@@ -111,9 +131,12 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                             title={isLiked ? '取消喜欢' : '喜欢'}
                             aria-label={isLiked ? '取消喜欢' : '喜欢'}
                             disabled={!currentSong}
-                            onClick={toggleLike}
+                            onClick={(e) => {
+                                if (!isLiked) burstHeart(e.currentTarget)
+                                toggleLike()
+                            }}
                         >
-                            <Icon name={isLiked ? 'heart-fill' : 'heart'} size={16}/>
+                            <LikeHeart liked={isLiked} size={16}/>
                         </button>
                     </div>
 

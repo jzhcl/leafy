@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors, type PointerSensorOptions, } from '@dnd-kit/core'
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy, } from '@dnd-kit/sortable'
 import { Icon } from '@renderer/components/Icon'
@@ -65,6 +65,7 @@ function PlaylistItem(props: PlaylistItemProps) {
     } = props
 
     const inputRef = useRef<HTMLInputElement>(null)
+    const measureRef = useRef<HTMLSpanElement>(null)
 
     const {
         attributes,
@@ -82,6 +83,15 @@ function PlaylistItem(props: PlaylistItemProps) {
             inputRef.current.select()
         }
     }, [isEditing])
+
+    // 编辑框宽度跟随文字
+    useLayoutEffect(() => {
+        if (!isEditing) return
+        const input = inputRef.current
+        const measure = measureRef.current
+        if (!input || !measure) return
+        input.style.width = `${measure.offsetWidth + 14}px`
+    }, [isEditing, editValue])
 
     const style: React.CSSProperties = {
         // 仅保留垂直位移
@@ -125,27 +135,33 @@ function PlaylistItem(props: PlaylistItemProps) {
             )}
 
             {isEditing && (
-                <input
-                    ref={inputRef}
-                    className="navbar-edit-input"
-                    value={editValue}
-                    maxLength={PLAYLIST_NAME_MAX}
-                    onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                    }}
-                    onChange={(e) => onEditChange(e.target.value)}
-                    onBlur={() => onCommitName(playlist)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                <>
+                    <input
+                        ref={inputRef}
+                        className="navbar-edit-input"
+                        value={editValue}
+                        maxLength={PLAYLIST_NAME_MAX}
+                        onClick={(e) => {
                             e.preventDefault()
-                            onCommitName(playlist)
-                        } else if (e.key === 'Escape') {
-                            e.preventDefault()
-                            onCancelEdit()
-                        }
-                    }}
-                />
+                            e.stopPropagation()
+                        }}
+                        onChange={(e) => onEditChange(e.target.value)}
+                        onBlur={() => onCommitName(playlist)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault()
+                                onCommitName(playlist)
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault()
+                                onCancelEdit()
+                            }
+                        }}
+                    />
+                    {/* 量文字宽度的隐形标尺 */}
+                    <span ref={measureRef} className="navbar-edit-measure" aria-hidden="true">
+                        {editValue || ' '}
+                    </span>
+                </>
             )}
 
             {!isEditing && (

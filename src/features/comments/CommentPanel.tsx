@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { formatCount } from '@shared/format'
 import { useInView } from '@renderer/hooks/useInView'
+import { useStretchUnderline } from '@renderer/hooks/useStretchUnderline'
 import { COMMENT_TAB_LABEL, commentTabs, type CommentTab } from './commentService'
 import { CommentThread } from './CommentThread'
 import { useSongComments } from './useSongComments'
@@ -42,6 +43,8 @@ export function CommentPanel({ song, onClose }: CommentPanelProps) {
     const tab: CommentTab = picked && tabs.includes(picked) ? picked : (tabs[0] ?? 'all')
     const tabState = ready && state ? state.tabs[tab] : undefined
     const list = tabState?.items ?? []
+    // 下划线指示条跟着选中分类走
+    const { wrapRef: tabsWrapRef, lineRef: tabsLineRef } = useStretchUnderline<HTMLDivElement>(tab, '.play-comments-tab.is-active')
 
     // 换歌 / 切分类：滚动回到顶部。
     // ⚠️ 必须声明在 useInView 之前：切分类时先复位 scrollTop，再重建观察器，
@@ -133,7 +136,7 @@ export function CommentPanel({ song, onClose }: CommentPanelProps) {
                     )}
                 </h2>
                 {tabs.length > 1 && (
-                    <div className="play-comments-tabs" role="tablist" aria-label="评论分类">
+                    <div className="play-comments-tabs" role="tablist" aria-label="评论分类" ref={tabsWrapRef}>
                         {tabs.map((t) => (
                             <button
                                 key={t}
@@ -146,6 +149,7 @@ export function CommentPanel({ song, onClose }: CommentPanelProps) {
                                 {COMMENT_TAB_LABEL[t]}
                             </button>
                         ))}
+                        <span className="play-comments-underline" ref={tabsLineRef} aria-hidden="true"/>
                     </div>
                 )}
                 <button type="button" className="play-comments-close" onClick={onClose}>

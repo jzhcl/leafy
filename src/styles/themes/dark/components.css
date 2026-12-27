@@ -193,32 +193,16 @@
     color: var(--color-text-primary);
 }
 
-.message-item--info {
-    background-color: rgb(52, 62, 78);
-}
-
 .message-item--info .message-item-icon {
     color: rgb(130, 180, 232);
-}
-
-.message-item--success {
-    background-color: rgb(48, 66, 56);
 }
 
 .message-item--success .message-item-icon {
     color: rgb(120, 199, 149);
 }
 
-.message-item--warn {
-    background-color: rgb(70, 60, 46);
-}
-
 .message-item--warn .message-item-icon {
     color: rgb(217, 168, 98);
-}
-
-.message-item--error {
-    background-color: rgb(70, 50, 50);
 }
 
 .message-item--error .message-item-icon {

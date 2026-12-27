@@ -150,10 +150,6 @@ img.play-bg-img {
     color: var(--color-accent);
 }
 
-.play-comments-tab.is-active::after {
-    background-color: var(--color-accent);
-}
-
 .play-comments-close {
     color: var(--color-text-secondary);
 }

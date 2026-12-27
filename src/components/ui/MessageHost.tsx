@@ -12,11 +12,12 @@ const TYPE_ICON: Record<MessageType, IconName> = {
     error: 'x-circle',
 }
 
-/** 收起态：每层向上位移（px）与缩放递减 */
+/** 收起态：每层向上位移（px），越深的层越小、越淡 */
 const COLLAPSED_OFFSET = 12
-const SCALE_STEP = 0.05
+const SCALE_STEP = 0.06
+const DEPTH_OPACITY_STEP = 0.28
 const MIN_SCALE = 0.8
-/** 悬停展开态：层间距（px），展开后各层还原为原尺寸 */
+/** 悬停展开态：层间距（px），展开后各层还原为原尺寸、完全不透明 */
 const EXPANDED_OFFSET = 60
 /** 退出动画的目标缩放 */
 const LEAVING_SCALE = 0.7
@@ -39,9 +40,11 @@ function getItemStyle(
     if (leaving) scale = LEAVING_SCALE
     else if (hovered) scale = 1
     else scale = Math.max(1 - visualIndex * SCALE_STEP, MIN_SCALE)
+    const opacity = leaving ? 0 : hovered ? 1 : Math.max(1 - visualIndex * DEPTH_OPACITY_STEP, 0.2)
 
     return {
         transform: `translateY(${offset}px) scale(${scale})`,
+        opacity,
         // 最新的压在最上层
         zIndex: total - visualIndex,
         // 收起态只有最上层可交互；展开后全部可点；正在退出的不可点
@@ -105,7 +108,7 @@ function MessageToast({ item, paused, style }: MessageToastProps) {
 
 /**
  * 消息宿主
- * 卡片贴底堆叠、自下而上冒出，悬停时向上展开并暂停计时
+ * 卡片贴底堆叠，悬停时向上展开并暂停计时
  */
 export function MessageHost() {
     const messages = useMessageStore((s) => s.messages)

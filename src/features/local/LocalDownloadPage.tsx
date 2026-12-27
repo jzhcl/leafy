@@ -10,6 +10,7 @@ import { Modal } from '@renderer/components/ui/Modal'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { Popover } from '@renderer/components/ui/Popover'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
+import { useStretchUnderline } from '@renderer/hooks/useStretchUnderline'
 import { useEvent } from '@renderer/hooks/useEvent'
 import { useSongListPlayback, useSongListRemoval, useSongListSync } from '@renderer/hooks/useSongList'
 import { usePlaylistStore } from '@renderer/store'
@@ -107,6 +108,8 @@ export function LocalDownloadPage() {
     const [searchParams] = useSearchParams()
     const tabParam = searchParams.get('tab')
     const tab: LocalTab = tabParam === 'downloaded' || tabParam === 'records' ? tabParam : 'local'
+    // 下划线指示条跟着选中项走
+    const { wrapRef: tabsRef, lineRef: tabsLineRef } = useStretchUnderline<HTMLDivElement>(tab, '.ld-tabs__item--active')
     const playlists = usePlaylistStore((s) => s.playlists)
 
     const refetchRecordCount = useCallback(async () => {
@@ -638,7 +641,7 @@ export function LocalDownloadPage() {
                 </div>
             </div>
 
-            <div className="ld-tabs">
+            <div className="ld-tabs" ref={tabsRef}>
                 <a
                     className={`ld-tabs__item ${tab === 'local' ? 'ld-tabs__item--active' : ''}`}
                     href="#/local-download?tab=local"
@@ -672,6 +675,7 @@ export function LocalDownloadPage() {
                     <Icon name="arrow-down-short" size={16} />
                     <span>下载记录 {recordCount}</span>
                 </a>
+                <span className="ld-tabs__line" ref={tabsLineRef} aria-hidden="true"/>
             </div>
 
             <div className="content-list-wrap">

@@ -288,6 +288,7 @@
 
 /* 图标按钮永不压缩，宁可让内容吃掉右侧的列间距，也不改变控件的固有尺寸 */
 .song-action {
+    position: relative; /* 喜欢时的光环 / 粒子 */
     display: inline-flex;
     align-items: center;
     justify-content: center;
