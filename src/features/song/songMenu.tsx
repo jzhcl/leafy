@@ -68,8 +68,6 @@ function formatQualityLabel(quality: { type: Quality; size?: string | number }):
             return `无损(SQ)${suffix}`
         case 'Hi-Res':
             return `高解析(Hi-Res)${suffix}`
-        case 'Master':
-            return `臻品母带(Master)${suffix}`
     }
 }
 

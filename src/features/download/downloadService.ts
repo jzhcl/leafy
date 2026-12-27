@@ -218,7 +218,7 @@ function audioExtFromUrl(url: string): string {
 /**
  * 由歌曲、链接与音质推导下载文件名。
  * 格式由设置项 `download.fileNameFormat` 决定，
- * 其中音质后缀随「实际下载音质」变化（标准音质为空；HQ→_H、SQ→_S、Hi-Res→_R、Master→_M），
+ * 其中音质后缀随「实际下载音质」变化（标准音质为空；HQ→_H、SQ→_S、Hi-Res→_R），
  * 因为会员降级后实际音质可能低于偏好。扩展名从 URL/路径取，取不到回退 mp3。
  * 非法字符替换由 `renderFileName` 内部完成。
  */

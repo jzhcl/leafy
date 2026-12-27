@@ -36,17 +36,16 @@ export const NAVBAR_EXPAND_THRESHOLD = 1020
 // ---------------------------------------------------------------------------
 
 /** 码率由高到低排序，用于按音质档位做比较与就近回退。 */
-export const QUALITY_BY_BITRATE: Quality[] = ['Master', 'Hi-Res', 'SQ', 'HQ', 'Standard']
+export const QUALITY_BY_BITRATE: Quality[] = ['Hi-Res', 'SQ', 'HQ', 'Standard']
 
 /** 全部音质档位（控制栏音质面板的列表顺序来源）。 */
 export const ALL_QUALITIES: readonly Quality[] = QUALITY_BY_BITRATE
 
-/** 音质简写（HQ→H、SQ→S、Hi-Res→R、Master→M）；标准音质无后缀。 */
+/** 音质简写（HQ→H、SQ→S、Hi-Res→R）；标准音质无后缀。 */
 export const QUALITY_ABBR: Record<Exclude<Quality, 'Standard'>, QualityAbbr> = {
     HQ: 'H',
     SQ: 'S',
     'Hi-Res': 'R',
-    Master: 'M',
 }
 
 // ---------------------------------------------------------------------------
@@ -57,7 +56,7 @@ export const QUALITY_ABBR: Record<Exclude<Quality, 'Standard'>, QualityAbbr> = {
 export const DRAG_REORDER_MAX = 500
 
 /** 音质选项顺序（由低到高），设置页下拉使用。 */
-export const QUALITY_OPTIONS: Quality[] = ['Standard', 'HQ', 'SQ', 'Hi-Res', 'Master']
+export const QUALITY_OPTIONS: Quality[] = ['Standard', 'HQ', 'SQ', 'Hi-Res']
 
 // ---------------------------------------------------------------------------
 // 平台

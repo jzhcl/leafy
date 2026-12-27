@@ -50,7 +50,7 @@ declare namespace leafy {
         /**
          * 优先播放音质
          * 「首选 + 就近回退」：在 <= 该档的可用音质里取最高的一档；
-         * 当歌曲只有更高档（例如设了 Standard 而歌曲只有 Master）时向上取最接近的一档。
+         * 当歌曲只有更高档（例如设了 Standard 而歌曲只有 Hi-Res）时向上取最接近的一档。
          */
         'player.preferredQuality': Quality
         /**
@@ -61,7 +61,7 @@ declare namespace leafy {
         'player.autoSkipOnError': boolean
 
         /**
-         * 是否优先尝试下载较高音质（母带/Hi-Res/SQ...）；
+         * 是否优先尝试下载较高音质（高解析/无损/高品...）；
          * 关闭时固定选择标准音质（Standard）。仅在未显式指定音质时生效。
          */
         'download.preferHigherQuality': boolean

@@ -119,7 +119,7 @@ const register = (method, func) => {
 // ---------------------------------------------------------------- 业务编排
 
 /** 宿主音质档位从低到高（getSongLink 完整链接仲裁用）。 */
-const QUALITY_ORDER = ['Standard', 'HQ', 'SQ', 'Hi-Res', 'Master']
+const QUALITY_ORDER = ['Standard', 'HQ', 'SQ', 'Hi-Res']
 const qualityRank = (q) => QUALITY_ORDER.indexOf(q)
 
 /** descriptor 是否处于启用态（被用户禁用才是 disabled；运行时 error 仍算启用，尝试会得到 error）。 */

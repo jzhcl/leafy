@@ -200,7 +200,7 @@ export const formatPath = (path: string, removeTrailingSlash: boolean = true): s
 /**
  * 音频质量格式化函数
  * 根据音频的技术参数（比特率、采样率、位深度、编码格式等）判断并返回对应的音质等级
- * 质量等级优先级：Master > Hi-Res > SQ > HQ > Standard
+ * 质量等级优先级：Hi-Res > SQ > HQ > Standard
  *
  * @param option 音频参数对象
  * @param [option.br=0] 比特率（bitrate），单位：bps
@@ -213,7 +213,7 @@ export const formatPath = (path: string, removeTrailingSlash: boolean = true): s
  *
  * @example
  * formatQuality({ br: 320000, sr: 44100, format: 'MP3' }) // 'HQ'
- * formatQuality({ br: 1411200, sr: 96000, bd: 24, format: 'FLAC' }) // 'Master'
+ * formatQuality({ br: 1411200, sr: 96000, bd: 24, format: 'FLAC' }) // 'Hi-Res'
  */
 export const formatQuality = (option: {
     br?: number;    // 比特率
@@ -248,11 +248,7 @@ export const formatQuality = (option: {
 
     // 无损音质判断 - 优先检查
     if (isLossless()) {
-        // 母带级通常需要极高采样率和位深度
-        if (sr >= 96000 && bd >= 24) {
-            return 'Master';
-        }
-        // 高解析度音频标准
+        // 高解析度音频标准（高于 CD 规格）
         if (sr > 44100 || bd > 16) {
             return 'Hi-Res';
         }
@@ -275,7 +271,6 @@ const QUALITY_LABELS: Record<Quality, string> = {
     HQ: '高品HQ',
     SQ: '无损SQ',
     'Hi-Res': '高解析Hi-Res',
-    Master: '母带Master',
 }
 
 /**

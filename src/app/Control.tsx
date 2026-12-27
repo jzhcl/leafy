@@ -20,7 +20,7 @@ import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
 
 /** 选到这些档位时提醒一句：普通音频输出下更高音质的收益有限、更耗流量 */
-const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res', 'Master'])
+const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res'])
 
 /** 该提醒只弹一次 */
 let highQualityTipShown = false

@@ -4,18 +4,18 @@
  * ## 音质后缀的不对称（有意为之）
  *
  *  - 生成必加：同一首歌下载多个音质时，文件名必须区分，否则互相覆盖。
- *    标准音质为空（`_H`/`_S`/`_R`/`_M` 仅非标准音质）。
+ *    标准音质为空（`_H`/`_S`/`_R` 仅非标准音质）。
  *  - 解析只当 hint，不当真相：解析面对的文件大多是用户自己的音乐库，
  *    压根没有 `_H`；真正普适的音质来源是 `parseAudioMetadata`（比特率/采样率）。
  *    所以后缀不参与字段切分，切分前从整串尾部顺手剥掉，剥不掉就原样保留。
  */
 import { useSettingsStore } from '@renderer/store'
 
-/** 音质简写（HQ→H、SQ→S、Hi-Res→R、Master→M） */
-export type QualityAbbr = 'H' | 'S' | 'R' | 'M'
+/** 音质简写（HQ→H、SQ→S、Hi-Res→R） */
+export type QualityAbbr = 'H' | 'S' | 'R'
 
-/** 音质后缀形态：`_H` / `_S` / `_R` / `_M`。解析时从整串尾部尝试剥离，下载歌词文件名也用它剥离。 */
-export const QUALITY_SUFFIX_RE = /_[HSRM]$/
+/** 音质后缀形态：`_H` / `_S` / `_R`。解析时从整串尾部尝试剥离，下载歌词文件名也用它剥离。 */
+export const QUALITY_SUFFIX_RE = /_[HSR]$/
 
 /** 反向解析结果：能拆出哪段算哪段（缺的为空串）。 */
 interface ParsedFileName {

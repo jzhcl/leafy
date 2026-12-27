@@ -3,4 +3,3 @@ type Quality
     | 'HQ'    // 高品
     | 'SQ'   //无损
     | 'Hi-Res' // 高解析
-    | 'Master' // 母带级
