@@ -227,11 +227,16 @@ fn forward_logs<R: BufRead>(reader: &mut R, app_data: &std::path::Path) {
     }
 }
 
-/// host.mjs 位置：dev 用仓库里那份，打包后用资源目录
+/// host.mjs 位置：仅 debug 构建使用仓库里那份，发布包一律走资源目录。
+/// 必须按构建类型区分，不能只看路径是否存在 —— 本机构建 release 时
+/// CARGO_MANIFEST_DIR 仍指向仓库，否则装好的包会偷偷用源码目录，掩盖打包缺文件。
 fn resolve_script() -> Option<PathBuf> {
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-host/host.mjs");
-    if dev.exists() {
-        return Some(dev);
+    #[cfg(debug_assertions)]
+    {
+        let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-host/host.mjs");
+        if dev.exists() {
+            return Some(dev);
+        }
     }
     None
 }
@@ -285,6 +290,15 @@ fn spawn(paths: &HostPaths, host: &Arc<HostShared>) -> CmdResult<HostProc> {
     let stdin = child.stdin.take().ok_or_else(|| "拿不到插件进程 stdin".to_string())?;
     let stdout = child.stdout.take().ok_or_else(|| "拿不到插件进程 stdout".to_string())?;
     let stderr = child.stderr.take();
+
+    // stderr 从一开始就接管：握手前崩溃（缺依赖 / 脚本语法错等）也要把原因写进宿主日志，
+    // 否则只剩「握手前就退出了」，真实报错随管道一起丢掉。
+    if let Some(err) = stderr {
+        let app_data = paths.app_data.clone();
+        std::thread::spawn(move || {
+            forward_logs(&mut BufReader::new(err), &app_data);
+        });
+    }
 
     // 写线程独占 stdin：所有帧先经 lines 通道排队，串行写 + 立即 flush。
     // lines 的 tx 全被丢弃时循环结束、BufWriter drop → stdin 关闭 → 插件自行退出。
@@ -344,14 +358,6 @@ fn spawn(paths: &HostPaths, host: &Arc<HostShared>) -> CmdResult<HostProc> {
             return Err(e);
         }
     };
-
-    // stderr 只承载「进程自己来不及落盘」的崩溃兜底
-    if let Some(err) = stderr {
-        let app_data = paths.app_data.clone();
-        std::thread::spawn(move || {
-            forward_logs(&mut BufReader::new(err), &app_data);
-        });
-    }
 
     Ok(HostProc { child, channel, pid })
 }

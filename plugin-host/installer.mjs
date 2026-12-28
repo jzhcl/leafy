@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { unzipSync, strFromU8 } from 'fflate'
+import { unzipSync } from './vendor/fflate.mjs'
 import { PluginError, ErrorCode, withTimeout } from './errors.mjs'
 
 const DOWNLOAD_TIMEOUT = 60_000
