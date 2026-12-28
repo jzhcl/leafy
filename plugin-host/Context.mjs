@@ -48,6 +48,15 @@ export class Logger {
 const STORAGE_FORMAT = 'leafy-encrypted-storage'
 const STORAGE_VERSION = 1
 const STORAGE_CRYPTO_RETRIES = 2
+/** 渲染端明确报告的「换密钥也解不开」的错误码：只有这类才隔离重置，瞬时故障照旧抛 */
+const RECOVERABLE_STORAGE_CODES = new Set(['CIPHERTEXT_INVALID', 'DECRYPT_FAILED'])
+
+class StorageCryptoError extends Error {
+    constructor(code, message) {
+        super(message)
+        this.code = code
+    }
+}
 
 /**
  * 插件存储加解密由渲染进程执行，这里只经推送桥收发 base64。
@@ -66,22 +75,36 @@ async function storageCrypto(action, pluginId, data) {
         if (out && typeof out === 'object' && out.success === true && typeof out.value === 'string') {
             return out.value
         }
-        throw new Error(String(out?.error ?? '渲染端存储加解密失败'))
+        // 渲染端明确报错：带 code 的原样抛（决定能否恢复）；不带 code 的归为普通失败，不触发重置
+        const code = typeof out?.code === 'string' ? out.code : 'STORAGE_CRYPTO_FAILED'
+        throw new StorageCryptoError(code, String(out?.error ?? '渲染端存储加解密失败'))
     }
     throw new Error(`渲染端未响应存储${action === 'encrypt' ? '加密' : '解密'}：${lastError}`)
+}
+
+function isRecoverableStorageError(err) {
+    return err instanceof StorageCryptoError && RECOVERABLE_STORAGE_CODES.has(err.code)
 }
 
 /**
  * 插件私有 storage：storage.json 是加密信封，明文只在内存。
  * 读取在 ready() 时解密；写入经渲染端加密并串行落盘，flush() 等全部完成。
+ * 密钥对不上 / 密文损坏时把旧文件改名隔离并以空存储继续，避免插件永久锁死在错误态。
  */
-function createStorage(dir, pluginId) {
+function createStorage(dir, pluginId, logger) {
     const file = join(dir, 'storage.json')
     let cache = null
     let readyPromise = null
     let dirty = false
     let persisting = null
     let writeError = null
+
+    function quarantine(reason) {
+        const backup = `${file}.corrupt-${Date.now()}`
+        renameSync(file, backup)
+        cache = {}
+        logger.warn(`插件存储无法解密，已备份为 ${backup} 并重置（${reason}）`)
+    }
 
     async function load() {
         let raw
@@ -100,11 +123,19 @@ function createStorage(dir, pluginId) {
         ) {
             throw new Error('插件存储文件格式不受支持（不迁移旧明文数据，请清空该插件数据目录后重新登录）')
         }
-        const json = await storageCrypto('decrypt', pluginId, envelope.data)
+        let json
+        try {
+            json = await storageCrypto('decrypt', pluginId, envelope.data)
+        } catch (err) {
+            if (!isRecoverableStorageError(err)) throw err
+            quarantine(err.message)
+            return
+        }
         let parsed
         try { parsed = JSON.parse(json) } catch { parsed = null }
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error('插件存储解密结果无效')
+            quarantine('解密结果不是有效的 JSON 对象')
+            return
         }
         cache = parsed
     }
@@ -242,6 +273,7 @@ function createStorage(dir, pluginId) {
  */
 export function createContext({ descriptor, dataDir, logger, registerCommand, registerProvider, getInstalledPlugins, view }) {
     const dataDirPath = join(dataDir, descriptor.id)
+    const pluginLogger = logger.child(descriptor.id)
     // ctx.message.*：单向推给宿主消息组件，params 带 pluginId 供渲染端识别来源。
     const sendMessage = (level) => (...args) => {
         const text = args.map(oneLine).join(' ')
@@ -276,8 +308,8 @@ export function createContext({ descriptor, dataDir, logger, registerCommand, re
         getInstalledPlugins,
         registerCommand,
         registerProvider,
-        storage: createStorage(dataDirPath, descriptor.id),
-        logger: logger.child(descriptor.id),
+        storage: createStorage(dataDirPath, descriptor.id, pluginLogger),
+        logger: pluginLogger,
         message: Object.freeze({
             info: sendMessage('info'),
             warn: sendMessage('warn'),

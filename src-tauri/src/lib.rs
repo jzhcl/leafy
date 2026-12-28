@@ -6,6 +6,7 @@ mod hotkey;
 mod lyric_window;
 mod node_runtime;
 mod plugin_host;
+mod plugin_storage;
 mod settings;
 mod topic;
 mod tray;
@@ -225,6 +226,7 @@ pub fn run() {
             // 插件业务统一经管家转发（不解析载荷）
             plugin_host::pluginHost_call,
             plugin_host::pluginHost_ack,
+            plugin_storage::pluginStorage_seed,
             download::download_start,
             download::download_control,
             download::download_status,

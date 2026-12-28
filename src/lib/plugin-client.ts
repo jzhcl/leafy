@@ -4,7 +4,7 @@ import { rlog } from '@renderer/lib/log'
 import { message as appMessage } from '@renderer/lib/message'
 import type { MessageType } from '@renderer/store/messageStore'
 import { invokeSdk } from '@renderer/lib/plugin/sdkBridge'
-import { decryptForPlugin, encryptForPlugin } from '@renderer/lib/plugin/storageCrypto'
+import { decryptForPlugin, encryptForPlugin, StorageCryptoError } from '@renderer/lib/plugin/storageCrypto'
 import { requestView, setViewCallHandler, pushToView } from '@renderer/lib/plugin/viewBridge'
 
 /**
@@ -172,7 +172,12 @@ pluginClient.handle('storage:crypto', async (params) => {
         }
         return { success: false, error: '未知的存储加密操作' }
     } catch (err) {
-        return { success: false, error: errorText(err) }
+        return {
+            success: false,
+            error: errorText(err),
+            // 只有明确的加解密失败才带 code：插件进程据此决定是否隔离重置存储
+            ...(err instanceof StorageCryptoError ? { code: err.code } : {}),
+        }
     }
 })
 

@@ -33,6 +33,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 lofty = "0.22"
 # 系统媒体面板封面：file:read 的 base64 分支
 base64 = "0.22"
+# 插件存储加密种子：首次生成 32 字节随机数
+getrandom = "0.3"
 # 日志文件名与时间戳（已在传递依赖树里，不额外拉包）
 chrono = "0.4"
 # 下载原语：HTTP 传输交给 reqwest（TLS/代理/重定向/流式读都在里面），
