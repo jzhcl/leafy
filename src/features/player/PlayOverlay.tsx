@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@renderer/components/Icon'
-import { usePlayOverlayStore } from '@renderer/store'
+import { useCommentCapability } from '@renderer/features/comments/useCommentCapability'
+import { usePlayerStore, usePlayOverlayStore } from '@renderer/store'
 import { PlayView } from './PlayView'
 
 /** 退场动画总时长 */
@@ -14,6 +15,12 @@ export function PlayOverlay() {
     const close = usePlayOverlayStore((s) => s.close)
     // 右栏评论区是否展开：Esc / 收起浮层都走这里，PlayView 只拿结果渲染
     const [commentsOpen, setCommentsOpen] = useState(false)
+    const currentSong = usePlayerStore((s) => s.currentSong)
+    // 切歌到不支持评论的插件（本地歌 / 未声明或已禁用的插件）时面板会退回歌词，
+    // 但 commentsOpen 仍保留着（切回支持评论的歌时接着展开）。Esc 判断必须用「实际可见」
+    // 而不是 commentsOpen，否则那次 Esc 只会悄悄清掉这个隐藏状态、浮层纹丝不动。
+    const canComment = useCommentCapability(currentSong?.pluginId).panel
+    const showComments = commentsOpen && canComment
     // 退场期间仍保持挂载：visible 变 false 后延迟卸载，让关闭动画播完
     const [shown, setShown] = useState(visible)
 
@@ -38,12 +45,12 @@ export function PlayOverlay() {
             // 这里不能再响应，否则一次 Esc 会把评论面板 / 整个播放详情一起收掉
             if (e.key !== 'Escape' || e.defaultPrevented) return
             // 评论区展开时 Esc 先收起评论面板，再按一次才收起整个播放详情
-            if (commentsOpen) setCommentsOpen(false)
+            if (showComments) setCommentsOpen(false)
             else close()
         }
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
-    }, [visible, commentsOpen, close])
+    }, [visible, showComments, close])
 
     const closing = shown && !visible
     if (!shown && !visible) return null
@@ -69,7 +76,7 @@ export function PlayOverlay() {
                 </button>
             </div>
 
-            <PlayView commentsOpen={commentsOpen} onToggleComments={() => setCommentsOpen((v) => !v)}/>
+            <PlayView commentsOpen={showComments} onToggleComments={() => setCommentsOpen((v) => !v)}/>
         </div>
     )
 }

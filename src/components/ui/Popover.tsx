@@ -1,5 +1,11 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover'
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Activity, useEffect, useState, type ReactNode, type RefObject } from 'react'
+
+/**
+ * 常驻浮层退场动画结束后进入休眠的兜底时长。
+ * 实际以 `animationend` 为准，这里只防动画事件没触发。
+ */
+const PERSIST_EXIT_FALLBACK_MS = 200
 
 // 浮层：基于 Radix Popover，Portal 到 body，自动处理
 // 视口碰撞定位、外部点击 / ESC 关闭。
@@ -58,6 +64,19 @@ export function Popover({
         if (open) setEverOpened(true)
     }, [open])
     const persist = keepMounted && everOpened
+    // 常驻浮层退场动画是否已经播完：播完才让 Activity 休眠
+    const [exitDone, setExitDone] = useState(false)
+    useEffect(() => {
+        if (!persist) return
+        if (open) {
+            setExitDone(false)
+            return
+        }
+        const timer = window.setTimeout(() => setExitDone(true), PERSIST_EXIT_FALLBACK_MS)
+        return () => window.clearTimeout(timer)
+    }, [open, persist])
+    /** 常驻浮层关闭后用 Activity 休眠（保留 DOM 与 React 状态，但清理副作用） */
+    const dormant = persist && !open && exitDone
 
     return (
         <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -65,29 +84,34 @@ export function Popover({
             {/* ⚠️ Portal 与 Content **各有一道 Presence**（见 dist/index.mjs 的 PopoverPortal / PopoverContent），
                 只喂内层的话外层照样把整棵子树卸掉 —— 两边都得说「别卸」。
                 Radix 的 forceMount 只管「不卸载」；关上之后藏起来得靠 `.popover--persist` 自己来 */}
-            <PopoverPrimitive.Portal forceMount={persist || undefined}>
-                <PopoverPrimitive.Content
-                    forceMount={persist || undefined}
-                    side={side}
-                    align={align}
-                    sideOffset={sideOffset}
-                    collisionPadding={8}
-                    className={`popover${persist ? ' popover--persist' : ''}${className ? ` ${className}` : ''}`}
-                    onOpenAutoFocus={autoFocus ? undefined : (event) => event.preventDefault()}
-                    onCloseAutoFocus={autoFocus ? undefined : (event) => event.preventDefault()}
-                    onInteractOutside={(event) => {
-                        const el = anchorRef?.current
-                        if (el && event.target instanceof Node && el.contains(event.target)) {
-                            event.preventDefault()
-                        }
-                    }}
-                >
-                    <div className="popover-inner">
-                        {children}
-                    </div>
-                    {arrow && <PopoverPrimitive.Arrow className="popover-arrow" />}
-                </PopoverPrimitive.Content>
-            </PopoverPrimitive.Portal>
+            <Activity mode={dormant ? 'hidden' : 'visible'}>
+                <PopoverPrimitive.Portal forceMount={persist || undefined}>
+                    <PopoverPrimitive.Content
+                        forceMount={persist || undefined}
+                        side={side}
+                        align={align}
+                        sideOffset={sideOffset}
+                        collisionPadding={8}
+                        className={`popover${persist ? ' popover--persist' : ''}${className ? ` ${className}` : ''}`}
+                        onAnimationEnd={(event) => {
+                            if (event.target === event.currentTarget && !open) setExitDone(true)
+                        }}
+                        onOpenAutoFocus={autoFocus ? undefined : (event) => event.preventDefault()}
+                        onCloseAutoFocus={autoFocus ? undefined : (event) => event.preventDefault()}
+                        onInteractOutside={(event) => {
+                            const el = anchorRef?.current
+                            if (el && event.target instanceof Node && el.contains(event.target)) {
+                                event.preventDefault()
+                            }
+                        }}
+                    >
+                        <div className="popover-inner">
+                            {children}
+                        </div>
+                        {arrow && <PopoverPrimitive.Arrow className="popover-arrow" />}
+                    </PopoverPrimitive.Content>
+                </PopoverPrimitive.Portal>
+            </Activity>
         </PopoverPrimitive.Root>
     )
 }

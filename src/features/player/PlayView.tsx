@@ -10,7 +10,6 @@ import { Slider } from '@renderer/components/ui/Slider'
 import { useCurrentSongLike } from '@renderer/features/song/useCurrentSongLike'
 import { CommentPanel } from '@renderer/features/comments/CommentPanel'
 import { SongCommentButton } from '@renderer/features/comments/SongCommentButton'
-import { useCommentCapability } from '@renderer/features/comments/useCommentCapability'
 import { usePlayerStore, useSettingsStore } from '@renderer/store'
 import { LyricScrollList } from './LyricScrollList'
 import { VolumeKnob } from './VolumeKnob'
@@ -19,7 +18,7 @@ import { NEXT_MODE, player } from './player'
 import { trialRangeSec } from './trial'
 
 export interface PlayViewProps {
-    /** 右栏是否切到评论面板（状态在 PlayOverlay：Esc 先收面板、再收浮层） */
+    /** 右栏是否切到评论面板（状态在 PlayOverlay：Esc 先收面板、再收浮层；已按插件能力收敛） */
     commentsOpen: boolean
     /** 评论入口按钮：展开 / 收起评论面板 */
     onToggleComments: () => void
@@ -41,9 +40,6 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
     const playState = usePlayerStore((s) => s.state)
     const mode = useSettingsStore((s) => s.settings['player.mode'])
     const { isLiked, toggle: toggleLike } = useCurrentSongLike()
-    // 当前歌曲所属插件不提供评论（如本地歌曲 / 未实现评论的插件）时入口不渲染、面板也不显示
-    const canComment = useCommentCapability(currentSong?.pluginId).panel
-    const showComments = commentsOpen && canComment
 
     // 拖拽中走本地草稿值、松手才 seek
     const [seeking, setSeeking] = useState<number | null>(null)
@@ -166,7 +162,7 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                             </span>
                         </div>
 
-                        <SongCommentButton song={currentSong} active={showComments} onToggle={onToggleComments}/>
+                        <SongCommentButton song={currentSong} active={commentsOpen} onToggle={onToggleComments}/>
 
                         <button
                             className={`play-button${isLiked ? ' is-active' : ''}`}
@@ -266,7 +262,7 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                 </div>
 
                 <div className="play-lyric-col">
-                    {showComments ? (
+                    {commentsOpen ? (
                         <CommentPanel song={currentSong} onClose={onToggleComments}/>
                     ) : (
                         <LyricScrollList songKey={songKey} shownKey={shownTrack.key}/>
