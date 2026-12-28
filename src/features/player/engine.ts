@@ -1,4 +1,5 @@
 import { toPlayableUrl } from '@renderer/lib/utils'
+import { motionEnabled } from '@renderer/lib/motion'
 import { clampToTrial, trialRangeSec } from './trial'
 
 
@@ -19,6 +20,13 @@ import { clampToTrial, trialRangeSec } from './trial'
 
 /** 对外状态沿用既有四态 */
 type EngineState = PlayState
+
+/** 用户暂停的淡出时长（ms） */
+const FADE_OUT_MS = 300
+/** 暂停后恢复的淡入时长（ms）；比淡出短，起播要跟手。新曲起播不加淡入 */
+const FADE_IN_MS = 80
+/** rAF 定时器兜底的宽限（ms）：窗口隐藏时 rAF 会停摆，靠 setTimeout 保证斜坡收尾 */
+const FADE_TIMEOUT_SLACK_MS = 50
 
 /** 已装载的那条源 */
 interface LoadedSource {
@@ -82,6 +90,88 @@ let trialEndReported = false
 // ---- 宿主推进来的配置 ----
 let volume = 1
 let rate = 1
+/** 淡入/淡出系数（0..1）；元素实际音量 = volume * fadeFactor */
+let fadeFactor = 1
+/** 音量斜坡的 rAF / 兜底定时器、代际与完成回调 */
+let fadeRaf: number | null = null
+let fadeTimer: number | null = null
+let fadeToken = 0
+let fadeResolve: ((completed: boolean) => void) | null = null
+/** 淡出进行中（状态尚未落到 paused）：togglePlay 据此把下一次点击识别为「撤销暂停」 */
+let fadingOut = false
+
+/** 把「用户音量 × 淡出系数」写到元素；音量条 / 设置同步走这里，斜坡不会被打断 */
+function applyVolume(): void {
+    if (audio) audio.volume = Math.min(1, Math.max(0, volume * fadeFactor))
+}
+
+/** 取消进行中的斜坡并复位满增益；装载 / 跳转 / 停止等瞬时路径必须先调它 */
+export function cancelFade(): void {
+    fadeToken++
+    if (fadeRaf !== null) {
+        cancelAnimationFrame(fadeRaf)
+        fadeRaf = null
+    }
+    if (fadeTimer !== null) {
+        window.clearTimeout(fadeTimer)
+        fadeTimer = null
+    }
+    const resolve = fadeResolve
+    fadeResolve = null
+    resolve?.(false)
+    fadingOut = false
+    fadeFactor = 1
+    applyVolume()
+}
+
+/** 淡出是否正在进行（尚未真正 pause） */
+export function isFadingOut(): boolean {
+    return fadingOut
+}
+
+/**
+ * 余弦斜坡（两端导数为 0）；被取消时 resolve false。
+ * 正常由 rAF 逐帧驱动；窗口隐藏 / 最小化时 rAF 会停摆，另挂一条 setTimeout 在
+ * `durationMs + 宽限` 后强制收尾，保证「全局快捷键 / 托盘暂停」也能真正落到 audio.pause()。
+ */
+function rampVolume(from: number, to: number, durationMs: number): Promise<boolean> {
+    if (durationMs <= 0 || from === to) return Promise.resolve(true)
+    const token = ++fadeToken
+    const startedAt = performance.now()
+    return new Promise<boolean>((resolve) => {
+        fadeResolve = resolve
+        const finish = (completed: boolean, force = false) => {
+            if (token !== fadeToken) return resolve(false)
+            if (fadeRaf !== null) {
+                cancelAnimationFrame(fadeRaf)
+                fadeRaf = null
+            }
+            if (fadeTimer !== null) {
+                window.clearTimeout(fadeTimer)
+                fadeTimer = null
+            }
+            fadeResolve = null
+            if (force) {
+                fadeFactor = to
+                applyVolume()
+            }
+            resolve(completed)
+        }
+        const step = (now: number) => {
+            if (token !== fadeToken) return resolve(false)
+            const t = Math.min(1, (now - startedAt) / durationMs)
+            fadeFactor = from + (to - from) * (0.5 - 0.5 * Math.cos(Math.PI * t))
+            applyVolume()
+            if (t < 1) {
+                fadeRaf = requestAnimationFrame(step)
+                return
+            }
+            finish(true)
+        }
+        fadeRaf = requestAnimationFrame(step)
+        fadeTimer = window.setTimeout(() => finish(true, true), durationMs + FADE_TIMEOUT_SLACK_MS)
+    })
+}
 
 function requireSink(): EngineSink {
     if (!sink) throw new Error('引擎未接线：宿主必须先调用 initEngine(sink)')
@@ -98,7 +188,7 @@ export function configureAudio(next: { volume?: number; rate?: number }): void {
     if (next.volume !== undefined) volume = next.volume
     if (next.rate !== undefined) rate = next.rate
     if (audio) {
-        audio.volume = volume
+        applyVolume()
         audio.playbackRate = rate
     }
 }
@@ -144,6 +234,7 @@ export function setState(next: EngineState): void {
  * 一并把 `currentPlaybackQuality` / `currentTrial` 归 `null`
  */
 export function invalidate(): void {
+    cancelFade()
     generation++
     loaded = null
     pendingSeek = null
@@ -159,6 +250,7 @@ export function invalidate(): void {
  * ⚠️ 不 emit `PLAY.STATE`（与现行一致：只有真正换了播放态才发）。
  */
 export function beginLoad(): number {
+    cancelFade()
     const a = ensureAudio()
     generation++
     failureReported = false
@@ -242,7 +334,14 @@ function isPlayAborted(e: unknown): boolean {
  *    既不上报、也不改状态（否则会把新流程刚落的 `loading` 打回 `stopped`）。
  */
 export async function start(): Promise<void> {
+    cancelFade() // 淡出中途反悔起播：立刻恢复增益
     const gen = generation
+    // 暂停后恢复才淡入；起播前就把增益压到 0，避免缓冲完成的头几帧漏出满音量
+    const fadeIn = state === 'paused' && motionEnabled() && volume > 0
+    if (fadeIn) {
+        fadeFactor = 0
+        applyVolume()
+    }
     try {
         const a = ensureAudio()
         // 试听：停在窗口尾（已播完）再按播放 → 片段从头重来
@@ -255,8 +354,10 @@ export async function start(): Promise<void> {
             }
         }
         await a.play()
+        if (fadeIn && gen === generation) void rampVolume(0, 1, FADE_IN_MS)
         requireSink().onStarted()
     } catch (e) {
+        cancelFade() // 起播失败：别把增益留在 0
         if (isPlayAborted(e)) {
             if (gen === generation) settlePaused()
             return
@@ -274,6 +375,7 @@ export async function start(): Promise<void> {
 
 /** 归零重播 */
 export function replay(): void {
+    cancelFade()
     const a = ensureAudio()
     trialEndReported = false
     a.currentTime = 0
@@ -283,13 +385,28 @@ export function replay(): void {
     requireSink().onStarted()
 }
 
-/** 暂停 */
-export function pause(): void {
-    audio?.pause()
+/** 暂停：先做短淡出消除爆音，再真正 pause；状态仍由 <audio> 的 pause 事件收敛 */
+export async function pause(): Promise<void> {
+    const a = audio
+    if (!a || a.paused || volume <= 0 || !motionEnabled()) {
+        cancelFade()
+        a?.pause()
+        return
+    }
+    // 淡出中重复按暂停：沿用进行中的斜坡，不重启、不提前 pause
+    if (fadingOut) return
+    fadingOut = true
+    // 若正在淡入，从当前增益接着淡出，避免音量跳变
+    const from = fadeFactor
+    const completed = await rampVolume(from, 0, FADE_OUT_MS * from)
+    fadingOut = false
+    if (!completed) return // 被新动作取消，别按死新播放
+    a.pause()
 }
 
 /** 停止并落到 paused —— 供「原本就没在播」的换档收尾。 */
 export function settlePaused(): void {
+    cancelFade()
     audio?.pause()
     transition('paused', true)
 }
@@ -298,6 +415,7 @@ export function settlePaused(): void {
  * 停止：归零 + 作废流
  */
 export function halt(): void {
+    cancelFade()
     if (audio) {
         audio.pause()
         audio.currentTime = 0
@@ -312,6 +430,7 @@ export function halt(): void {
  * 已加载时换算成片段坐标写入元素，并丢弃之前挂起的值。试听窗口外夹到最近边界。
  */
 export function applySeek(time: number): void {
+    cancelFade()
     if (loaded && audio) {
         const trial = loaded.trial
         const target = trial ? clampToTrial(time, trial) : time
@@ -342,6 +461,7 @@ export function suspendSeek(time: number): void {
  * 试听窗口尾收尾：暂停在窗口内最后一刻，按「自然播完」上报（与普通歌 `ended` 同一个出口）。
  */
 function finishTrial(): void {
+    cancelFade()
     if (trialEndReported) return
     const trial = loaded?.trial
     if (!trial) return
@@ -361,13 +481,14 @@ function finishTrial(): void {
 function ensureAudio(): HTMLAudioElement {
     if (!audio) {
         audio = new Audio()
-        audio.volume = volume
+        applyVolume()
         audio.playbackRate = rate
 
         audio.addEventListener('play', () => {
             transition('playing', true)
         })
         audio.addEventListener('pause', () => {
+            cancelFade() // 真正停住后复位增益，供下次起播
             // 仅当处于 playing 时补 paused；src 切换触发的暂停不覆盖 loading/stopped。
             if (state === 'playing') transition('paused', true)
         })

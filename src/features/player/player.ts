@@ -339,14 +339,20 @@ async function reload(): Promise<void> {
 }
 
 /** 暂停（用户操作） */
-function pause(): void {
+async function pause(): Promise<void> {
     noteUserAction()
-    engine.pause()
+    await engine.pause()
 }
 
 async function togglePlay(): Promise<void> {
+    // 淡出尚未真正 pause：这一次点击是「撤销暂停」，恢复满增益即可，不重发 SONG_STARTED
+    if (engine.isFadingOut()) {
+        noteUserAction()
+        engine.cancelFade()
+        return
+    }
     if (usePlayerStore.getState().state === 'playing') {
-        pause()
+        await pause()
     } else {
         await play()
     }
