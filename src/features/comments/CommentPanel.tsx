@@ -21,10 +21,10 @@ interface CommentPanelProps {
  * 播放详情页右栏的评论面板（与歌词共用右栏，互斥显示）。
  *
  * 分类页签（精彩评论 / 近期热评 / 全部评论）都由插件声明的命令 + 首页是否有内容决定；
- * 每个分类独立分页：首屏之后底部显示「查看更多」按钮，首次加载下一页必须点击该按钮；
- * 点击触发过下一页后（`tabState.autoLoad = true`），改由 IntersectionObserver 监听列表尾部
- * 哨兵（root = 面板滚动容器）触底自动加载——与搜索页触底加载同一套 `useInView` 机制
- * （`reobserveOn: list.length` 让内容不足一屏时也能续拉）。该状态不跨歌曲共享，切歌即回到需点击态。
+ * 每个分类独立分页：首屏之后由 IntersectionObserver 监听列表尾部哨兵
+ * （root = 面板滚动容器）触底自动加载下一页——与搜索页触底加载同一套 `useInView` 机制
+ * （`reobserveOn: list.length` 让内容不足一屏时也能续拉）。加载失败时撤掉哨兵，
+ * 由页脚「重试」按钮再次触发。
  */
 export function CommentPanel({ song, onClose }: CommentPanelProps) {
     const { state, retry, loadMore } = useSongComments(song)
@@ -53,14 +53,12 @@ export function CommentPanel({ song, onClose }: CommentPanelProps) {
         bodyEl?.scrollTo({ top: 0 })
     }, [songId, tab, bodyEl])
 
-    // 触底自动加载只在「该分类已经点击触发过下一页」之后才生效：
-    // 首屏刚加载完时 autoLoad 为 false，此时滚动到底不触发，必须点底部「查看更多」。
-    // autoLoad 存在各分类的 tabState 里，随首屏重建（切歌 / 重试 / 重开面板）归零，不跨歌共享。
+    // 首屏就绪即接入触底自动加载：没有「先点一次查看更多」的前置条件。
+    // 加载中 / 已到底 / 上次失败（改由页脚重试）时断开观察，避免重复请求。
     const canAutoLoad =
         ready &&
         list.length > 0 &&
         !!tabState &&
-        tabState.autoLoad &&
         !tabState.isEnd &&
         !tabState.loadingMore &&
         !tabState.moreError
@@ -111,13 +109,9 @@ export function CommentPanel({ song, onClose }: CommentPanelProps) {
                         </>
                     ) : tabState?.isEnd ? (
                         <span>没有更多评论了</span>
-                    ) : (
-                        <button type="button" className="play-comments-more" onClick={requestMore}>
-                            查看更多
-                        </button>
-                    )}
+                    ) : null}
                 </div>
-                {/* 触底哨兵：仅在点击触发过下一页（autoLoad）后由 useInView 接入观察，滚到底自动续拉；失败态撤掉哨兵，交给「重试」按钮 */}
+                {/* 触底哨兵：由 useInView 接入观察，滚到底自动续拉下一页；失败态撤掉哨兵，交给页脚「重试」按钮 */}
                 {!tabState?.isEnd && !tabState?.moreError && (
                     <div className="play-comments-sentinel" ref={sentinelRef} aria-hidden="true"/>
                 )}

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { IconName } from '@assets/icons'
 import { Icon } from '@renderer/components/Icon'
 import { Cover } from '@renderer/components/ui/Cover'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { Select } from '@renderer/components/ui/Select'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSettingsStore } from '@renderer/store'
+import { usePluginStore } from '@renderer/store/pluginStore'
 import {
     RECOMMEND_SECTIONS,
     fetchRecommendPage,
     peekRecommendPage,
     type RecommendSectionDef,
+    type RecommendSectionKey,
     type RecommendSource,
 } from './recommendService'
 import {
@@ -97,6 +100,18 @@ function readCachedInitial(def: RecommendSectionDef): HydratedView | null {
 export function RecommendPage() {
     const [layoutRev, setLayoutRev] = useState(0)
     const bumpLayout = useCallback(() => setLayoutRev((v) => v + 1), [])
+    // 各内容区回报「无法服务」：四个区全隐藏时整页换成引导空态，不能交出一片空白
+    const [hiddenSections, setHiddenSections] = useState<ReadonlySet<RecommendSectionKey>>(() => new Set())
+    const handleHiddenChange = useCallback((key: RecommendSectionKey, hidden: boolean) => {
+        setHiddenSections((prev) => {
+            if (prev.has(key) === hidden) return prev
+            const next = new Set(prev)
+            if (hidden) next.add(key)
+            else next.delete(key)
+            return next
+        })
+    }, [])
+    const allHidden = hiddenSections.size === RECOMMEND_SECTIONS.length
 
     return (
         <div className="content-page recommend-page">
@@ -105,13 +120,22 @@ export function RecommendPage() {
                 scrollClassName="recommend-scroll-view"
                 trigger="hover"
                 autoHide
-                deps={[layoutRev]}
+                deps={[layoutRev, allHidden]}
             >
-                <div className="recommend-sections">
-                    {RECOMMEND_SECTIONS.map((def) => (
-                        <RecommendSection key={def.key} def={def} onLayoutChange={bumpLayout}/>
-                    ))}
-                </div>
+                {allHidden ? (
+                    <RecommendEmpty/>
+                ) : (
+                    <div className="recommend-sections">
+                        {RECOMMEND_SECTIONS.map((def) => (
+                            <RecommendSection
+                                key={def.key}
+                                def={def}
+                                onLayoutChange={bumpLayout}
+                                onHiddenChange={handleHiddenChange}
+                            />
+                        ))}
+                    </div>
+                )}
             </ScrollArea>
         </div>
     )
@@ -120,11 +144,13 @@ export function RecommendPage() {
 function RecommendSection({
     def,
     onLayoutChange,
+    onHiddenChange,
 }: {
     def: RecommendSectionDef
     onLayoutChange: () => void
+    onHiddenChange: (key: RecommendSectionKey, hidden: boolean) => void
 }) {
-    const { command, pageSize, kind } = def
+    const { key, command, pageSize, kind } = def
     const navigateTo = useNavigateTo()
 
     // 首帧尝试从宿主缓存还原
@@ -151,6 +177,11 @@ function RecommendSection({
         const timer = window.setTimeout(() => setOutgoing(null), PAGE_ANIM_MS + 40)
         return () => window.clearTimeout(timer)
     }, [outgoing])
+
+    // 本区无法服务（宿主说没有可用插件）时向页面报名，四个区全隐藏才显示整页空态
+    useEffect(() => {
+        onHiddenChange(key, view.phase === 'hidden')
+    }, [key, view.phase, onHiddenChange])
 
     const loadInitial = useCallback(async () => {
         const seq = ++seqRef.current
@@ -541,5 +572,50 @@ function RecommendTopListCard({
             <span className="recommend-card-name">{item.name}</span>
             {meta ? <span className="recommend-card-meta ellipsis">{meta}</span> : null}
         </button>
+    )
+}
+
+/**
+ * 推荐页整页空态：四个内容区都无法服务（首次安装还没有插件时默认如此）时显示，
+ * 说明推荐内容的来源并直接把人送到插件设置页，而不是留下空白页。
+ * 文案按已安装插件的实际状态分三种：未安装 / 有安装但全未启用 / 已启用但没有推荐能力。
+ */
+function RecommendEmpty() {
+    const navigateTo = useNavigateTo()
+    const installed = usePluginStore((s) => s.installed)
+    const enabled = installed.filter((p) => p.state === 'enabled')
+
+    let title = '还没有安装插件'
+    let desc = '安装音乐插件后，这里会显示每日推荐、精选歌单和排行榜。'
+    let action = '去安装插件'
+    let icon: IconName = 'download'
+    if (installed.length > 0) {
+        icon = 'gear'
+        if (enabled.length === 0) {
+            title = '没有启用的插件'
+            desc = '在插件设置中启用插件后，推荐内容会出现在这里。'
+        } else {
+            title = '暂无可用的推荐内容'
+            desc = '当前启用的插件没有提供推荐内容，可以到插件设置里查看或安装其他插件。'
+        }
+        action = '打开插件设置'
+    }
+
+    return (
+        <div className="recommend-empty">
+            <span className="recommend-empty-icon" aria-hidden="true">
+                <Icon name="music-note" size={30}/>
+            </span>
+            <h2 className="recommend-empty-title">{title}</h2>
+            <p className="recommend-empty-desc">{desc}</p>
+            <button
+                type="button"
+                className="content-play-btn recommend-empty-action"
+                onClick={() => navigateTo('/settings/plugin')}
+            >
+                <Icon name={icon} size={16}/>
+                <span>{action}</span>
+            </button>
+        </div>
     )
 }

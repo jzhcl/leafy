@@ -12,9 +12,7 @@ import { useCommentCapability } from './useCommentCapability'
  * - 关闭面板即卸载，下次打开重拉（评论不缓存）；
  * - 用 epoch 丢弃过期响应：切歌 / 重试 / 卸载后迟到的响应一律作废；
  *   同一分类的加载更多用 inflight 集合防重入（滚动触底可能高频触发）；
- * - 下一页的触发方式：每个分类初始 `autoLoad = false`，首屏之后必须先点底部「查看更多」；
- *   一旦触发过下一页，该分类置 `autoLoad = true`，此后由面板触底自动续拉。
- *   状态随首屏重建（toTabState）归零，不跨歌曲 / 跨面板会话共享。
+ * - 下一页统一由面板滚动到底自动触发，失败后由页脚重试按钮再次触发。
  */
 
 export interface CommentTabState {
@@ -22,13 +20,11 @@ export interface CommentTabState {
     /** 该列表总数（全部评论是评论总数）；插件未提供时为 null */
     total: number | null
     isEnd: boolean
-    /** 下一次「查看更多」的页码（第 1 页已加载后从 2 起） */
+    /** 下一次加载的页码（第 1 页已加载后从 2 起） */
     nextPage: number
     loadingMore: boolean
-    /** 「查看更多」失败原因；空串表示无错误 */
+    /** 加载下一页失败原因；空串表示无错误 */
     moreError: string
-    /** 是否已经手动触发过下一页：false = 底部只显示「查看更多」等待点击；true = 触底自动加载 */
-    autoLoad: boolean
 }
 
 export interface SongCommentsState {
@@ -54,7 +50,6 @@ function toTabState(page: leafy.Plugin.SongCommentPage): CommentTabState {
         nextPage: 2,
         loadingMore: false,
         moreError: '',
-        autoLoad: false,
     }
 }
 
@@ -63,7 +58,7 @@ export interface SongCommentsController {
     state: SongCommentsState | null
     /** 失败后重拉首屏 */
     retry: () => void
-    /** 追加指定分类的下一页（点击「查看更多」/ 触底自动加载 / 失败重试共用） */
+    /** 追加指定分类的下一页（触底自动加载 / 失败后重试共用） */
     loadMore: (tab: CommentTab) => void
 }
 
@@ -148,12 +143,12 @@ export function useSongComments(song: leafy.Song | null): SongCommentsController
                 if (!prev || prev.songId !== target.id) return prev
                 const t = prev.tabs[tab]
                 if (!t) return prev
-                // 任何一次加载下一页（手动点「查看更多」或此后的触底自动）都视为已进入自动续拉阶段
+                // 下一页统一走触底自动加载（或失败后的重试按钮），没有两段式门控
                 return {
                     ...prev,
                     tabs: {
                         ...prev.tabs,
-                        [tab]: { ...t, loadingMore: true, moreError: '', autoLoad: true },
+                        [tab]: { ...t, loadingMore: true, moreError: '' },
                     },
                 }
             })

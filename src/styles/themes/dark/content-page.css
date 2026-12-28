@@ -533,6 +533,19 @@
     color: var(--color-text-secondary);
 }
 
+.recommend-empty-icon {
+    background-color: rgba(var(--color-primary-rgb), 0.14);
+    color: var(--color-primary);
+}
+
+.recommend-empty-title {
+    color: var(--color-text-primary);
+}
+
+.recommend-empty-desc {
+    color: var(--color-text-tertiary);
+}
+
 .recommend-song-card {
     color: var(--color-text-primary);
 }

@@ -184,6 +184,48 @@
     line-height: 1.5;
 }
 
+/* 整页空态：四个内容区都无法服务时的引导页（首次安装尚无插件即如此），占满滚动视口居中 */
+.recommend-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
+    padding: 24px 24px 64px;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.recommend-empty-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 6px;
+    border-radius: 50%;
+}
+
+.recommend-empty-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.recommend-empty-desc {
+    margin: 0;
+    max-width: 420px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.recommend-empty-action {
+    margin-top: 8px;
+}
+
 /* ===== 歌曲区：双列紧凑卡片 ===== */
 .recommend-song-grid {
     display: grid;

@@ -1190,8 +1190,7 @@ img.play-disc-cover-img {
     pointer-events: none;
 }
 
-.play-comments-action,
-.play-comments-more {
+.play-comments-action {
     border: none;
     cursor: pointer;
     font-size: 13px;
