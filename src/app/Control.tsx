@@ -19,7 +19,7 @@ import { trialRangeSec } from '@renderer/features/player/trial'
 import { ALL_QUALITIES } from '@renderer/lib/constants'
 import { rlog } from '@renderer/lib/log'
 import { message } from '@renderer/lib/message'
-import { burstHeart, motionEnabled, nudgeSkip } from '@renderer/lib/motion'
+import { burstHeart, nudgeSkip } from '@renderer/lib/motion'
 
 /** 选到这些档位时提醒一句：普通音频输出下更高音质的收益有限、更耗流量 */
 const HIGH_QUALITY_TIP = new Set<Quality>(['Hi-Res'])
@@ -232,10 +232,6 @@ function LyricPreview() {
         if (prevLineRef.current === lyricLine) return
         prevLineRef.current = lyricLine
 
-        if (!motionEnabled()) {
-            setLayers(lyricLine ? [{ id: ++nextIdRef.current, text: lyricLine, status: 'idle' }] : [])
-            return
-        }
         setLayers((prev) => {
             // 已有的退场层留着等定时器统一清；上一层的「入场」若还没走完也转成退场
             const leaving = prev

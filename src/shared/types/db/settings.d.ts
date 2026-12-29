@@ -207,11 +207,6 @@ declare namespace leafy {
         'appearance.control.showLyricPreview': boolean
 
         /**
-         * 是否启用界面动效（过渡 / 动画）。关闭后全局禁用，等价于强制 reduced-motion。
-         */
-        'appearance.motion.enabled': boolean
-
-        /**
          * 是否在 macOS 菜单栏显示当前歌词（含逐字高亮）。
          * 仅 macOS 生效；关掉后菜单栏只留托盘图标。
          * 配色取自 `desktopLyric.colorPalette`，且只在开启的那一刻取快照，改配色需关闭再开启。

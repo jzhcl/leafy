@@ -474,29 +474,6 @@ img.play-disc-cover-img {
     animation: play-bg-out 0.36s cubic-bezier(0.64, 0, 0.78, 0) 0.2s forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .play-overlay,
-    .play-overlay.is-closing,
-    .play-bg,
-    .play-overlay.is-closing .play-bg,
-    .play-disc-wrap,
-    .play-overlay.is-closing .play-disc-wrap,
-    .play-disc-arm,
-    .play-overlay.is-closing .play-disc-arm,
-    .play-meta,
-    .play-overlay.is-closing .play-meta,
-    .play-timeline,
-    .play-overlay.is-closing .play-timeline,
-    .play-controls,
-    .play-overlay.is-closing .play-controls,
-    .play-lyric-col,
-    .play-overlay.is-closing .play-lyric-col {
-        animation-duration: 0.01ms !important;
-        animation-delay: 0ms !important;
-        animation-iteration-count: 1 !important;
-    }
-}
-
 /* 容器A / 进度 / 容器B 三块都取 80%：与唱盘同宽、同一条竖线，铺满左栏会散开 */
 .play-meta {
     flex-shrink: 0;
@@ -715,13 +692,6 @@ img.play-disc-cover-img {
     to {
         opacity: 0;
         transform: translateY(4px);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .play-lyric-content,
-    .play-lyric.is-leaving .play-lyric-content {
-        animation: none;
     }
 }
 
@@ -1242,10 +1212,4 @@ img.play-disc-cover-img {
 @keyframes play-skeleton-shimmer {
     from { background-position: 100% 0; }
     to { background-position: 0% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .play-skeleton {
-        animation: none;
-    }
 }

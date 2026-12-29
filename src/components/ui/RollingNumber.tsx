@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { motionEnabled } from '@renderer/lib/motion'
 
 /** 数字滚动的单程时长（与 layout/components.css 的 rolling-number-* 动画对齐） */
 const ROLL_MS = 320
@@ -26,7 +25,6 @@ export interface RollingNumberProps {
  * 滚动数字：数值变化时旧值沿滚动方向滑出、新值从另一侧滑入。
  *
  * 盒子宽度由隐形标尺（当前文案）撑开，动画层绝对定位叠在上面，裁剪出「滚筒」的观感。
- * 关掉界面动效 / 系统减弱动态效果时不做滚动，直接切到新值。
  */
 export function RollingNumber({ value, format = String, className }: RollingNumberProps) {
     const text = format(value)
@@ -45,10 +43,6 @@ export function RollingNumber({ value, format = String, className }: RollingNumb
         const dir: Direction = value >= prev.value ? 1 : -1
         prevRef.current = { value, text }
 
-        if (!motionEnabled()) {
-            setLayers([{ id: ++idRef.current, text, phase: 'idle', dir }])
-            return
-        }
         setLayers((current) => {
             // 还在台面上的层（静止 / 上一次入场未完成）全部转为离场，最后叠上新的入场层
             const staying = current.filter((l) => l.phase !== 'leave')

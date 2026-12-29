@@ -12,7 +12,6 @@ import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouter } from '@renderer/app/useRouter'
 import { getPathname, subscribeLocation } from '@renderer/app/locationStore'
-import { motionEnabled } from '@renderer/lib/motion'
 import { useAutoScroll } from '@renderer/hooks/useAutoScroll'
 import { isOk } from '@shared/result'
 import { message } from '@renderer/lib/message'
@@ -249,7 +248,7 @@ function ActivePill({ watch, scrollRef }: { watch: string; scrollRef: React.RefO
                 Math.abs(prev.bottom - bottom) <= 0.5
             ) return
 
-            if (animate && prev && visible && motionEnabled() && Math.abs(prev.top - top) > 0.5) {
+            if (animate && prev && visible && Math.abs(prev.top - top) > 0.5) {
                 const down = top > prev.top
                 const lead = down ? 'bottom' : 'top'
                 const trail = down ? 'top' : 'bottom'

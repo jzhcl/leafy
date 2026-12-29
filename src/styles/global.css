@@ -28,19 +28,6 @@ html, body, #root {
     overflow: hidden;
 }
 
-/* 关闭界面动效：全局禁用过渡与动画（等价于强制 reduced-motion）。
-   由 App.tsx 在 appearance.motion.enabled=false 时给 <html> 加 .motion-reduced。 */
-.motion-reduced *,
-.motion-reduced *::before,
-.motion-reduced *::after {
-    transition-duration: 0.001ms !important;
-    transition-delay: 0ms !important;
-    animation-duration: 0.001ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-}
-
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
     "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "WenQuanYi Zen Hei",

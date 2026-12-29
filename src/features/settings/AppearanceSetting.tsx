@@ -91,7 +91,6 @@ export function AppearanceSetting() {
     const builtinScheme = useSettingsStore((s) => s.settings['theme.builtinScheme'])
     const showSongStatus = useSettingsStore((s) => s.settings['appearance.titlebar.showSongStatus'])
     const showLyricPreview = useSettingsStore((s) => s.settings['appearance.control.showLyricPreview'])
-    const motionEnabled = useSettingsStore((s) => s.settings['appearance.motion.enabled'])
     const showMenuBarLyric = useSettingsStore((s) => s.settings['appearance.menuBar.showLyric'])
     const setSetting = useSettingsStore((s) => s.setSetting)
 
@@ -401,26 +400,6 @@ export function AppearanceSetting() {
                             <Checkbox
                                 checked={showLyricPreview}
                                 onChange={(v) => setSetting('appearance.control.showLyricPreview', v)}
-                            />
-                        </div>
-                    </label>
-                </div>
-            </section>
-
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">动效</h2>
-                </header>
-                <div className="settings-group-body">
-                    <label className="settings-item settings-item--toggle">
-                        <div className="settings-item-label">
-                            <span className="settings-item-name">界面动效</span>
-                            <span className="settings-item-hint">关闭后全局禁用过渡与动画</span>
-                        </div>
-                        <div className="settings-item-action">
-                            <Checkbox
-                                checked={motionEnabled}
-                                onChange={(v) => setSetting('appearance.motion.enabled', v)}
                             />
                         </div>
                     </label>

@@ -54,15 +54,9 @@ export function App() {
     // 桌面歌词窗：仅在歌词窗可见时同步歌词/播放态/进度，并接收它的控制命令
     useLyricSync()
 
-    const motionEnabled = useSettingsStore((s) => s.settings['appearance.motion.enabled'])
     const windowWidth = useWindowWidth()
     // 播放页浮层是否打开：打开时下层界面整块熄掉（见 layout/play.css 的 data-play-overlay）
     const playOverlayVisible = usePlayOverlayStore((s) => s.visible)
-
-    // 界面动效开关：关闭时给 <html> 加 motion-reduced，全局禁用过渡/动画
-    useEffect(() => {
-        document.documentElement.classList.toggle('motion-reduced', !motionEnabled)
-    }, [motionEnabled])
 
     // 窗口背景材质（仅 Windows）：材质本身由主进程在建窗时套用，渲染侧只需在启动时
     // 读一次、给 <html> 打 data-bg-material，让 CSS 把画布背景置透明、把系统材质透出来。

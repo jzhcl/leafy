@@ -207,7 +207,6 @@ export function getDefaultRendererSettings(): leafy.RendererSetting {
         'plugin.autoStart': true,
         'appearance.titlebar.showSongStatus': false,
         'appearance.control.showLyricPreview': false,
-        'appearance.motion.enabled': true,
         'appearance.menuBar.showLyric': true,
         'playlist.order': [],
         'playlist.useSongCoverAsFallback': true,

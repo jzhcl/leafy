@@ -9,13 +9,6 @@ gsap.registerPlugin(MotionPathPlugin, CustomEase)
  * 简单反馈用 WAAPI；需要曲线路径与多段编排的用 GSAP 时间轴。
  */
 
-/** 界面动效是否可用：设置里关掉动效（html 带 .motion-reduced）或系统要求减弱动态效果时为 false */
-export function motionEnabled(): boolean {
-    if (typeof document === 'undefined') return false
-    if (document.documentElement.classList.contains('motion-reduced')) return false
-    return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-}
-
 /**
  * 喜欢按钮的「爱心迸发」。
  *
@@ -24,7 +17,7 @@ export function motionEnabled(): boolean {
  * 只在「变成已喜欢」的那一下调用，所以列表里已喜欢的行挂载时不会重播。
  */
 export function burstHeart(btn: HTMLElement | null): void {
-    if (!btn || !motionEnabled() || typeof btn.animate !== 'function') return
+    if (!btn || typeof btn.animate !== 'function') return
 
     // 按钮本体的弹性脉冲
     btn.animate(
@@ -70,7 +63,7 @@ export function burstHeart(btn: HTMLElement | null): void {
 /** 上一首 / 下一首图标被按下的「轻推」：图标朝切换方向挪一下再回位 */
 export function nudgeSkip(btn: HTMLElement | null, dir: 1 | -1): void {
     const icon = btn?.querySelector('.icon')
-    if (!icon || !motionEnabled() || typeof icon.animate !== 'function') return
+    if (!icon || typeof icon.animate !== 'function') return
     icon.animate(
         [
             { transform: 'none' },
@@ -129,7 +122,7 @@ export function subscribePendingArrivals(listener: () => void): () => void {
  * @param entryKey 条目在队列里的唯一键（queueEntryKey）；给出时角标等落位后才变
  */
 export function flyToQueueButton(btn: HTMLElement | null, entryKey?: string): void {
-    if (!btn || !motionEnabled()) return
+    if (!btn) return
     const target = document.querySelector<HTMLElement>('[data-queue-anchor]')
     if (!target) return
 

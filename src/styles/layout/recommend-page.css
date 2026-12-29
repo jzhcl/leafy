@@ -575,12 +575,6 @@
     to { background-position: 0% 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .recommend-skeleton {
-        animation: none;
-    }
-}
-
 /* 歌曲区：8 条双列卡片占位，尺寸对齐 .recommend-song-card（54 高） */
 .recommend-skeleton-grid {
     pointer-events: none;

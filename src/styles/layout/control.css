@@ -137,13 +137,6 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .control-lyric-layer.is-enter,
-    .control-lyric-layer.is-leave {
-        animation: none;
-    }
-}
-
 /* 读数行：轨道已被提到顶边，这里只剩「02:05 / 04:31」一组紧凑文本 */
 .control-timeline {
     display: flex;
@@ -351,12 +344,6 @@
 @keyframes control-quality-spin {
     to {
         transform: rotate(360deg);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .control-quality-option-spin {
-        animation: none;
     }
 }
 

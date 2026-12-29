@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Cover } from '@renderer/components/ui/Cover'
-import { motionEnabled, takeTrackChangeDirection } from '@renderer/lib/motion'
+import { takeTrackChangeDirection } from '@renderer/lib/motion'
 
 export interface SwapCoverProps {
     /** 封面地址 */
@@ -33,7 +33,7 @@ const SWAP_MS = 560
  *
  * 自己留旧层：切换键一变，旧层标成 leave（播完滑出动画后摘掉），新层叠在上面进入；
  * 方向由「上一首 / 下一首」在 player 里登记（lib/motion 的 takeTrackChangeDirection），
- * 自动切歌 / 点选歌曲没登记时默认按「下一首」方向。首次挂载不播；动效关闭时直接换图。
+ * 自动切歌 / 点选歌曲没登记时默认按「下一首」方向。首次挂载不播。
  */
 export function SwapCover({ pic, swapKey, className, wrapperClassName, mode = 'slide', render }: SwapCoverProps) {
     const [state, setState] = useState<{ layers: Layer[]; dir: number }>(() => ({
@@ -66,10 +66,6 @@ export function SwapCover({ pic, swapKey, className, wrapperClassName, mode = 's
     const hasLeaving = state.layers.some((l) => l.status === 'leave')
     useEffect(() => {
         if (!hasLeaving) return
-        if (!motionEnabled()) {
-            setState((s) => ({ ...s, layers: s.layers.filter((l) => l.status !== 'leave') }))
-            return
-        }
         // 滑出播完再摘旧层；连续快速切歌时重新计时，把更早的旧层一起收掉
         const timer = window.setTimeout(() => {
             setState((s) => ({ ...s, layers: s.layers.filter((l) => l.status !== 'leave') }))

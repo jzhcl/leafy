@@ -263,12 +263,6 @@
     background-color: rgba(var(--color-danger-rgb), 0.1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .context-menu-item {
-        transition: none;
-    }
-}
-
 .context-menu-separator {
     background-color: rgba(0, 0, 0, 0.07);
 }

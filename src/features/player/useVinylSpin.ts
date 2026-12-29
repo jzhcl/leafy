@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { motionEnabled } from '@renderer/lib/motion'
 import { usePlayerStore } from '@renderer/store'
 
 const TAU = Math.PI * 2
@@ -76,22 +75,10 @@ export function useVinylSpin(playing: boolean, songKey: string) {
         songKeyRef.current = songKey
     }, [songKey])
 
-    // 动效关闭时不跑 rAF：换歌直接放行
-    useEffect(() => {
-        if (!motionEnabled()) setSettledKey(songKey)
-    }, [songKey])
-
     useEffect(() => {
         const disc = discRef.current
         const arm = armRef.current
         if (!disc) return
-
-        // 动效关闭：不转、唱臂直接给到位
-        if (!motionEnabled()) {
-            disc.style.transform = ''
-            arm?.setAttribute('transform', `rotate(${playing ? ARM_PLAY : ARM_REST} ${PIVOT_X} ${PIVOT_Y})`)
-            return
-        }
 
         let angle = 0
         let omega = 0

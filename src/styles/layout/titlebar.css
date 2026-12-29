@@ -127,12 +127,6 @@
 .titlebar-brand:hover .lm-leaf-4 { animation: logo-leaf-sway-alt 500ms ease-in-out 120ms 1; }
 .titlebar-brand:hover .lm-leaf-5 { animation: logo-leaf-sway 500ms ease-in-out 160ms 1; }
 
-@media (prefers-reduced-motion: reduce) {
-    .titlebar-brand:hover,
-    .titlebar-brand:hover .lm-note,
-    .titlebar-brand:hover .lm-leaf-group { animation: none; }
-}
-
 .titlebar-history {
     gap: 2px;
 }
@@ -262,12 +256,6 @@
 .searchbox-panel.is-open {
     opacity: 1;
     transform: translateY(0) scale(1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .searchbox-panel {
-        transition-duration: 0.01ms !important;
-    }
 }
 
 .searchbox-scroll-wrap {

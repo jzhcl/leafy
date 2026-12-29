@@ -1,5 +1,4 @@
 import { toPlayableUrl } from '@renderer/lib/utils'
-import { motionEnabled } from '@renderer/lib/motion'
 import { clampToTrial, trialRangeSec } from './trial'
 
 
@@ -337,7 +336,7 @@ export async function start(): Promise<void> {
     cancelFade() // 淡出中途反悔起播：立刻恢复增益
     const gen = generation
     // 暂停后恢复才淡入；起播前就把增益压到 0，避免缓冲完成的头几帧漏出满音量
-    const fadeIn = state === 'paused' && motionEnabled() && volume > 0
+    const fadeIn = state === 'paused' && volume > 0
     if (fadeIn) {
         fadeFactor = 0
         applyVolume()
@@ -388,7 +387,7 @@ export function replay(): void {
 /** 暂停：先做短淡出消除爆音，再真正 pause；状态仍由 <audio> 的 pause 事件收敛 */
 export async function pause(): Promise<void> {
     const a = audio
-    if (!a || a.paused || volume <= 0 || !motionEnabled()) {
+    if (!a || a.paused || volume <= 0) {
         cancelFade()
         a?.pause()
         return
