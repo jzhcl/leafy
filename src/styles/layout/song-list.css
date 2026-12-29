@@ -288,7 +288,6 @@
 
 /* 图标按钮永不压缩，宁可让内容吃掉右侧的列间距，也不改变控件的固有尺寸 */
 .song-action {
-    position: relative; /* 喜欢时的光环 / 粒子 */
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -302,30 +301,44 @@
     flex-shrink: 0;
 }
 
-.song-action--like {
-    opacity: 0.55;
+/* 已入队的「添加到播放队列」按钮（保留占位，避免「更多」/标签整体左移） */
+.song-action.is-queued {
+    visibility: hidden;
+    pointer-events: none;
 }
 
-.song-action--like.is-active {
-    opacity: 1;
+/* 行内「更多」 */
+.song-row .song-action--more {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.15s ease, color 0.15s ease, visibility 0s linear 0.15s;
 }
 
-.song-row:hover .song-action--like {
+/* 悬停整行、或本行右键菜单开着时显示（菜单在 Portal 里，鼠标移进去后行失去 :hover，靠 is-menu-open 兜住） */
+.song-row:hover .song-action--more,
+.song-row.is-menu-open .song-action--more {
     opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.15s ease, color 0.15s ease;
 }
 
 .song-tag {
-    padding: 1px 5px;
+    padding: 1px 3px;
     border-radius: 4px;
-    font-size: 10px;
-    font-weight: 500;
+    font-size: 9.5px;
     white-space: nowrap;
 }
 
 .song-tag--plugin {
+    flex-shrink: 0;
     max-width: 64px;
     overflow: hidden;
     text-overflow: ellipsis;
+    border-width: 0.5px;
+    border-style: solid;
+    border-color: currentColor;
 }
 
 /* 与音质标签同形 */
@@ -346,15 +359,15 @@
     grid-template-columns: 48px 56px minmax(0, 1fr) 130px minmax(0, 1fr) 72px;
 }
 
-/* 本地与下载页：操作列放宽到 150px，容纳「下载歌曲」Tab 的完整音质标签 + 文件大小 */
+/* 本地与下载页：操作列放宽到 176px，容纳「添加到队列 / 更多」+「下载歌曲」Tab 的音质标签与文件大小 */
 .content-page.local-download .song-grid {
-    grid-template-columns: 48px 56px minmax(0, 1fr) 150px minmax(0, 1fr) 72px;
+    grid-template-columns: 48px 56px minmax(0, 1fr) 176px minmax(0, 1fr) 72px;
 }
 
 /* ===== 最近播放页 ===== */
-/* 7 列：# / 封面 / 歌曲 / 专辑 / 播放次数 / 最近播放 / 时长 */
+/* 8 列：# / 封面 / 歌曲 / 操作（添加到队列 / 更多 + 来源标签）/ 专辑 / 播放次数 / 最近播放 / 时长 */
 .content-page .song-grid--recent {
-    grid-template-columns: 48px 56px minmax(0, 1fr) minmax(0, 1fr) 80px 100px 72px;
+    grid-template-columns: 48px 56px minmax(0, 1fr) 130px minmax(0, 1fr) 80px 100px 72px;
 }
 
 /* 播放次数 / 最近播放：等宽数字防跳动 */
@@ -481,8 +494,22 @@
 }
 
 .queue-singer {
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: 11px;
     line-height: 1.3;
+}
+
+/* 歌手 + 来源标签同一行：歌手先让位省略，标签保持完整 */
+.queue-sub {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.queue-sub .song-tag {
+    flex-shrink: 0;
 }
 
 /* 右侧接力的是定宽 24px 移除按钮，各行时长右缘因而对齐 */

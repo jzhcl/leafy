@@ -358,7 +358,7 @@ async function togglePlay(): Promise<void> {
     }
 }
 
-/** 停止（用户操作：也被「移除当前曲」「清空队列」复用） */
+/** 停止（用户操作：也被「移除当前曲」复用） */
 function stop(): void {
     noteUserAction()
     engine.halt()
@@ -617,8 +617,14 @@ export async function restorePlayback(): Promise<leafy.Song | null> {
     return usePlayerStore.getState().currentSong
 }
 
-function clearQueue(): void {
+/** 清空队列中除当前曲以外的所有歌曲 */
+function clearQueueKeepCurrent(): void {
     noteUserAction()
+    const { queue, currentIndex } = readQueueState()
+    if (queue.length > 0 && currentIndex >= 0 && currentIndex < queue.length) {
+        writeQueue([queue[currentIndex]], 0)
+        return
+    }
     stop()
     writeQueue([], -1)
     usePlayerStore.getState().setCurrentSong(null)
@@ -646,7 +652,7 @@ export const player = {
     playAfterCurrent,
     reorderQueue,
     removeFromQueue,
-    clearQueue,
+    clearQueueKeepCurrent,
 }
 
 /**

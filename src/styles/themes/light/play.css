@@ -73,8 +73,9 @@ img.play-bg-img {
     opacity: 1;
 }
 
+/* 当前行与逐字已唱词：亮红粉，在浅色底上与黑色正文拉开对比 */
 .play-lyric-line.is-active {
-    color: var(--color-accent);
+    color: rgb(255, 45, 85);
     font-weight: 600;
     opacity: 1;
 }
@@ -85,7 +86,7 @@ img.play-bg-img {
 }
 
 .play-lyric .karaoke-word-highlight {
-    color: var(--color-accent);
+    color: rgb(255, 45, 85);
     font-weight: 600;
 }
 

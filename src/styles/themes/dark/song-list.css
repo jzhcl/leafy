@@ -126,32 +126,13 @@
     transition: color 0.15s ease;
 }
 
-/* 未喜欢的心形也保持明亮 */
-.song-action--like {
-    color: rgba(242, 242, 244, 0.72);
-}
-
 .song-action:hover {
     color: var(--color-primary);
 }
 
-.song-action--like:hover {
-    color: rgb(255, 71, 87);
-}
-
-.song-action.is-active {
-    color: var(--color-danger);
-}
-
-/* 心形按钮：喜欢态用红色 */
-.song-action--like.is-active {
-    color: rgb(255, 71, 87);
-}
-
 .song-tag--plugin {
-    background-color: var(--color-surface-raised);
-    color: var(--color-text-secondary);
-    border-color: transparent;
+    background-color: transparent;
+    color: rgb(34, 197, 94);
 }
 
 .song-tag--size {

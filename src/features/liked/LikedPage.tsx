@@ -12,7 +12,7 @@ import { getPlaylistSongs } from '@renderer/features/playlist/playlistService'
 import { usePlaylistShuffle } from '@renderer/features/playlist/usePlaylistShuffle'
 import { ShuffleConfirmModal } from '@renderer/features/playlist/ShuffleConfirmModal'
 import { unmarkSongLike } from '@renderer/features/song/songLike'
-import { addSongsTo, applyToSongs, batchFeedback, toggleSongLike } from '@renderer/features/song/songActions'
+import { addSongsTo, applyToSongs, batchFeedback } from '@renderer/features/song/songActions'
 import { message } from '@renderer/lib/message'
 import {
     ActionsColumn,
@@ -20,10 +20,10 @@ import {
     Column,
     DurationColumn,
     IndexColumn,
-    LikeButton,
     LocalBadge,
     PicColumn,
     PluginTag,
+    QueueActions,
     SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
@@ -137,12 +137,6 @@ export function LikedPage() {
         reload: load,
     })
 
-    // 喜欢开关
-    // 「已移除」这句只在成员型列表里需要 —— 用户看着那行消失，得解释一句
-    const toggleLike = useCallback(async (song: leafy.Song) => {
-        await toggleSongLike(song)
-    }, [])
-
     /**
      * 批量取消喜欢
      */
@@ -180,14 +174,14 @@ export function LikedPage() {
                     />
                 </Column>
                 <ActionsColumn>
-                    <LikeButton row={song} isLiked={song.isLiked} onToggle={toggleLike}/>
+                    <QueueActions entry={toQueueRef(song)}/>
                     <PluginTag pluginId={song.pluginId}/>
                 </ActionsColumn>
                 <AlbumColumn album={song.album}/>
                 <DurationColumn duration={song.duration}/>
             </>
         ),
-        [playFromRow, toggleLike],
+        [playFromRow],
     )
 
     /**

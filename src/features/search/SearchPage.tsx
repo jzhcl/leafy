@@ -7,7 +7,6 @@ import { Icon } from '@renderer/components/Icon'
 import { LinearProgress } from '@renderer/components/ui/LinearProgress'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useInView } from '@renderer/hooks/useInView'
-import { useEvent } from '@renderer/hooks/useEvent'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
@@ -24,16 +23,15 @@ import {
     Column,
     DurationColumn,
     IndexColumn,
-    LikeButton,
     PicColumn,
     PluginTag,
+    QueueActions,
     SongTitleCell,
     makeSongRowProps,
 } from '@renderer/features/song/row'
-import { addSongsTo, toggleSongLike, type AddTarget } from '@renderer/features/song/songActions'
+import { addSongsTo, type AddTarget } from '@renderer/features/song/songActions'
 import { SEARCH_PAGE_SIZE, searchSongsByPlugin } from './searchService'
 import { useExistingBackfill } from './useExistingBackfill'
-import { LP_EVENT } from '@shared/event'
 
 /**
  * 搜索结果筛选项：
@@ -71,7 +69,6 @@ interface SearchRow {
     qualities: leafy.Song['supportQualities']
     /** songs 表 id（该曲已入库时才有） */
     id?: string
-    isLiked: boolean
 }
 
 /** 搜索结果本身就是队列项（`leafy.Plugin.Song` 是 `QueueEntry` 的一支），无需转换 */
@@ -328,18 +325,8 @@ export function SearchPage() {
     /** 关键词变了就重置回填 */
     const searchKey = kw
 
-    /** 已入库歌曲的回填（id / isLiked）：只查增量，且新结果按 key 合并进旧 Map */
-    const { map: existingMap, patchLikeById } = useExistingBackfill(items, searchKey)
-
-    /** 跨页同步：在底栏 / 播放页 / 其他列表里改喜欢，本页对应行的心形要跟着变 */
-    useEvent(LP_EVENT['SONG.LIKED'], (payload) => {
-        const id = (payload as { id?: string } | undefined)?.id
-        if (id) patchLikeById(id, true)
-    })
-    useEvent(LP_EVENT['SONG.UNLIKED'], (payload) => {
-        const id = (payload as { id?: string } | undefined)?.id
-        if (id) patchLikeById(id, false)
-    })
+    /** 已入库歌曲的回填（id）：只查增量，且新结果按 key 合并进旧 Map */
+    const { map: existingMap } = useExistingBackfill(items, searchKey)
 
     // 切换 Tab：显示窗退回到综合基准页码（已走过更深的页仍缓存，但显示回退到基准）
     const handleTabChange = useCallback(
@@ -356,9 +343,9 @@ export function SearchPage() {
     )
 
     /**
-     * 渲染行：原始插件歌曲 + 回填的 id / isLiked。
+     * 渲染行：原始插件歌曲 + 回填的 id。
      * 走 useStableRows：未变化的行复用旧对象身份，这样列的 memo 才生效 ——
-     * 点喜欢只重渲染那 1 行，而不是全表。
+     * 队列成员变化只重渲染涉及的 1 行，而不是全表。
      */
     const rowKeyOf = (s: leafy.Plugin.SearchItem) => songKey(s.pluginId ?? '', s.pluginSongId)
 
@@ -375,7 +362,6 @@ export function SearchPage() {
                 lyricSnippet,
                 qualities: deriveSupportQualities(song.meta?.qualityInfo),
                 id: existing?.id,
-                isLiked: existing?.isLiked ?? false,
             }
         },
     )
@@ -401,13 +387,6 @@ export function SearchPage() {
         },
         [],
     )
-
-    // 切换喜欢：未入库先落库（ensureSong），再写 isLiked + 我喜欢歌单
-    const toggleLike = useCallback(async (row: SearchRow) => {
-        const songR = await ensureSong(row.song, row.id)
-        if (!isOk(songR)) return
-        await toggleSongLike(songR.value)
-    }, [])
 
     // 点歌手名 → 以该歌手为关键词重新搜索
     const searchSinger = useCallback(
@@ -443,7 +422,7 @@ export function SearchPage() {
                         />
                     </Column>
                     <ActionsColumn>
-                        <LikeButton row={row} isLiked={row.isLiked} onToggle={toggleLike}/>
+                        <QueueActions entry={song}/>
                         <PluginTag pluginId={song.pluginId ?? ''}/>
                     </ActionsColumn>
                     <AlbumColumn album={song.album}/>
@@ -451,7 +430,7 @@ export function SearchPage() {
                 </>
             )
         },
-        [playFromRow, toggleLike, searchSinger],
+        [playFromRow, searchSinger],
     )
 
     /**

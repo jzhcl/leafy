@@ -239,6 +239,8 @@ interface RowDrag {
 
 interface RowProps<T> extends RowShell<T> {
     selected: boolean
+    /** 本行的右键菜单正开着 */
+    menuOpen: boolean
     renderRow: (item: T, ctx: ListRowContext) => ReactNode
     onRowClick: (index: number, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => void
     onActivate?: (item: T, index: number) => void
@@ -250,7 +252,7 @@ interface RowProps<T> extends RowShell<T> {
  * 行容器。选中态只认自己这一位，`selected` 是唯一的易变入参 —— 于是 memo 只会在本行翻转时失效，
  * 一次点击的重渲染范围 = 1~2 行，与列表长度无关。
  */
-function RowImpl<T>({ id, item, rest, extra, selected, renderRow, onRowClick, onActivate, drag }: RowProps<T>) {
+function RowImpl<T>({ id, item, rest, extra, selected, menuOpen, renderRow, onRowClick, onActivate, drag }: RowProps<T>) {
     return (
         <div
             {...rest}
@@ -263,6 +265,7 @@ function RowImpl<T>({ id, item, rest, extra, selected, renderRow, onRowClick, on
                 'list-row',
                 extra,
                 selected ? 'is-selected' : '',
+                menuOpen ? 'is-menu-open' : '',
                 drag?.isDragging ? 'is-dragging' : '',
             ]
                 .filter(Boolean)
@@ -655,6 +658,7 @@ function ListViewInner<T>({
             rest={shell.rest}
             extra={shell.extra}
             selected={current.has(shell.id.key)}
+            menuOpen={menu?.key === shell.id.key}
             renderRow={renderRow}
             onRowClick={onRowClick}
             onActivate={onActivate}

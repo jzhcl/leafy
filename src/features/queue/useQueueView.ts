@@ -11,6 +11,7 @@ interface QueueDisplaySong {
     singer: string
     duration: number
     pic?: PicLike
+    pluginId: string
 }
 
 /**
@@ -27,7 +28,7 @@ export interface QueueRow {
 }
 
 function fromSong(song: leafy.Song): QueueDisplaySong {
-    return { name: song.name, singer: song.singer, duration: song.duration, pic: song.pic }
+    return { name: song.name, singer: song.singer, duration: song.duration, pic: song.pic, pluginId: song.pluginId }
 }
 
 function fromPluginSong(song: leafy.Plugin.Song): QueueDisplaySong {
@@ -36,6 +37,7 @@ function fromPluginSong(song: leafy.Plugin.Song): QueueDisplaySong {
         singer: song.singer,
         duration: song.duration,
         pic: song.pic,
+        pluginId: song.pluginId ?? '',
     }
 }
 

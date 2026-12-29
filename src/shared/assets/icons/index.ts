@@ -31,6 +31,7 @@ import Lock from './lock.svg?react'
 import Loop from './loop.svg?react'
 import MusicNote from './music-note.svg?react'
 import MusicNoteList from './music-note-list.svg?react'
+import More from './more.svg?react'
 import Next from './next.svg?react'
 import PauseFill from './pause-fill.svg?react'
 import Pencil from './pencil.svg?react'
@@ -84,6 +85,7 @@ export const icons = {
     loop: Loop,
     'music-note': MusicNote,
     'music-note-list': MusicNoteList,
+    more: More,
     next: Next,
     'pause-fill': PauseFill,
     pencil: Pencil,

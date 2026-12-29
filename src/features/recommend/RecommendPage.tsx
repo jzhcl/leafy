@@ -382,7 +382,6 @@ function RecommendSection({
             return (
                 <RecommendSongGrid
                     songs={items as leafy.Plugin.RecommendSongItem[]}
-                    resetKey={`${command}:${selected}`}
                     showReason={def.key === 'daily'}
                 />
             )

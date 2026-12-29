@@ -1,23 +1,10 @@
-import { formatDate } from '@shared/format'
+import { formatBadgeCount, formatDate } from '@shared/format'
 
 /** 一天的毫秒数（用于自然日差值；DST 日 23/25h 会由四舍五入吃掉） */
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/**
- * 评论入口徽标文案（图标右上角的数字）：
- *  - < 999：具体数字（含 0）
- *  - 999 ~ 9999：`999+`
- *  - 1w ~ 9.9w：`1w+`
- *  - ≥ 10w：`10w+`
- * 非法值返回空串（不显示徽标）。
- */
-export function formatCommentBadge(count: number): string {
-    if (!Number.isFinite(count) || count < 0) return ''
-    if (count < 999) return String(Math.round(count))
-    if (count < 10_000) return '999+'
-    if (count < 100_000) return '1w+'
-    return '10w+'
-}
+/** 评论入口徽标文案（图标右上角的数字）*/
+export const formatCommentBadge = formatBadgeCount
 
 /** 本地自然日 0 点的时间戳 */
 function startOfLocalDay(ms: number): number {

@@ -25,13 +25,13 @@ import {
     Column,
     DurationColumn,
     IndexColumn,
-    LikeButton,
     PicColumn,
+    QueueActions,
     makeSongRowProps,
 } from '@renderer/features/song/row'
 import { songKey, toQueueRef } from '@renderer/features/song/songKey'
 import { AddToSubMenu, AddToQueueItem } from '@renderer/features/song/songMenu'
-import { addSongsTo, toggleSongLike } from '@renderer/features/song/songActions'
+import { addSongsTo } from '@renderer/features/song/songActions'
 import { getLocalSongsAll } from '@renderer/lib/db'
 import { getAllDownloadRecords, deleteDownloadRecordBySongAndQuality } from '@renderer/lib/db/downloadRecord'
 import { deleteFile, isFileExists, selectFiles, showItemInFolder } from '@renderer/lib/file'
@@ -344,9 +344,6 @@ export function LocalDownloadPage() {
         message[fb.type](fb.text)
     }, [adding])
 
-    const toggleLike = useCallback((song: leafy.Song) => void toggleSongLike(song), [])
-
-
     const openDelete = useCallback((targets: LocalSongFile[]) => {
         setDeleteFileToo(false)
         setPendingDelete(targets)
@@ -485,7 +482,7 @@ export function LocalDownloadPage() {
                     </span>
                 </Column>
                 <ActionsColumn>
-                    <LikeButton row={f.song} isLiked={f.song.isLiked} onToggle={toggleLike} />
+                    <QueueActions entry={toQueueRef(f.song)}/>
                     {missing ? <span className="song-tag song-tag--missing">文件丢失</span> : null}
                     <span className="song-tag song-tag--dl-quality">{qualityLabel(f.quality.type)}</span>
                     {f.quality.size ? <span className="song-tag song-tag--size">{f.quality.size}</span> : null}
@@ -495,7 +492,7 @@ export function LocalDownloadPage() {
             </>
             )
         },
-        [playFileAt, toggleLike, missingPaths],
+        [playFileAt, missingPaths],
     )
 
     const renderMenu = useCallback(

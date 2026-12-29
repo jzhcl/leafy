@@ -237,6 +237,17 @@
     height: 28px;
 }
 
+/* 播放队列数量角标 */
+.control-button .control-queue-badge {
+    position: absolute;
+    top: 0;
+    left: 25px;
+    transform: translateX(-50%);
+    font-size: 9px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
 /* 当前音质：引擎在播那档 / 有歌时按首选算出的档 / 无歌时的全局首选，
    点开是音质面板（面板改的是全局首选音质）。 */
 .control-quality {

@@ -294,3 +294,19 @@ export function formatCount(value?: number): string {
     if (value >= 10_000) return `${(value / 10_000).toFixed(1).replace(/\.0$/, '')}万`
     return String(Math.round(value))
 }
+
+/**
+ * 图标右上角数字徽标的文案：
+ *  - < 999：具体数字（含 0）
+ *  - 999 ~ 9999：`999+`
+ *  - 1w ~ 9.9w：`1w+`
+ *  - ≥ 10w：`10w+`
+ * 非法值返回空串（不显示徽标）。
+ */
+export function formatBadgeCount(count: number): string {
+    if (!Number.isFinite(count) || count < 0) return ''
+    if (count < 999) return String(Math.round(count))
+    if (count < 10_000) return '999+'
+    if (count < 100_000) return '1w+'
+    return '10w+'
+}

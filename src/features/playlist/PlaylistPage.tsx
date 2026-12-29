@@ -24,17 +24,17 @@ import {
     Column,
     DurationColumn,
     IndexColumn,
-    LikeButton,
     LocalBadge,
     PicColumn,
     PluginTag,
+    QueueActions,
     SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
 } from '@renderer/features/song/row'
 import { songKey, toQueueRef } from '@renderer/features/song/songKey'
 import { AddToSubMenu, AddToQueueItem, DownloadItem, PlayItem } from '@renderer/features/song/songMenu'
-import { addSongsTo, applyToSongs, batchFeedback, toggleSongLike } from '@renderer/features/song/songActions'
+import { addSongsTo, applyToSongs, batchFeedback } from '@renderer/features/song/songActions'
 import { message } from '@renderer/lib/message'
 import { downloadSongs } from '@renderer/features/download/downloadService'
 import { getPlaylistSongs, removeSongFromPlaylist, updatePlaylist } from '@renderer/features/playlist/playlistService'
@@ -225,9 +225,6 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
         silentReload,
     })
 
-    // 喜欢开关：列表的 isLiked 变化由 SONG.LIKED / SONG.UNLIKED 订阅统一回写，此处只写库
-    const toggleLike = useCallback((song: leafy.Song) => void toggleSongLike(song), [])
-
     /**
      * 从本歌单移除
      */
@@ -268,14 +265,14 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
                     />
                 </Column>
                 <ActionsColumn>
-                    <LikeButton row={song} isLiked={song.isLiked} onToggle={toggleLike}/>
+                    <QueueActions entry={toQueueRef(song)}/>
                     <PluginTag pluginId={song.pluginId}/>
                 </ActionsColumn>
                 <AlbumColumn album={song.album}/>
                 <DurationColumn duration={song.duration}/>
             </>
         ),
-        [playFromRow, toggleLike],
+        [playFromRow],
     )
 
     /**

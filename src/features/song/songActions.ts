@@ -3,14 +3,13 @@ import { message } from '@renderer/lib/message'
 import { idList, rlog } from '@renderer/lib/log'
 import { addSongToPlaylist } from '@renderer/features/playlist/playlistService'
 import { cleanupSongIfUnreachable } from './songLifecycle'
-import { markSongLike, unmarkSongLike } from './songLike'
+import { markSongLike } from './songLike'
 
 /**
  * 歌曲域的常用 / 批量写操作（列表页与右键菜单共用）。
  *
  *  - `addSongsTo`：批量加入目标歌单（倒序）
  *  - `applyToSongs`：对一批歌逐个执行写操作（串行、失败不中断）
- *  - `toggleSongLike`：切一首歌的喜欢状态
  */
 
 /** 批量操作的回执：全成功给正向文案，部分成功给「已完成 N，M 失败」 */
@@ -154,18 +153,4 @@ export async function applyToSongs<T extends { id: string }>(
         `[song] ${label}：成功 ${done.length} 个${failed > 0 ? `，失败 ${failed} 个` : ''}\nids: ${idList(done)}`,
     )
     return { done, failed }
-}
-
-/**
- * 切换一首歌的喜欢状态（写库 + 同步「我喜欢」歌单）。
- *
- * 失败已在内部提示 → 返回 `null`；成功返回切换后的状态。
- */
-export async function toggleSongLike(song: Pick<leafy.Song, 'id' | 'isLiked'>): Promise<boolean | null> {
-    const r = song.isLiked ? await unmarkSongLike(song.id) : await markSongLike(song.id)
-    if (!isOk(r)) {
-        message.error(`${song.isLiked ? '取消喜欢' : '喜欢'}失败：${r.error}`)
-        return null
-    }
-    return !song.isLiked
 }

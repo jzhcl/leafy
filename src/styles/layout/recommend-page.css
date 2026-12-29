@@ -301,42 +301,13 @@
     flex-shrink: 0;
 }
 
-.recommend-song-duration {
-    flex-shrink: 0;
-    min-width: 32px;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    transition: opacity 0.12s ease;
-}
-
-/* 操作按钮相对整行卡片垂直居中（不跟随右侧槽贴底） */
+/* 右侧操作按钮：两个图标钮常显，替换原时长列 */
 .recommend-song-actions {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    height: 28px;
-    transform: translateY(-50%);
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 2px;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.12s ease;
-}
-
-.recommend-song-card:hover .recommend-song-actions,
-.recommend-song-card:focus-within .recommend-song-actions {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.recommend-song-card:hover .recommend-song-duration,
-.recommend-song-card:hover .recommend-song-reason,
-.recommend-song-card:focus-within .recommend-song-duration,
-.recommend-song-card:focus-within .recommend-song-reason {
-    opacity: 0;
+    flex-shrink: 0;
 }
 
 .recommend-song-action {
@@ -351,7 +322,26 @@
     background: transparent;
     flex-shrink: 0;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: color 0.15s ease;
+}
+
+/* 已入队的「添加到播放队列」按钮（保留占位，与行内按钮同一语义） */
+.recommend-song-action.is-queued {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* 飞行动画的按钮克隆体：脱离原位的固定层，位置由 JS 写成当前按钮的视口矩形 */
+.recommend-fly-ghost {
+    position: fixed;
+    z-index: var(--z-fly, 1200);
+    margin: 0;
+    pointer-events: none;
+    transform-origin: center;
+    transition: none;
+    will-change: transform, opacity;
+    /* 离地后有一点点投影，和原位的平面图标拉开层次 */
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
 }
 
 /* ===== 卡片区（推荐歌单 / 排行榜）：单行 6 张 ===== */

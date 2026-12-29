@@ -583,8 +583,7 @@
     background-color: var(--color-hover-weak);
 }
 
-.recommend-song-singer,
-.recommend-song-duration {
+.recommend-song-singer {
     color: var(--color-text-tertiary);
 }
 
@@ -598,12 +597,7 @@
 }
 
 .recommend-song-action:hover {
-    background-color: var(--color-hover-strong);
     color: var(--color-accent);
-}
-
-.recommend-song-action.is-active {
-    color: var(--color-danger);
 }
 
 .recommend-card {

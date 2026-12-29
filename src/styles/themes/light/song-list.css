@@ -134,21 +134,9 @@
     color: var(--color-accent);
 }
 
-.song-action.is-active {
-    color: var(--color-danger);
-}
-
-/* 喜欢按钮：悬停变红 */
-.song-action--like:hover,
-.song-action--like.is-active,
-.song-action--like.is-active:hover {
-    color: var(--color-like);
-}
-
 .song-tag--plugin {
-    background-color: var(--color-fill);
-    color: var(--color-text-secondary);
-    border: 0.5px solid var(--color-border-strong);
+    background-color: transparent;
+    color: rgb(34, 197, 94);
 }
 
 .song-tag--size {

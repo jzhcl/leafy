@@ -5,6 +5,7 @@ import {
     useMemo,
     useRef,
     useState,
+    useSyncExternalStore,
     type MouseEvent as ReactMouseEvent,
     type ReactNode,
 } from 'react'
@@ -23,16 +24,19 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 /** PointerSensor 选项 */
 const POINTER_SENSOR_OPTIONS: PointerSensorOptions = { activationConstraint: { distance: 5 } }
 import * as CtxMenu from '@radix-ui/react-context-menu'
-import { formatPlayTime } from '@shared/format'
+import { formatBadgeCount, formatPlayTime } from '@shared/format'
 import { ContextMenu } from '@renderer/components/ContextMenu'
 import { Icon } from '@renderer/components/Icon'
 import { Cover } from '@renderer/components/ui/Cover'
 import { Popover } from '@renderer/components/ui/Popover'
+import { RollingNumber } from '@renderer/components/ui/RollingNumber'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
+import { getPendingArrivals, subscribePendingArrivals } from '@renderer/lib/motion'
 import { player } from '@renderer/features/player/player'
 import { addSongToPlaylist } from '@renderer/features/playlist/playlistService'
 import { AddToSubMenu } from '@renderer/features/song/songMenu'
-import { isQueueRef, type QueueEntry } from '@renderer/features/song/songKey'
+import { PluginTag } from '@renderer/features/song/row'
+import { isQueueRef, queueEntryKey, type QueueEntry } from '@renderer/features/song/songKey'
 import { ensureSong } from '@renderer/features/song/songIngest'
 import { markSongLike } from '@renderer/features/song/songLike'
 import { DRAG_REORDER_MAX } from '@renderer/lib/constants'
@@ -149,7 +153,10 @@ function QueueTrackBody({
                 <span className="queue-name ellipsis">
                     {song?.name ?? (missing ? '歌曲已不可用' : '加载中…')}
                 </span>
-                <span className="queue-singer ellipsis">{song?.singer || '未知艺术家'}</span>
+                <span className="queue-sub">
+                    <span className="queue-singer ellipsis">{song?.singer || '未知艺术家'}</span>
+                    {song ? <PluginTag pluginId={song.pluginId}/> : null}
+                </span>
             </span>
 
             <span className="queue-duration">{song ? formatPlayTime(song.duration) : '--:--'}</span>
@@ -201,6 +208,17 @@ export function QueuePanel() {
     const queue = useQueueStore((s) => s.queue) as QueueEntry[]
     const currentIndex = useQueueStore((s) => s.currentIndex)
     const playlists = usePlaylistStore((s) => s.playlists)
+
+    // 角标数量扣掉「还在飞往队列途中」的条目：队列本身立刻更新，角标等飞行落位后才滚
+    const pendingArrivals = useSyncExternalStore(subscribePendingArrivals, getPendingArrivals)
+    const badgeCount = useMemo(() => {
+        if (pendingArrivals.size === 0) return queue.length
+        let count = queue.length
+        for (const entry of queue) {
+            if (pendingArrivals.has(queueEntryKey(entry))) count--
+        }
+        return count
+    }, [queue, pendingArrivals])
 
     const [open, setOpen] = useState(false)
     const [menuIndex, setMenuIndex] = useState(-1)
@@ -455,12 +473,20 @@ export function QueuePanel() {
                     className={`control-button${open ? ' is-active' : ''}`}
                     type="button"
                     title="播放队列"
-                    aria-label="播放队列"
+                    aria-label={queue.length > 0 ? `播放队列，共 ${queue.length} 首` : '播放队列'}
                     aria-haspopup="true"
                     aria-expanded={open}
+                    data-queue-anchor
                     onClick={() => setOpen((v) => !v)}
                 >
                     <Icon name="music-note-list" size={16}/>
+                    {badgeCount > 0 ? (
+                        <RollingNumber
+                            className="control-queue-badge"
+                            value={badgeCount}
+                            format={formatBadgeCount}
+                        />
+                    ) : null}
                 </button>
             }
         >
@@ -492,9 +518,9 @@ export function QueuePanel() {
                             <button
                                 className="queue-clear"
                                 type="button"
-                                title="清空队列"
-                                disabled={queue.length === 0}
-                                onClick={() => player.clearQueue()}
+                                title="清空队列（保留当前歌曲）"
+                                disabled={queue.length <= (currentIndex >= 0 ? 1 : 0)}
+                                onClick={() => player.clearQueueKeepCurrent()}
                             >
                                 <Icon name="trash" size={13}/>
                                 <span>清空</span>

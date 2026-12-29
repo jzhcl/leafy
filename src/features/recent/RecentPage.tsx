@@ -8,11 +8,14 @@ import { useEvent } from '@renderer/hooks/useEvent'
 import { useSongListPlayback, useSongListRemoval, useSongListSync } from '@renderer/hooks/useSongList'
 import { usePlaylistStore, usePlayerStore } from '@renderer/store'
 import {
+    ActionsColumn,
     Column,
     DurationColumn,
     IndexColumn,
     PicColumn,
     AlbumColumn,
+    PluginTag,
+    QueueActions,
     SongTitleCell,
     makeSongRowProps,
     useSongRowClassName,
@@ -171,7 +174,7 @@ export function RecentPage() {
 
     // 行的渲染身份统一用合成键
     const getRowKey = useCallback((song: RecentSong) => songKey(song.pluginId, song.pluginSongId), [])
-    // 需要带上 song-grid--recent：本页是 7 列，缺了它行会退回共用 6 列、与表头错位
+    // 需要带上 song-grid--recent：本页列数与共用表格不同，缺了它行会退回共用列宽、与表头错位
     const rowProps = useMemo(
         () => makeSongRowProps<RecentSong>((s) => `${s.name} - ${s.singer}`, 'song-grid--recent'),
         [],
@@ -226,6 +229,10 @@ export function RecentPage() {
                         supportQualities={song.supportQualities}
                     />
                 </Column>
+                <ActionsColumn>
+                    <QueueActions entry={toQueueRef(song)}/>
+                    <PluginTag pluginId={song.pluginId}/>
+                </ActionsColumn>
                 <AlbumColumn album={song.album}/>
                 <Column className="song-col--played">
                     <span className="song-played-count">{song.playedCount} 次</span>
@@ -322,6 +329,7 @@ export function RecentPage() {
                             <Column className="song-col--index">#</Column>
                             <Column className="song-col--pic"/>
                             <Column className="song-col--title">歌曲</Column>
+                            <Column className="song-col--actions"/>
                             <Column className="song-col--album">专辑</Column>
                             <Column
                                 className="song-col--played is-sortable"

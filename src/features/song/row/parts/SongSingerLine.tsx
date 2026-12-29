@@ -15,6 +15,8 @@ interface SongSingerLineProps {
     meta?: leafy.SongMeta
     /** 库内音质列（老数据 meta.qualityInfo 可能缺失，用它兜底音质标签） */
     supportQualities?: readonly { type: Quality }[]
+    /** 是否显示音质标签（跟随设置）；推荐紧凑卡传 false 不显示 */
+    showQuality?: boolean
     /** 给了才把歌手渲染成可点按钮；不给就是纯文本 */
     onSingerClick?: (name: string) => void
     /** 外层类名；默认 `.song-singers` */
@@ -27,13 +29,14 @@ export function SongSingerLine({
     singer,
     meta,
     supportQualities,
+    showQuality = true,
     onSingerClick,
     className = 'song-singers',
     emptySingerText,
 }: SongSingerLineProps) {
-    const showQuality = useSettingsStore((s) => s.settings['playlist.showQualityTag'])
+    const qualityTagEnabled = useSettingsStore((s) => s.settings['playlist.showQualityTag'])
     const display = describeSingerLine(meta)
-    const quality = showQuality ? topQualityLabel(meta, supportQualities) : undefined
+    const quality = showQuality && qualityTagEnabled ? topQualityLabel(meta, supportQualities) : undefined
 
     // meta.singers 是完整列表；缺省退回整串（不做字符串拆分，`&` 不一定是分隔符）
     const fallback = singer || emptySingerText || ''
