@@ -120,6 +120,12 @@ img.play-bg-img {
     color: var(--color-accent);
 }
 
+.play-button--like:hover:not(:disabled),
+.play-button--like.is-active,
+.play-button--like.is-active:hover:not(:disabled) {
+    color: var(--color-like);
+}
+
 /* 实心播放键的优先级最高 */
 .play-button--play,
 .play-button--play:hover:not(:disabled) {

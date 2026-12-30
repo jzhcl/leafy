@@ -119,6 +119,12 @@ img.play-bg-img {
     color: var(--color-primary);
 }
 
+.play-button--like:hover:not(:disabled),
+.play-button--like.is-active,
+.play-button--like.is-active:hover:not(:disabled) {
+    color: var(--color-like);
+}
+
 /* 主播放键：品牌红底 + 白色图案 */
 .play-button--play {
     background-color: var(--color-brand);

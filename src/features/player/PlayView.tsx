@@ -165,7 +165,7 @@ export function PlayView({ commentsOpen, onToggleComments }: PlayViewProps) {
                         <SongCommentButton song={currentSong} active={commentsOpen} onToggle={onToggleComments}/>
 
                         <button
-                            className={`play-button${isLiked ? ' is-active' : ''}`}
+                            className={`play-button play-button--like${isLiked ? ' is-active' : ''}`}
                             type="button"
                             title={isLiked ? '取消喜欢' : '喜欢'}
                             aria-label={isLiked ? '取消喜欢' : '喜欢'}
