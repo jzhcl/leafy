@@ -61,6 +61,13 @@ pub fn restore_bounds(app: &AppHandle) {
     }
 }
 
+/// 启动后确保主窗可见并置前
+pub fn show_main(app: &AppHandle) {
+    let Ok(window) = main_window(app) else { return };
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 /// 把当前主窗矩形写回表。窗口最小化时 outer_position 不可靠，跳过不落盘。
 pub(crate) fn save_bounds(app: &AppHandle) {
     let Ok(window) = main_window(app) else { return };

@@ -194,6 +194,8 @@ pub fn run() {
             app.manage(AppState { db: Mutex::new(db) });
             // 主窗位置记忆：DB 就绪后、托盘建好前还原
             window::restore_bounds(app.handle());
+            // 重启回来显式显现主窗（见 window::show_main）
+            window::show_main(app.handle());
             tray::init(app.handle())?;
             // 插件推送 → 主窗的 emit 出口
             let push_app = app.handle().clone();
