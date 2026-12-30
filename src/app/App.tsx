@@ -19,6 +19,7 @@ import { Control } from './Control'
 import { Navbar } from './Navbar'
 import { Titlebar } from './Titlebar'
 import { setPathname } from './locationStore'
+import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 
 // 全应用唯一的 useLocation 消费者：收口在返回 null 的叶子组件里。
 // 它自身会在路由变化时重渲染，但返回 null → 不拖累任何子树；
@@ -90,7 +91,8 @@ export function App() {
                     <div className="content">
                         <Outlet/>
                     </div>
-                    <Control/>
+                    {/* 经典界面：底部控制栏（新版界面播放控制已并入标题栏播放坞） */}
+                    {IS_CLASSIC_UI && <Control/>}
                 </div>
             </div>
 

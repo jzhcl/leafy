@@ -1,0 +1,238 @@
+/* ================================================================
+深色主题 · 经典界面配色（html[data-ui='classic']）
+   由改版前（分支机构基点）的 themes/dark/titlebar.css + themes/dark/control.css 转换而来，
+   选择器一律加 html[data-ui='classic'] 前缀；只作用于经典界面。
+   ================================================================ */
+/* ================================================================
+   深色主题 · 标题栏与搜索
+   ================================================================ */
+
+html[data-ui='classic'] .titlebar {
+    background-color: var(--color-chrome);
+}
+
+html[data-ui='classic'] .titlebar-songstatus {
+    color: var(--color-text-primary);
+}
+
+/* 搜索框：无边框，靠比标题栏更亮的底色分层 */
+html[data-ui='classic'] .searchbox {
+    background-color: var(--color-surface-raised);
+    border-color: transparent;
+}
+
+html[data-ui='classic'] .searchbox-input {
+    caret-color: var(--color-primary);
+}
+
+html[data-ui='classic'] .searchbox.is-composing .searchbox-input {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .searchbox-input::placeholder {
+    color: var(--color-text-placeholder);
+}
+
+html[data-ui='classic'] .searchbox-preview-typed {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .searchbox-preview-ghost {
+    color: var(--color-text-secondary);
+}
+
+/* 建议面板：浮层级底色 + 阴影，无边框 */
+html[data-ui='classic'] .searchbox-panel {
+    background-color: var(--color-surface-float);
+    border-color: transparent;
+    box-shadow: var(--shadow-float);
+}
+
+html[data-ui='classic'] .searchbox-group + .searchbox-group {
+    border-top-color: var(--color-divider);
+}
+
+html[data-ui='classic'] .searchbox-group-title {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .searchbox-item.is-active {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+html[data-ui='classic'] .searchbox-item-sub,
+html[data-ui='classic'] .searchbox-item-source {
+    color: var(--color-text-tertiary);
+}
+
+/* ================================================================
+   深色主题 · 底部播放控制栏
+   ================================================================ */
+
+html[data-ui='classic'] .control {
+    background-color: var(--color-chrome);
+}
+
+/* 顶边进度轨同时充当分隔线 */
+html[data-ui='classic'] .control-timeline .slider-track {
+    background-color: var(--color-divider);
+}
+
+/* 没有歌曲时轨道保持分隔线外观 */
+html[data-ui='classic'] .control .control-progress[data-disabled] {
+    opacity: 1;
+}
+
+html[data-ui='classic'] .control-time {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .control-time.is-start {
+    color: var(--color-text-secondary);
+}
+
+html[data-ui='classic'] .control-cover {
+    background-color: var(--color-surface-raised);
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .control-name {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .control-artist,
+html[data-ui='classic'] .control-lyric-text {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .control-quality {
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+html[data-ui='classic'] .control-quality:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-primary);
+}
+
+/* 音质面板：浮层级底色 + 阴影 */
+html[data-ui='classic'] .control-quality-panel {
+    background-color: var(--color-surface-float);
+    border-color: transparent;
+    box-shadow: var(--shadow-float);
+}
+
+html[data-ui='classic'] .control-quality-title {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .control-quality-now-label {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .control-quality-now-value {
+    color: var(--color-primary);
+    font-weight: 500;
+}
+
+html[data-ui='classic'] .control-quality-hint {
+    color: var(--color-text-secondary);
+}
+
+html[data-ui='classic'] .control-quality-option-name {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .control-quality-option {
+    background-color: transparent;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+html[data-ui='classic'] .control-quality-option:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 换档中保持文字色 */
+html[data-ui='classic'] .control-quality-option:disabled {
+    color: inherit;
+}
+
+html[data-ui='classic'] .control-quality-option-check {
+    color: var(--color-primary);
+}
+
+html[data-ui='classic'] .control-quality-option.is-preferred .control-quality-option-name {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .control-quality-option.is-unavailable .control-quality-option-name {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='classic'] .control-quality-option.is-unavailable:hover .control-quality-option-name {
+    color: var(--color-text-secondary);
+}
+
+html[data-ui='classic'] .control-quality-option-spin {
+    color: var(--color-primary);
+    opacity: 0.75;
+}
+
+html[data-ui='classic'] .control-divider {
+    background-color: var(--color-divider);
+}
+
+html[data-ui='classic'] .control-button {
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+html[data-ui='classic'] .control-button:disabled {
+    opacity: 0.4;
+}
+
+html[data-ui='classic'] .control-button:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-primary);
+}
+
+html[data-ui='classic'] .control-button.is-active {
+    color: var(--color-primary);
+}
+
+html[data-ui='classic'] .control-button.is-active:hover:not(:disabled) {
+    color: var(--color-primary);
+}
+
+/* 主播放键：品牌红底 + 白色图案 */
+html[data-ui='classic'] .control-button--play {
+    background-color: var(--color-brand);
+    color: var(--color-on-brand);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(var(--color-brand-rgb), 0.24);
+}
+
+html[data-ui='classic'] .control-button--play:hover:not(:disabled) {
+    background-color: rgb(244, 26, 102);
+    color: var(--color-on-brand);
+}
+
+/* 心形按钮：未喜欢也保持明亮、无底色，悬停变红；喜欢态用红色 */
+html[data-ui='classic'] .control-button--like {
+    color: rgba(242, 242, 244, 0.78);
+}
+
+html[data-ui='classic'] .control-button--like:hover:not(:disabled) {
+    background-color: transparent;
+    color: rgb(255, 71, 87);
+}
+
+html[data-ui='classic'] .control-button--like.is-active,
+html[data-ui='classic'] .control-button--like.is-active:hover:not(:disabled) {
+    color: rgb(255, 71, 87);
+}
+
+html[data-ui='classic'] .control-volume-percent {
+    color: var(--color-text-tertiary);
+}

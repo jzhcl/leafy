@@ -86,7 +86,7 @@ const FLY_EASE = CustomEase.create('queue-landing', '0.4, 0.05, 0.5, 0.95')
 /**
  * 在途「飞向播放队列」的条目 key。
  *
- * 添加点击后条目立即写进队列，但底栏角标
+ * 添加点击后条目立即写进队列，但播放坞角标
  * 要等飞行动画落位后才计入 —— QueuePanel 按「队列条目 - 在途 key」算角标数量。
  * 快照按引用替换，供 useSyncExternalStore 订阅。
  */
@@ -111,7 +111,7 @@ export function subscribePendingArrivals(listener: () => void): () => void {
 
 /**
  * 「添加到播放队列」的飞行动画：
- * 克隆一份按钮从原位脱离 → 沿曲线飘到底栏播放队列按钮 → 缩小淡入按钮。
+ * 克隆一份按钮从原位脱离 → 沿曲线飘到标题栏播放坞的队列按钮 → 缩小淡入按钮。
  *
  * 用 GSAP + MotionPathPlugin：
  *  - 路径经过多个偏离直线的锚点，curviness 自动平滑成弧线（起始向上脱离、中段掠弧、从左上滑入）；

@@ -1,0 +1,755 @@
+/* ================================================================
+   经典界面样式（html[data-ui='classic']）
+   由改版前（分支基点 d8371a6）的 layout/titlebar.css + layout/control.css 转换而来：
+   所有选择器加 html[data-ui='classic'] 前缀，只影响经典界面；新版界面见 titlebar.css / dock.css。
+   已剥离 prefers-reduced-motion 降级（动效开关已移除）。
+   ================================================================ */
+
+/* ===== 经典标题栏 + 搜索区（来自旧 layout/titlebar.css）===== */
+/* ================================================================
+   标题栏几何（titlebar，50px）
+   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/titlebar.css。
+   ================================================================ */
+
+html[data-ui='classic'] .titlebar {
+    position: relative; /* 绝对定位的 .titlebar-center 的包含块 */
+    height: 50px;
+    flex-shrink: 0;
+    gap: 8px;
+    padding: 0 8px;
+}
+
+/* 压在绝对定位的 center 之上：窄窗时中间再宽也盖不住两边按钮；
+   center 出流后一行不再有「被挤开」的力，右侧自己 margin-left: auto 推到右端。 */
+html[data-ui='classic'] .titlebar-left,
+html[data-ui='classic'] .titlebar-right {
+    position: relative;
+    z-index: 2;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+html[data-ui='classic'] .titlebar-right {
+    margin-left: auto;
+}
+
+html[data-ui='classic'] .titlebar-left {
+    /* 8(标题栏 padding) + 6 = 14：32px 折叠钮的图标中心落在 30px，
+       与导航项图标（24px 图标框，中心 30px）同一条竖线 */
+    padding-left: 6px;
+    gap: 8px;
+}
+
+/* macOS：不显示折叠钮 / 品牌 / 程序名，左端直接是前进后退（78px 让开红绿灯） */
+html[data-ui='classic'] .titlebar--mac .titlebar-left {
+    padding-left: 78px;
+}
+
+html[data-ui='classic'] .titlebar-center {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 360px;
+}
+
+/* 折叠钮：几何复用 .icon-button（32×32） */
+html[data-ui='classic'] .titlebar-fold {
+    flex-shrink: 0;
+}
+
+html[data-ui='classic'] .titlebar-fold-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+html[data-ui='classic'] .titlebar-fold-bar {
+    transform-box: fill-box;
+    transform-origin: left center;
+    transition: transform 450ms cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+/* 4 → 1.5：scaleX 0.375 */
+html[data-ui='classic'] .titlebar-fold-icon[data-expanded='false'] .titlebar-fold-bar {
+    transform: scaleX(0.375);
+}
+
+/* 品牌印章：leafy 的 logo，全界面唯一的渐变时刻 */
+html[data-ui='classic'] .titlebar-brand {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    /* SVG 透明区域也要能触发悬停动画 */
+    pointer-events: all;
+    transform-origin: center;
+}
+
+/* 程序名：始终显示，不随导航栏收起隐藏 */
+html[data-ui='classic'] .titlebar-app-name {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* ===== logo 悬停动画 =====
+   镂空 mask 由各动画组自身引用，所以 transform 要加在组上（跟随组的坐标系）；
+   整枚轻微放大 + 内部小幅摇摆 —— 不给各部位单独 scale，否则绕各自中心膨胀会散开。 */
+html[data-ui='classic'] .titlebar-brand .lm-note,
+html[data-ui='classic'] .titlebar-brand .lm-leaf-group {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+@keyframes logo-pop {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.09); }
+    100% { transform: scale(1); }
+}
+
+@keyframes logo-note-tilt {
+    0%   { transform: rotate(0deg); }
+    35%  { transform: rotate(-6deg); }
+    70%  { transform: rotate(3deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes logo-leaf-sway {
+    0%   { transform: rotate(0deg); }
+    40%  { transform: rotate(14deg); }
+    75%  { transform: rotate(-6deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes logo-leaf-sway-alt {
+    0%   { transform: rotate(0deg); }
+    40%  { transform: rotate(-14deg); }
+    75%  { transform: rotate(6deg); }
+    100% { transform: rotate(0deg); }
+}
+
+html[data-ui='classic'] .titlebar-brand:hover { animation: logo-pop 500ms ease-in-out 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-note { animation: logo-note-tilt 660ms ease-in-out 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-leaf-1 { animation: logo-leaf-sway 500ms ease-in-out 0ms 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-leaf-2 { animation: logo-leaf-sway-alt 500ms ease-in-out 40ms 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-leaf-3 { animation: logo-leaf-sway 500ms ease-in-out 80ms 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-leaf-4 { animation: logo-leaf-sway-alt 500ms ease-in-out 120ms 1; }
+html[data-ui='classic'] .titlebar-brand:hover .lm-leaf-5 { animation: logo-leaf-sway 500ms ease-in-out 160ms 1; }
+
+
+
+html[data-ui='classic'] .titlebar-history {
+    gap: 2px;
+}
+
+/* ===== 当前歌曲状态（appearance.titlebar.showSongStatus）=====
+   与搜索框共占中央一格：搜索框空闲时淡入、被唤回时淡出。
+   pointer-events: none 是为了让悬停命中永远落在中央容器上。 */
+html[data-ui='classic'] .titlebar-songstatus {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    opacity: 1;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+}
+
+html[data-ui='classic'] .titlebar-songstatus.is-concealed {
+    opacity: 0;
+}
+
+/* 音柱条：复用通用件 .wave / .wave-bar（几何与关键帧在 components.css）。
+   用 opacity 不用 display —— 柱槽常驻，隐去时文字不跳位。 */
+html[data-ui='classic'] .titlebar-songstatus-spectrum {
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+html[data-ui='classic'] .titlebar-songstatus.is-playing .titlebar-songstatus-spectrum {
+    opacity: 1;
+}
+
+/* 未播放时连动画一起停 */
+html[data-ui='classic'] .titlebar-songstatus:not(.is-playing) .wave-bar {
+    animation-play-state: paused;
+}
+
+html[data-ui='classic'] .titlebar-songstatus-text {
+    max-width: 240px;
+}
+
+/* ===== 搜索框（SearchBox）===== */
+html[data-ui='classic'] .searchbox {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 32px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-style: solid;
+    padding: 0 10px;
+    transition: opacity 0.2s ease;
+}
+
+/* 空闲态让位给歌曲状态 */
+html[data-ui='classic'] .searchbox.is-concealed {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 文字恒由预览层渲染，input 自身只留光标 */
+html[data-ui='classic'] .searchbox-input {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    outline: none;
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    color: transparent;
+    transition: color 0s;
+}
+
+/* left/right 10px 对齐 input 内容区（绝对定位相对父级 padding box） */
+html[data-ui='classic'] .searchbox-preview {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    white-space: pre;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* transform 由组件按 input.scrollLeft 写入 */
+html[data-ui='classic'] .searchbox-preview-inner {
+    flex-shrink: 0;
+}
+
+/* IME 合成期间把文字渲染交还 input */
+html[data-ui='classic'] .searchbox.is-composing .searchbox-preview {
+    display: none;
+}
+
+html[data-ui='classic'] .searchbox-preview-ghost {
+    opacity: 0.55;
+}
+
+/* 高度由组件算成 px 写 inline style */
+html[data-ui='classic'] .searchbox-panel {
+    position: fixed;
+    border-radius: 12px;
+    border-width: 1px;
+    border-style: solid;
+    overflow: hidden;
+    z-index: var(--z-popover);
+    transform-origin: top center;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+html[data-ui='classic'] .searchbox-panel.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+
+
+html[data-ui='classic'] .searchbox-scroll-wrap {
+    height: 100%;
+}
+
+html[data-ui='classic'] .searchbox-scroll {
+    width: 100%;
+    height: 100%;
+}
+
+/* 横向内缩 8px：留出滑块沟槽，也让高亮块不贴边 */
+html[data-ui='classic'] .searchbox-list {
+    padding: 8px;
+}
+
+html[data-ui='classic'] .searchbox-group {
+    padding: 2px 0;
+}
+
+html[data-ui='classic'] .searchbox-group + .searchbox-group {
+    border-top-width: 1px;
+    border-top-style: solid;
+    margin-top: 4px;
+    padding-top: 6px;
+}
+
+html[data-ui='classic'] .searchbox-group-title {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    font-size: 11px;
+    padding: 0 4px;
+    user-select: none;
+}
+
+html[data-ui='classic'] .searchbox-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+}
+
+html[data-ui='classic'] .searchbox-item-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html[data-ui='classic'] .searchbox-item-sub {
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+html[data-ui='classic'] .searchbox-item-source {
+    margin-left: auto;
+    font-size: 11px;
+    flex-shrink: 0;
+    padding-left: 8px;
+}
+
+
+/* ===== 经典底部控制栏（来自旧 layout/control.css）===== */
+/* ================================================================
+   播放控制栏（底部，app-main 内、content 之下，68px）
+   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/control.css。
+   ================================================================ */
+html[data-ui='classic'] .control {
+    position: relative; /* 顶边进度轨（绝对定位）的包含块 */
+    display: grid;
+    grid-template-columns: 1fr auto 1fr; /* 中栏靠两侧等分剩余宽度居中 */
+    align-items: center;
+    gap: 16px;
+    height: 68px;
+    padding: 0 16px;
+    flex-shrink: 0;
+    min-width: 0;
+}
+
+/* ===== 左：封面 + 歌曲信息 + 喜欢 ===== */
+html[data-ui='classic'] .control-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-self: start;
+    width: 100%;
+    max-width: 250px;
+    min-width: 0;
+}
+
+html[data-ui='classic'] .control-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+html[data-ui='classic'] .control-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 切歌封面过渡：两层叠在按钮里，铺满 42×42 */
+html[data-ui='classic'] .control-cover-swap {
+    width: 100%;
+    height: 100%;
+}
+
+html[data-ui='classic'] .control-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+/* line-height 由 .ellipsis 提供 */
+html[data-ui='classic'] .control-name {
+    font-size: 13px;
+}
+
+html[data-ui='classic'] .control-artist {
+    font-size: 11px;
+}
+
+/* ===== 中：歌词预览 + 时间读数 ===== */
+html[data-ui='classic'] .control-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    justify-self: center;
+    max-width: 520px;
+    min-width: 0;
+}
+
+html[data-ui='classic'] .control-lyric {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 16px;
+    overflow: hidden;
+    font-size: 12px;
+}
+
+/* 隐形标尺：撑出容器自然宽度（文字宽度，受上限约束），本身不可见 */
+html[data-ui='classic'] .control-lyric-sizer {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 16px;
+    white-space: nowrap;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* 垂直翻转轮播：两层绝对定位叠在同一行（宽度撑满，保持省略号），旧句上滑淡出、新句从下方顶上 */
+html[data-ui='classic'] .control-lyric-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+html[data-ui='classic'] .control-lyric-layer.is-enter {
+    animation: control-lyric-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+html[data-ui='classic'] .control-lyric-layer.is-leave {
+    animation: control-lyric-out 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes control-lyric-in {
+    from {
+        opacity: 0;
+        transform: translateY(100%);
+    }
+}
+
+@keyframes control-lyric-out {
+    to {
+        opacity: 0;
+        transform: translateY(-100%);
+    }
+}
+
+
+
+/* 读数行：轨道已被提到顶边，这里只剩「02:05 / 04:31」一组紧凑文本 */
+html[data-ui='classic'] .control-timeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+html[data-ui='classic'] .control-time {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 斜杠的间距用 margin 不用空格：content 尾部的空格会被折叠成「01:23 /05:12」 */
+html[data-ui='classic'] .control-time.is-start::after {
+    content: '/';
+    margin: 0 4px;
+}
+
+/* ===== 顶边进度轨 =====
+   轨道兼任底栏的分隔线：10px 命中区里轨道垂直居中，10px 圆点正好不越出底栏。 */
+html[data-ui='classic'] .control .control-progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 10px;
+}
+
+html[data-ui='classic'] .control .control-progress .slider-track {
+    height: 3px;
+    transition: height 0.15s ease;
+}
+
+/* 「容器苏醒」挂在整条底栏而非滑块自身：滑块的命中区只有 10px，自 hover 太窄 */
+html[data-ui='classic'] .control:hover .control-progress .slider-track,
+html[data-ui='classic'] .control .control-progress.is-dragging .slider-track {
+    height: 5px;
+}
+
+html[data-ui='classic'] .control:hover .control-progress .slider-thumb,
+html[data-ui='classic'] .control .control-progress.is-dragging .slider-thumb {
+    opacity: 1;
+}
+
+/* 无歌曲时没有可跳转目标，不该出现 not-allowed 光标 */
+html[data-ui='classic'] .control .control-progress[data-disabled] {
+    cursor: default;
+}
+
+html[data-ui='classic'] .control .slider-range,
+html[data-ui='classic'] .control .slider-fill {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* ===== 右：播放控制与工具 ===== */
+html[data-ui='classic'] .control-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-self: end;
+}
+
+html[data-ui='classic'] .control-button {
+    position: relative; /* 喜欢时的光环 / 粒子（burstHeart）以它为定位包含块 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+html[data-ui='classic'] .control-button:disabled {
+    cursor: not-allowed;
+}
+
+html[data-ui='classic'] .control-button--play {
+    width: 38px;
+    height: 38px;
+}
+
+html[data-ui='classic'] .control-button--like {
+    width: 28px;
+    height: 28px;
+}
+
+/* 播放队列数量角标 */
+html[data-ui='classic'] .control-button .control-queue-badge {
+    position: absolute;
+    top: 0;
+    left: 25px;
+    transform: translateX(-50%);
+    font-size: 9px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+/* 当前音质：引擎在播那档 / 有歌时按首选算出的档 / 无歌时的全局首选，
+   点开是音质面板（面板改的是全局首选音质）。 */
+html[data-ui='classic'] .control-quality {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 9px;
+    border: none;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+/* 音质面板：恒列全部档位；顶部一句「播放音质偏好」说明这里是全局设置 */
+html[data-ui='classic'] .control-quality-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    width: 200px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+}
+
+/* 说明块：标题 +（可选）当前歌曲的差异提示。
+   与选项之间只靠间距分层 —— 不画分割线：内容很少，一条通栏线会把它衬得格外空。 */
+html[data-ui='classic'] .control-quality-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 2px 8px 8px;
+}
+
+html[data-ui='classic'] .control-quality-title {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+/* 事实行：此刻实际在播的档（设置值由下面列表的 ✓ 表达，两者不混在一处） */
+html[data-ui='classic'] .control-quality-now {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+/* 当前歌曲与首选档的差距（只陈述现状，不预测会播成哪一档） */
+html[data-ui='classic'] .control-quality-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+html[data-ui='classic'] .control-quality-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+html[data-ui='classic'] .control-quality-option:disabled {
+    cursor: default;
+}
+
+/* 首选勾的槽位：行尾定宽 14px，每行都占位 —— 名字右边界各行一致，
+   行尾标记（✓ / 转圈）也落在同一格，位置不随内容变化。 */
+html[data-ui='classic'] .control-quality-option-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    flex-shrink: 0;
+}
+
+html[data-ui='classic'] .control-quality-option-name {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 换档中：转圈（进度指示，与右侧的 ✓ 并存，落位即消失） */
+html[data-ui='classic'] .control-quality-option-spin {
+    display: inline-flex;
+    align-items: center;
+    animation: control-quality-spin 0.8s linear infinite;
+}
+
+@keyframes control-quality-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+
+
+html[data-ui='classic'] .control-divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    flex-shrink: 0;
+}
+
+/* ===== 音量按钮的三档图标（叠在同一格，只露一个）===== */
+html[data-ui='classic'] .control-volume-icons {
+    display: grid;
+}
+
+html[data-ui='classic'] .control-volume-icons > .icon {
+    grid-area: 1 / 1;
+}
+
+/* ===== 音量浮层（悬停弹出，滑块 + 百分比读数）===== */
+html[data-ui='classic'] .control-volume-popover .popover-inner {
+    min-width: 0;
+    /* 内边距收进 .control-volume：壳层留 padding 时，「指针进了卡片却没进滑块区」
+       会触发 .control-volume 的 mouseleave → 浮层被无故收掉 */
+    padding: 0;
+}
+
+html[data-ui='classic'] .control-volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 164px;
+    padding: 10px 12px;
+}
+
+/* 百分比读数：等宽数字右对齐，贴在滑块尾端 */
+html[data-ui='classic'] .control-volume-percent {
+    flex-shrink: 0;
+    min-width: 32px;
+    font-size: 11px;
+    line-height: 1;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* ===== 经典导航栏底部设置入口（旧 layout/navbar.css 的 .navbar-footer）===== */
+html[data-ui='classic'] .navbar-footer {
+    position: relative;
+    z-index: 1;
+    gap: 8px;
+    padding: 8px;
+    flex-shrink: 0;
+}
+
+html[data-ui='classic'] .navbar-footer .navbar-item {
+    flex: 1;
+}
+
+/* ===== 经典界面兜底（对应旧 themes/fallback.css 的 .control-divider）===== */
+html[data-ui='classic'] :where(.control-divider) {
+    background-color: rgba(0, 0, 0, 0.14);
+}

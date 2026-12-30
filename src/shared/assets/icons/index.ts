@@ -26,6 +26,7 @@ import Heart from './heart.svg?react'
 import HeartBreak from './heart-break.svg?react'
 import HeartFill from './heart-fill.svg?react'
 import InfoCircle from './info-circle.svg?react'
+import ListUl from './list-ul.svg?react'
 import LocalBadge from './local-badge.svg?react'
 import Lock from './lock.svg?react'
 import Loop from './loop.svg?react'
@@ -33,6 +34,7 @@ import MusicNote from './music-note.svg?react'
 import MusicNoteList from './music-note-list.svg?react'
 import More from './more.svg?react'
 import Next from './next.svg?react'
+import Pause from './pause.svg?react'
 import PauseFill from './pause-fill.svg?react'
 import Pencil from './pencil.svg?react'
 import Play from './play.svg?react'
@@ -43,8 +45,11 @@ import Prev from './prev.svg?react'
 import Random from './random.svg?react'
 import Refresh from './refresh.svg?react'
 import Reload from './reload.svg?react'
+import Search from './search.svg?react'
 import Sidebar from './sidebar.svg?react'
 import Single from './single.svg?react'
+import SkipEnd from './skip-end.svg?react'
+import SkipStart from './skip-start.svg?react'
 import Trash from './trash.svg?react'
 import Unlock from './unlock.svg?react'
 import VolumeDownFill from './volume-down-fill.svg?react'
@@ -80,6 +85,7 @@ export const icons = {
     'heart-break': HeartBreak,
     'heart-fill': HeartFill,
     'info-circle': InfoCircle,
+    'list-ul': ListUl,
     'local-badge': LocalBadge,
     lock: Lock,
     loop: Loop,
@@ -87,6 +93,7 @@ export const icons = {
     'music-note-list': MusicNoteList,
     more: More,
     next: Next,
+    pause: Pause,
     'pause-fill': PauseFill,
     pencil: Pencil,
     play: Play,
@@ -97,8 +104,11 @@ export const icons = {
     random: Random,
     refresh: Refresh,
     reload: Reload,
+    search: Search,
     sidebar: Sidebar,
     single: Single,
+    'skip-end': SkipEnd,
+    'skip-start': SkipStart,
     trash: Trash,
     unlock: Unlock,
     'volume-down-fill': VolumeDownFill,

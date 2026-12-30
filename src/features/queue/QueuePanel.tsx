@@ -32,6 +32,7 @@ import { Popover } from '@renderer/components/ui/Popover'
 import { RollingNumber } from '@renderer/components/ui/RollingNumber'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { getPendingArrivals, subscribePendingArrivals } from '@renderer/lib/motion'
+import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 import { player } from '@renderer/features/player/player'
 import { addSongToPlaylist } from '@renderer/features/playlist/playlistService'
 import { AddToSubMenu } from '@renderer/features/song/songMenu'
@@ -49,7 +50,7 @@ import { useQueueWindow } from './useQueueWindow'
 /**
  * 播放队列浮层。
  *
- * 形态：挂在底栏右侧队列按钮上的 Popover（side=top），无全屏遮罩。
+ * 形态：挂在标题栏播放坞右侧队列按钮上的 Popover（side=bottom），无全屏遮罩。
  *
  * 行的骨架：`[序号/波形/拖动柄] [封面] [歌名 + 歌手] [时长] [移除]`。
  * 左槽常态是序号（当前曲显示波形），悬停时整体让位给拖动柄。
@@ -204,7 +205,7 @@ function QueueTrackImpl(props: TrackProps) {
 const SortableQueueTrack = memo(SortableQueueTrackImpl)
 const QueueTrack = memo(QueueTrackImpl)
 
-export function QueuePanel() {
+export function QueuePanel({ onOpenChange }: { onOpenChange?: (open: boolean) => void } = {}) {
     const queue = useQueueStore((s) => s.queue) as QueueEntry[]
     const currentIndex = useQueueStore((s) => s.currentIndex)
     const playlists = usePlaylistStore((s) => s.playlists)
@@ -221,6 +222,10 @@ export function QueuePanel() {
     }, [queue, pendingArrivals])
 
     const [open, setOpen] = useState(false)
+    // 父级据此在队列面板开着时压住队列径向（避免两条浮层叠在按钮下方）
+    useEffect(() => {
+        onOpenChange?.(open)
+    }, [open, onOpenChange])
     const [menuIndex, setMenuIndex] = useState(-1)
     const anchorRef = useRef<HTMLButtonElement | null>(null)
     const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -461,16 +466,16 @@ export function QueuePanel() {
                 if (!next && menuIndexRef.current >= 0) return
                 setOpen(next)
             }}
-            side="top"
-            align="end"
-            sideOffset={10}
+            side={IS_CLASSIC_UI ? 'top' : 'bottom'}
+            align={IS_CLASSIC_UI ? 'end' : 'center'}
+            sideOffset={IS_CLASSIC_UI ? 10 : 12}
             anchorRef={anchorRef}
             className="queue-popover popover--bare"
             arrow={false}
             anchor={
                 <button
                     ref={anchorRef}
-                    className={`control-button${open ? ' is-active' : ''}`}
+                    className={`${IS_CLASSIC_UI ? 'control-button' : 'dock-button'}${open ? ' is-active' : ''}`}
                     type="button"
                     title="播放队列"
                     aria-label={queue.length > 0 ? `播放队列，共 ${queue.length} 首` : '播放队列'}
@@ -479,10 +484,10 @@ export function QueuePanel() {
                     data-queue-anchor
                     onClick={() => setOpen((v) => !v)}
                 >
-                    <Icon name="music-note-list" size={16}/>
+                    <Icon name={IS_CLASSIC_UI ? 'music-note-list' : 'list-ul'} size={16}/>
                     {badgeCount > 0 ? (
                         <RollingNumber
-                            className="control-queue-badge"
+                            className={IS_CLASSIC_UI ? 'control-queue-badge' : 'dock-queue-badge'}
                             value={badgeCount}
                             format={formatBadgeCount}
                         />

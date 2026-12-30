@@ -1,31 +1,45 @@
+/* ⚠️ 本文件只作用于「新版界面」（html[data-ui='dock']）；经典界面的标题栏样式在 classic.css */
 /* ================================================================
-   标题栏几何（titlebar，50px）
+   标题栏几何（titlebar，54px）
+   左=折叠钮 + 品牌 + 程序名 + 前进后退；中=播放坞（player dock，见 dock.css）；右=窗口控制。
    只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/titlebar.css。
    ================================================================ */
 
-.titlebar {
-    position: relative; /* 绝对定位的 .titlebar-center 的包含块 */
-    height: 50px;
+html[data-ui='dock'] .titlebar {
+    position: relative; /* 播放坞内绝对定位元素的包含块 */
+    /* 标题栏整体抬到内容页之上：播放坞的径向菜单要能悬在内容区上方 */
+    z-index: 20;
+    height: 54px;
     flex-shrink: 0;
     gap: 8px;
     padding: 0 8px;
 }
 
-/* 压在绝对定位的 center 之上：窄窗时中间再宽也盖不住两边按钮；
-   center 出流后一行不再有「被挤开」的力，右侧自己 margin-left: auto 推到右端。 */
-.titlebar-left,
-.titlebar-right {
+/* 中段绝对定位在标题栏正中：脱离文档流后不受左右两组宽度影响，才是真正的窗口居中 */
+html[data-ui='dock'] .titlebar-center {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    height: 100%;
+    /* 播放坞高 42，在 54 的标题栏里上下各留 6px */
+    transform: translateX(-50%);
+    justify-content: center;
+    max-width: calc(100% - 32px);
+}
+
+html[data-ui='dock'] .titlebar-left,
+html[data-ui='dock'] .titlebar-right {
     position: relative;
     z-index: 2;
     gap: 4px;
     flex-shrink: 0;
 }
 
-.titlebar-right {
+html[data-ui='dock'] .titlebar-right {
     margin-left: auto;
 }
 
-.titlebar-left {
+html[data-ui='dock'] .titlebar-left {
     /* 8(标题栏 padding) + 6 = 14：32px 折叠钮的图标中心落在 30px，
        与导航项图标（24px 图标框，中心 30px）同一条竖线 */
     padding-left: 6px;
@@ -33,41 +47,34 @@
 }
 
 /* macOS：不显示折叠钮 / 品牌 / 程序名，左端直接是前进后退（78px 让开红绿灯） */
-.titlebar--mac .titlebar-left {
+html[data-ui='dock'] .titlebar--mac .titlebar-left {
     padding-left: 78px;
 }
 
-.titlebar-center {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 360px;
-}
-
 /* 折叠钮：几何复用 .icon-button（32×32） */
-.titlebar-fold {
+html[data-ui='dock'] .titlebar-fold {
     flex-shrink: 0;
 }
 
-.titlebar-fold-icon {
+html[data-ui='dock'] .titlebar-fold-icon {
     display: block;
     width: 16px;
     height: 16px;
 }
 
-.titlebar-fold-bar {
+html[data-ui='dock'] .titlebar-fold-bar {
     transform-box: fill-box;
     transform-origin: left center;
     transition: transform 450ms cubic-bezier(0.3, 1.2, 0.5, 1);
 }
 
 /* 4 → 1.5：scaleX 0.375 */
-.titlebar-fold-icon[data-expanded='false'] .titlebar-fold-bar {
+html[data-ui='dock'] .titlebar-fold-icon[data-expanded='false'] .titlebar-fold-bar {
     transform: scaleX(0.375);
 }
 
 /* 品牌印章：leafy 的 logo，全界面唯一的渐变时刻 */
-.titlebar-brand {
+html[data-ui='dock'] .titlebar-brand {
     width: 24px;
     height: 24px;
     flex-shrink: 0;
@@ -77,7 +84,7 @@
 }
 
 /* 程序名：始终显示，不随导航栏收起隐藏 */
-.titlebar-app-name {
+html[data-ui='dock'] .titlebar-app-name {
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -86,8 +93,8 @@
 /* ===== logo 悬停动画 =====
    镂空 mask 由各动画组自身引用，所以 transform 要加在组上（跟随组的坐标系）；
    整枚轻微放大 + 内部小幅摇摆 —— 不给各部位单独 scale，否则绕各自中心膨胀会散开。 */
-.titlebar-brand .lm-note,
-.titlebar-brand .lm-leaf-group {
+html[data-ui='dock'] .titlebar-brand .lm-note,
+html[data-ui='dock'] .titlebar-brand .lm-leaf-group {
     transform-box: fill-box;
     transform-origin: center;
 }
@@ -119,209 +126,14 @@
     100% { transform: rotate(0deg); }
 }
 
-.titlebar-brand:hover { animation: logo-pop 500ms ease-in-out 1; }
-.titlebar-brand:hover .lm-note { animation: logo-note-tilt 660ms ease-in-out 1; }
-.titlebar-brand:hover .lm-leaf-1 { animation: logo-leaf-sway 500ms ease-in-out 0ms 1; }
-.titlebar-brand:hover .lm-leaf-2 { animation: logo-leaf-sway-alt 500ms ease-in-out 40ms 1; }
-.titlebar-brand:hover .lm-leaf-3 { animation: logo-leaf-sway 500ms ease-in-out 80ms 1; }
-.titlebar-brand:hover .lm-leaf-4 { animation: logo-leaf-sway-alt 500ms ease-in-out 120ms 1; }
-.titlebar-brand:hover .lm-leaf-5 { animation: logo-leaf-sway 500ms ease-in-out 160ms 1; }
+html[data-ui='dock'] .titlebar-brand:hover { animation: logo-pop 500ms ease-in-out 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-note { animation: logo-note-tilt 660ms ease-in-out 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-leaf-1 { animation: logo-leaf-sway 500ms ease-in-out 0ms 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-leaf-2 { animation: logo-leaf-sway-alt 500ms ease-in-out 40ms 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-leaf-3 { animation: logo-leaf-sway 500ms ease-in-out 80ms 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-leaf-4 { animation: logo-leaf-sway-alt 500ms ease-in-out 120ms 1; }
+html[data-ui='dock'] .titlebar-brand:hover .lm-leaf-5 { animation: logo-leaf-sway 500ms ease-in-out 160ms 1; }
 
-.titlebar-history {
+html[data-ui='dock'] .titlebar-history {
     gap: 2px;
-}
-
-/* ===== 当前歌曲状态（appearance.titlebar.showSongStatus）=====
-   与搜索框共占中央一格：搜索框空闲时淡入、被唤回时淡出。
-   pointer-events: none 是为了让悬停命中永远落在中央容器上。 */
-.titlebar-songstatus {
-    position: absolute;
-    left: 0;
-    right: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 12px;
-    opacity: 1;
-    transition: opacity 0.2s ease;
-    pointer-events: none;
-}
-
-.titlebar-songstatus.is-concealed {
-    opacity: 0;
-}
-
-/* 音柱条：复用通用件 .wave / .wave-bar（几何与关键帧在 components.css）。
-   用 opacity 不用 display —— 柱槽常驻，隐去时文字不跳位。 */
-.titlebar-songstatus-spectrum {
-    flex-shrink: 0;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-}
-
-.titlebar-songstatus.is-playing .titlebar-songstatus-spectrum {
-    opacity: 1;
-}
-
-/* 未播放时连动画一起停 */
-.titlebar-songstatus:not(.is-playing) .wave-bar {
-    animation-play-state: paused;
-}
-
-.titlebar-songstatus-text {
-    max-width: 240px;
-}
-
-/* ===== 搜索框（SearchBox）===== */
-.searchbox {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 32px;
-    border-radius: 10px;
-    border-width: 1px;
-    border-style: solid;
-    padding: 0 10px;
-    transition: opacity 0.2s ease;
-}
-
-/* 空闲态让位给歌曲状态 */
-.searchbox.is-concealed {
-    opacity: 0;
-    pointer-events: none;
-}
-
-/* 文字恒由预览层渲染，input 自身只留光标 */
-.searchbox-input {
-    flex: 1;
-    width: 100%;
-    height: 100%;
-    border: none;
-    background: transparent;
-    outline: none;
-    padding: 0;
-    font: inherit;
-    font-size: 13px;
-    line-height: 1.5;
-    color: transparent;
-    transition: color 0s;
-}
-
-/* left/right 10px 对齐 input 内容区（绝对定位相对父级 padding box） */
-.searchbox-preview {
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    overflow: hidden;
-    pointer-events: none;
-    white-space: pre;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-/* transform 由组件按 input.scrollLeft 写入 */
-.searchbox-preview-inner {
-    flex-shrink: 0;
-}
-
-/* IME 合成期间把文字渲染交还 input */
-.searchbox.is-composing .searchbox-preview {
-    display: none;
-}
-
-.searchbox-preview-ghost {
-    opacity: 0.55;
-}
-
-/* 高度由组件算成 px 写 inline style */
-.searchbox-panel {
-    position: fixed;
-    border-radius: 12px;
-    border-width: 1px;
-    border-style: solid;
-    overflow: hidden;
-    z-index: var(--z-popover);
-    transform-origin: top center;
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-    transition: opacity 160ms ease, transform 160ms ease;
-}
-
-.searchbox-panel.is-open {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-}
-
-.searchbox-scroll-wrap {
-    height: 100%;
-}
-
-.searchbox-scroll {
-    width: 100%;
-    height: 100%;
-}
-
-/* 横向内缩 8px：留出滑块沟槽，也让高亮块不贴边 */
-.searchbox-list {
-    padding: 8px;
-}
-
-.searchbox-group {
-    padding: 2px 0;
-}
-
-.searchbox-group + .searchbox-group {
-    border-top-width: 1px;
-    border-top-style: solid;
-    margin-top: 4px;
-    padding-top: 6px;
-}
-
-.searchbox-group-title {
-    display: flex;
-    align-items: center;
-    height: 24px;
-    font-size: 11px;
-    padding: 0 4px;
-    user-select: none;
-}
-
-.searchbox-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    padding: 0 8px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 13px;
-    line-height: 1.4;
-    user-select: none;
-}
-
-.searchbox-item-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.searchbox-item-sub {
-    font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.searchbox-item-source {
-    margin-left: auto;
-    font-size: 11px;
-    flex-shrink: 0;
-    padding-left: 8px;
 }

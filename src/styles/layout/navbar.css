@@ -172,18 +172,6 @@
     flex-shrink: 0;
 }
 
-.navbar-footer {
-    position: relative;
-    z-index: 1;
-    gap: 8px;
-    padding: 8px;
-    flex-shrink: 0;
-}
-
-.navbar-footer .navbar-item {
-    flex: 1;
-}
-
 /* 行内重命名输入框 */
 /* 就地编辑：框宽跟着文字走 */
 .navbar-edit-input {

@@ -196,13 +196,18 @@ declare namespace leafy {
         'plugin.autoStart': boolean
 
         /**
-         * 搜索框空闲时，标题栏搜索区是否显示当前歌曲状态（与搜索框共占一格、让位显示）。
-         * 悬停搜索区 / 聚焦 / 有输入文字时恢复搜索框。
+         * 界面布局：'dock' 新版（标题栏播放坞），'classic' 经典界面（底部控制栏 + 标题栏搜索区）。
+         * 只在启动时读取一次 —— 切换后需重启应用生效。
+         */
+        'appearance.uiMode': 'dock' | 'classic'
+
+        /**
+         * 经典界面：搜索框空闲时，标题栏搜索区是否显示当前播放的歌曲（与搜索框共占一格）。
          */
         'appearance.titlebar.showSongStatus': boolean
 
         /**
-         * 播放控制栏是否显示歌词预览
+         * 是否预览当前歌词（新版：播放坞下方浮签；经典界面：底部控制栏内一行）。
          */
         'appearance.control.showLyricPreview': boolean
 

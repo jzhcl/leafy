@@ -4,13 +4,14 @@
 
 @import './light/titlebar.css';
 @import './light/navbar.css';
-@import './light/control.css';
+@import './light/dock.css';
 @import './light/components.css';
 @import './light/song-list.css';
 @import './light/content-page.css';
 @import './light/settings.css';
 @import './light/play.css';
 @import './light/settings-page.css';
+@import './classic-light.css';
 
 :root {
     /* ===== 品牌绿（浅亮1）=====

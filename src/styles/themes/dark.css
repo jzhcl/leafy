@@ -5,13 +5,14 @@
 
 @import './dark/titlebar.css';
 @import './dark/navbar.css';
-@import './dark/control.css';
+@import './dark/dock.css';
 @import './dark/components.css';
 @import './dark/song-list.css';
 @import './dark/content-page.css';
 @import './dark/settings.css';
 @import './dark/play.css';
 @import './dark/settings-page.css';
+@import './classic-dark.css';
 
 :root {
     color-scheme: dark;

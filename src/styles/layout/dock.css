@@ -1,0 +1,734 @@
+/* ================================================================
+   标题栏播放坞（player dock）
+   底部播放控制栏并入标题栏：外方内圆（坞上两角 12px 圆角、下两角直角 + 圆形封面 32，macOS Dock 观感：浅白底 + 细描边 + 阴影，见 themes），
+   进度条就是坞的底边（底部 3px 色带铺满整条，下两角不设圆角以免切掉进度条）；坞内只留 喜欢 / 播放 / 播放队列 / 搜索 四个按钮，其余操作收进悬停径向菜单。
+   左侧圆形封面不贴边：内缩留白，与按钮同高。
+   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes 下的 dock.css。
+   ================================================================ */
+
+/* ===== 坞本体 =====
+   宽度随内容收缩（封面 + 歌曲信息 + 四个按钮），不再撑到固定上限 */
+.player-dock {
+    position: relative;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    height: 42px;
+    /* 外方内圆：上两角 12px 圆角、下两角直角（底边进度条整条可见，不被圆角吃掉） */
+    border-radius: 12px 12px 0 0;
+    flex-shrink: 0;
+    transform-origin: center;
+}
+
+/* ===== 进度条 = 坞的底边 =====
+   铺满整个坞、随坞圆角裁切（border-radius: inherit + overflow: hidden），
+   只在底部画 3px 高的色带：底轨 / 可选段（试听窗）/ 已播段；
+   与坞无缝相接，不额外占高度、也不和内容之间留缝。 */
+.dock-underline {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.dock-underline-track,
+.dock-underline-range,
+.dock-underline-progress {
+    position: absolute;
+    bottom: 0;
+    height: 3px;
+    transition: height 0.16s ease;
+}
+
+.dock-underline-track {
+    left: 0;
+    right: 0;
+}
+
+/* 悬停坞 / 拖拽时色带向上加厚 1px（底边不动，仍贴坞底） */
+.player-dock:hover .dock-underline-range,
+.player-dock:hover .dock-underline-progress,
+.player-dock:has(.dock-seek.is-active) .dock-underline-range,
+.player-dock:has(.dock-seek.is-active) .dock-underline-progress {
+    height: 4px;
+}
+
+/* ===== 坞内主行（收起态）=====
+   左侧 48px 留给内缩圆封面（8 左边距 + 32 圆 + 8 间隔）；
+   底部让出 3px 给底边进度色带：内容在剩余 39px 里居中（按钮 y3.5..35.5，色带 y39..42） */
+.dock-row {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    padding: 0 8px 3px 48px;
+}
+
+/* 展开搜索时的级联退场：--i 越小离搜索越近 → 越先退；收起时按 --rev 反向依次回来 */
+.dock-item {
+    flex-shrink: 0;
+    transition:
+        transform 260ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--rev, 0) * 34ms),
+        opacity 180ms ease calc(var(--rev, 0) * 34ms);
+}
+
+.player-dock[data-search-open='true'] .dock-item {
+    transform: translateX(calc(-22px - var(--i, 0) * 7px)) scale(0.72);
+    opacity: 0;
+    transition:
+        transform 260ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 34ms),
+        opacity 180ms ease calc(var(--i, 0) * 34ms);
+}
+
+/* ===== 左：内缩圆形封面（外方内圆：左 8、上 3.5，32px 圆）===== */
+.dock-cover {
+    position: absolute;
+    left: 8px;
+    top: 3.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    cursor: pointer;
+    /* 高于主行：主行按整坞宽铺开（含左侧 padding），压在下面会挡住封面的点击 */
+    z-index: 2;
+}
+
+/* 搜索展开时封面随级联隐去，不再接收点击 */
+.player-dock[data-search-open='true'] .dock-cover {
+    pointer-events: none;
+}
+
+.dock-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 切歌封面过渡：两层叠在按钮里，铺满 32×32 */
+.dock-cover-swap {
+    width: 100%;
+    height: 100%;
+}
+
+.dock-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    /* 吃满坞宽里封面与按钮之间的余量：宽度过渡冲过头时由它吸收，按钮始终贴着右缘 */
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.dock-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 15px;
+    /* 歌名 / 歌手最长就这么宽：再长就省略，坞不会跟着越撑越宽 */
+    max-width: 190px;
+}
+
+.dock-sub {
+    font-size: 10.5px;
+    line-height: 13px;
+    max-width: 190px;
+}
+
+/* 宽度过渡途中坞宽会短时小于信息区自然宽，此时只做几何裁切、
+   不要冒出省略号打断文字（动画结束落回 auto 后恢复常态省略规则） */
+.player-dock.is-sizing .dock-info .ellipsis {
+    text-overflow: clip;
+}
+
+/* 隐形量尺：只量歌名 / 歌手自然宽度（同样受 190px 上限约束），供坞宽过渡算目标宽 */
+.dock-measure {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+/* ===== 歌词预览浮签（开启「播放坞歌词预览」时挂在坞正下方＝内容区顶部）=====
+   不占坞宽：宽度由歌词内容撑开并居中于坞下方，最大宽度受视口约束；
+   每换一句在浮签内垂直翻转轮播（隐形标尺撑宽，轮播层绝对定位叠在同一行）。 */
+.dock-lyric-float {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: min(460px, calc(100vw - 96px));
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 140ms ease;
+}
+
+.dock-lyric-float-sizer {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    visibility: hidden;
+}
+
+.dock-lyric-float-layer {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    text-align: center;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-lyric-float-layer.is-enter {
+    animation: dock-lyric-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.dock-lyric-float-layer.is-leave {
+    animation: dock-lyric-out 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes dock-lyric-in {
+    from {
+        opacity: 0;
+        transform: translateY(100%);
+    }
+}
+
+@keyframes dock-lyric-out {
+    to {
+        opacity: 0;
+        transform: translateY(-100%);
+    }
+}
+
+/* 径向菜单、搜索展开或拖进度时，浮签让位（它们正占着坞下方这片区域） */
+.player-dock:has(.dock-radial[data-open='true']) .dock-lyric-float,
+.player-dock[data-search-open='true'] .dock-lyric-float,
+.player-dock:has(.dock-seek.is-active) .dock-lyric-float {
+    opacity: 0;
+}
+
+/* ===== 坞内常驻按钮 ===== */
+.dock-button {
+    position: relative; /* 喜欢时的光环 / 粒子（burstHeart）以它为定位包含块 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.dock-button:disabled {
+    cursor: not-allowed;
+}
+
+.dock-button--play {
+    width: 32px;
+    height: 32px;
+}
+
+.dock-button--like {
+    width: 30px;
+    height: 30px;
+}
+
+/* ===== 悬停径向菜单 =====
+   触发按钮与子项层同在一个 .dock-radial 里（relative），子项层以按钮中心为原点
+   向下方扇形展开：transform 由 --tx/--ty 给目标位移，弹出用带回弹的曲线并逐个延迟。 */
+.dock-radial {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dock-radial-layer {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    z-index: 900;
+    pointer-events: none;
+}
+
+.dock-radial-slot {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    width: 28px;
+    height: 28px;
+    transform: scale(0.3);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        transform 460ms cubic-bezier(0.34, 1.7, 0.6, 1) var(--out-delay, 0ms),
+        opacity 220ms ease var(--out-delay, 0ms);
+}
+
+.dock-radial[data-open='true'] .dock-radial-slot {
+    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+        transform 460ms cubic-bezier(0.34, 1.7, 0.6, 1) var(--in-delay, 0ms),
+        opacity 220ms ease var(--in-delay, 0ms);
+}
+
+/* 径向子项：与槽位同尺寸的圆形按钮（槽位里的浮层锚点按钮共用这个类） */
+.dock-radial-item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.16s ease;
+}
+
+.dock-radial-item:hover:not(:disabled) {
+    transform: scale(1.08);
+}
+
+.dock-radial-item:disabled {
+    cursor: not-allowed;
+}
+
+/* 音质短标签（标准 / SQ / HQ…）：小字号塞进 28px 圆钮 */
+.dock-radial-text {
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+
+/* 音量子项：平时显示音量图标；悬停时换成百分比数字（带 %），
+   滚轮调音量时由 RollingNumber 滚动变化 */
+/* 选择器带 .dock-radial-item：压过后加载的 .rolling-number { display: inline-block } */
+.dock-radial-item .dock-vol-pct {
+    display: none;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.dock-radial-item:hover .dock-vol-icon {
+    display: none;
+}
+
+.dock-radial-item:hover .dock-vol-pct {
+    display: inline-block;
+}
+
+/* 队列数量角标：挂在坞内队列按钮右下角、落到图标下方（底边外探 3px），
+   3 位数字（如 123 / 999+）也不会与图标重叠，也不碰底边进度色带 */
+.dock-button .dock-queue-badge {
+    position: absolute;
+    bottom: -3px;
+    right: 0;
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* ===== 音质面板（径向子项点开后挂在坞下方）===== */
+.dock-quality-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    width: 200px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+}
+
+/* 说明块：标题 +（可选）当前歌曲的差异提示 */
+.dock-quality-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 2px 8px 8px;
+}
+
+.dock-quality-title {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+/* 事实行：此刻实际在播的档（设置值由下面列表的 ✓ 表达，两者不混在一处） */
+.dock-quality-now {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+/* 当前歌曲与首选档的差距（只陈述现状，不预测会播成哪一档） */
+.dock-quality-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dock-quality-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dock-quality-option:disabled {
+    cursor: default;
+}
+
+/* 首选勾的槽位：行尾定宽 14px，每行都占位 */
+.dock-quality-option-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    flex-shrink: 0;
+}
+
+.dock-quality-option-name {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 换档中：转圈（进度指示，与右侧的 ✓ 并存，落位即消失） */
+.dock-quality-option-spin {
+    display: inline-flex;
+    align-items: center;
+    animation: dock-quality-spin 0.8s linear infinite;
+}
+
+@keyframes dock-quality-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ===== 进度条（坞底边）的拖拽命中带 =====
+   贴坞底：向坞内探 6px（相对 y36..42）、向坞外探 4px；与底边色带同跨（整条坞宽，下两角是直角）；
+   横向映射整曲时长，松手才 seek。 */
+.dock-seek {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 10px;
+    z-index: 4;
+    touch-action: none;
+    cursor: pointer;
+}
+
+.dock-seek[data-disabled] {
+    cursor: default;
+}
+
+/* 搜索展开时整条坞被搜索框接管，底边不再响应进度拖拽 */
+.player-dock[data-search-open='true'] .dock-seek {
+    pointer-events: none;
+}
+
+.dock-seek-thumb {
+    position: absolute;
+    /* 命中带相对 y36..46，底边色带中心 y40.5 → 圆点中心距带顶 4.5px */
+    top: 4.5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+}
+
+.player-dock:hover .dock-seek-thumb,
+.dock-seek.is-active .dock-seek-thumb {
+    opacity: 1;
+}
+
+/* 搜索展开时整条坞由搜索框接管：不进进度悬停态，不留圆点 */
+.player-dock[data-search-open='true'] .dock-seek-thumb {
+    opacity: 0;
+}
+
+/* 时间气泡：悬停 / 拖拽时在坞下方显示 当前 / 总时长 */
+.dock-seek-tip {
+    position: absolute;
+    top: calc(100% + 4px);
+    transform: translateX(-50%);
+    padding: 3px 7px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-style: solid;
+    font-size: 10.5px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+}
+
+/* ===== 展开搜索（DawnUI Expanding Search 结构）=====
+   触发钮是播放坞里的搜索按钮；这一层收起时完全隐去，
+   展开：从右端钮位（32px 圆）向左拉宽到整条坞。 */
+html[data-ui='dock'] .searchbox {
+    position: absolute;
+    top: 3.5px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    z-index: 2;
+    border-radius: inherit;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        right 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 80ms ease 220ms;
+}
+
+html[data-ui='dock'] .searchbox.is-open {
+    top: 0;
+    right: 0;
+    width: var(--dock-w, 100%);
+    height: 100%;
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        right 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 90ms ease;
+}
+
+/* 文字恒由预览层渲染，input 自身只留光标 */
+html[data-ui='dock'] .searchbox-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    outline: none;
+    /* 收起态不给内边距：padding 合计 50px 撑进 32px 的收起圆钮会横向溢出 */
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    color: transparent;
+    transition: color 0s;
+}
+
+html[data-ui='dock'] .searchbox.is-open .searchbox-input {
+    padding: 0 36px 0 14px;
+}
+
+/* left/right 对齐 input 内容区（14px 左内边距 / 右侧 36px 留给关闭钮） */
+html[data-ui='dock'] .searchbox-preview {
+    position: absolute;
+    left: 14px;
+    right: 36px;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    white-space: pre;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* transform 由组件按 input.scrollLeft 写入 */
+html[data-ui='dock'] .searchbox-preview-inner {
+    flex-shrink: 0;
+}
+
+/* IME 合成期间把文字渲染交还 input */
+html[data-ui='dock'] .searchbox.is-composing .searchbox-preview {
+    display: none;
+}
+
+html[data-ui='dock'] .searchbox-preview-ghost {
+    opacity: 0.55;
+}
+
+/* 展开层右侧的关闭钮 */
+html[data-ui='dock'] .searchbox-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: translateY(-50%);
+}
+
+html[data-ui='dock'] .searchbox-toggle-icon {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.4);
+    transition:
+        opacity 180ms ease 80ms,
+        transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html[data-ui='dock'] .searchbox.is-open .searchbox-toggle-icon {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+}
+
+/* 高度由组件算成 px 写 inline style */
+html[data-ui='dock'] .searchbox-panel {
+    position: fixed;
+    border-radius: 12px;
+    border-width: 1px;
+    border-style: solid;
+    overflow: hidden;
+    z-index: var(--z-popover);
+    transform-origin: top center;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+html[data-ui='dock'] .searchbox-panel.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+html[data-ui='dock'] .searchbox-scroll-wrap {
+    height: 100%;
+}
+
+html[data-ui='dock'] .searchbox-scroll {
+    width: 100%;
+    height: 100%;
+}
+
+/* 横向内缩 8px：留出滑块沟槽，也让高亮块不贴边 */
+html[data-ui='dock'] .searchbox-list {
+    padding: 8px;
+}
+
+html[data-ui='dock'] .searchbox-group {
+    padding: 2px 0;
+}
+
+html[data-ui='dock'] .searchbox-group + .searchbox-group {
+    border-top-width: 1px;
+    border-top-style: solid;
+    margin-top: 4px;
+    padding-top: 6px;
+}
+
+html[data-ui='dock'] .searchbox-group-title {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    font-size: 11px;
+    padding: 0 4px;
+    user-select: none;
+}
+
+html[data-ui='dock'] .searchbox-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+}
+
+html[data-ui='dock'] .searchbox-item-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html[data-ui='dock'] .searchbox-item-sub {
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+html[data-ui='dock'] .searchbox-item-source {
+    margin-left: auto;
+    font-size: 11px;
+    flex-shrink: 0;
+    padding-left: 8px;
+}

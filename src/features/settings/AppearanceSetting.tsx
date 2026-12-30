@@ -12,6 +12,7 @@ import { message } from '@renderer/lib/message'
 import { rlog } from '@renderer/lib/log'
 import { isOk } from '@shared/result'
 import { IS_MAC, IS_WINDOWS } from '@renderer/lib/constants'
+import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 
 /** 窗口背景材质取值 */
 type BackgroundMaterial = leafy.MainSetting['window.backgroundMaterial']
@@ -89,6 +90,7 @@ export function AppearanceSetting() {
 
     const current = useSettingsStore((s) => s.settings['theme.current'])
     const builtinScheme = useSettingsStore((s) => s.settings['theme.builtinScheme'])
+    const uiMode = useSettingsStore((s) => s.settings['appearance.uiMode'])
     const showSongStatus = useSettingsStore((s) => s.settings['appearance.titlebar.showSongStatus'])
     const showLyricPreview = useSettingsStore((s) => s.settings['appearance.control.showLyricPreview'])
     const showMenuBarLyric = useSettingsStore((s) => s.settings['appearance.menuBar.showLyric'])
@@ -379,22 +381,50 @@ export function AppearanceSetting() {
                     <h2 className="settings-group-title">显示</h2>
                 </header>
                 <div className="settings-group-body">
-                    <label className="settings-item settings-item--toggle">
+                    <div className="settings-item">
                         <div className="settings-item-label">
-                            <span className="settings-item-name">搜索栏显示歌曲状态</span>
-                            <span className="settings-item-hint">搜索框空闲时，在标题栏搜索区显示当前播放的歌曲；悬停或输入即恢复搜索框</span>
+                            <span className="settings-item-name">界面布局</span>
+                            <span className="settings-item-hint">
+                                新版：标题栏播放坞；经典：底部控制栏 + 标题栏搜索区。切换后需重启应用生效
+                            </span>
                         </div>
                         <div className="settings-item-action">
-                            <Checkbox
-                                checked={showSongStatus}
-                                onChange={(v) => setSetting('appearance.titlebar.showSongStatus', v)}
+                            <Select<'dock' | 'classic'>
+                                value={uiMode}
+                                options={[
+                                    { value: 'dock', label: '新版播放坞' },
+                                    { value: 'classic', label: '经典界面' },
+                                ]}
+                                onChange={(v) => setSetting('appearance.uiMode', v)}
                             />
                         </div>
-                    </label>
+                    </div>
+                    {IS_CLASSIC_UI && (
+                        <label className="settings-item settings-item--toggle">
+                            <div className="settings-item-label">
+                                <span className="settings-item-name">搜索栏显示歌曲状态</span>
+                                <span className="settings-item-hint">
+                                    搜索框空闲时，在标题栏搜索区显示当前播放的歌曲；悬停或输入即恢复搜索框
+                                </span>
+                            </div>
+                            <div className="settings-item-action">
+                                <Checkbox
+                                    checked={showSongStatus}
+                                    onChange={(v) => setSetting('appearance.titlebar.showSongStatus', v)}
+                                />
+                            </div>
+                        </label>
+                    )}
                     <label className="settings-item settings-item--toggle">
                         <div className="settings-item-label">
-                            <span className="settings-item-name">控制栏歌词预览</span>
-                            <span className="settings-item-hint">在底部控制栏显示当前歌词</span>
+                            <span className="settings-item-name">
+                                {IS_CLASSIC_UI ? '控制栏歌词预览' : '播放坞歌词预览'}
+                            </span>
+                            <span className="settings-item-hint">
+                                {IS_CLASSIC_UI
+                                    ? '在底部控制栏显示当前歌词'
+                                    : '在播放坞下方（内容区顶部）悬浮预览当前歌词'}
+                            </span>
                         </div>
                         <div className="settings-item-action">
                             <Checkbox

@@ -7,7 +7,7 @@ import { usePlayerStore } from '@renderer/store'
 import { markSongLike, unmarkSongLike } from './songLike'
 
 /**
- * 当前播放歌曲的「喜欢」状态与切换（底栏与播放页共用）。
+ * 当前播放歌曲的「喜欢」状态与切换（标题栏播放坞与播放页共用）。
  */
 export function useCurrentSongLike(): { isLiked: boolean; toggle: () => void } {
     const isLiked = usePlayerStore((s) => s.currentSong?.isLiked === true)

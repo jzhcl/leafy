@@ -31,9 +31,46 @@
     color: rgba(0, 0, 0, 0.85);
 }
 
-/* 导航栏 / 底栏 / 设置页导航的分割线（没有内容的 div / span / li，形状只由底色给出） */
-:where(.navbar-divider, .control-divider, .settings-nav-divider) {
+/* 导航栏 / 设置页导航的分割线（没有内容的 div / span / li，形状只由底色给出） */
+:where(.navbar-divider, .settings-nav-divider) {
     background-color: rgba(0, 0, 0, 0.14);
+}
+
+/* 径向菜单子项（圆形按钮：没有底色就只剩一个看不见的命中区） */
+:where(.dock-radial-item) {
+    background-color: rgba(255, 255, 255, 0.96);
+    color: rgba(0, 0, 0, 0.78);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+/* 播放坞进度下划线与拖拽圆点 / 时间气泡 */
+:where(.dock-underline-track) {
+    background-color: rgba(0, 0, 0, 0.12);
+}
+
+:where(.dock-underline-range) {
+    background-color: rgba(0, 0, 0, 0.2);
+}
+
+:where(.dock-underline-progress) {
+    background-color: #3a3a3a;
+}
+
+:where(.dock-seek-thumb) {
+    background-color: #3a3a3a;
+}
+
+:where(.dock-seek-tip) {
+    background-color: rgba(255, 255, 255, 0.96);
+    border-color: rgba(0, 0, 0, 0.12);
+    color: rgba(0, 0, 0, 0.7);
+}
+
+/* 歌词预览浮签（悬在内容区顶部，没有底色会和页面文字糊在一起） */
+:where(.dock-lyric-float) {
+    background-color: rgba(255, 255, 255, 0.96);
+    color: rgba(0, 0, 0, 0.75);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
 
 /* 自定义滚动条滑块：平时 opacity: 0，靠 .is-visible 显形；没有底色等于显形也看不见 */

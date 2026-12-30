@@ -1,0 +1,247 @@
+/* ================================================================
+   深色主题 · 标题栏播放坞与展开搜索
+   ================================================================ */
+
+/* 播放坞：比标题栏（rgb 24,24,28）略亮的浮起胶囊 + 1px 内描边 + 悬浮阴影（macOS Dock 观感） */
+.player-dock {
+    background-color: rgb(46, 46, 53);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+        0 1px 2px rgba(0, 0, 0, 0.35),
+        0 6px 16px rgba(0, 0, 0, 0.30);
+}
+
+/* 进度下划线：底轨（区间外）/ 可选段（整曲或试听窗）/ 已播段；未播段尽量淡 */
+.dock-underline-track {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dock-underline-range {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.dock-underline-progress {
+    background-color: var(--color-primary);
+}
+
+.dock-seek-thumb {
+    background-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-chrome);
+}
+
+.dock-seek-tip {
+    background-color: var(--color-surface-float);
+    border-color: transparent;
+    color: var(--color-text-secondary);
+    box-shadow: var(--shadow-float);
+}
+
+.dock-cover {
+    background-color: var(--color-fill);
+    color: var(--color-text-tertiary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.dock-name {
+    color: var(--color-text-primary);
+}
+
+.dock-artist {
+    color: var(--color-text-tertiary);
+}
+
+/* 歌词预览浮签：坞下方的浮层小胶囊，压在内容区顶部 */
+.dock-lyric-float {
+    background-color: var(--color-surface-float);
+    color: var(--color-text-secondary);
+    box-shadow: var(--shadow-card);
+}
+
+.dock-button {
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dock-button:disabled {
+    opacity: 0.4;
+}
+
+.dock-button:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+}
+
+.dock-button.is-active {
+    color: var(--color-primary);
+}
+
+.dock-button.is-active:hover:not(:disabled) {
+    color: var(--color-primary);
+}
+
+/* 播放按钮不再特殊化：与其它坞内按钮共用 .dock-button 的配色与悬停态 */
+
+/* 心形按钮：未喜欢也保持明亮、无底色，悬停变红；喜欢态用红色 */
+.dock-button--like {
+    color: rgba(242, 242, 244, 0.78);
+}
+
+.dock-button--like:hover:not(:disabled) {
+    background-color: transparent;
+    color: rgb(255, 71, 87);
+}
+
+.dock-button--like.is-active,
+.dock-button--like.is-active:hover:not(:disabled) {
+    color: rgb(255, 71, 87);
+}
+
+/* ===== 径向子项：浮层级圆钮 ===== */
+.dock-radial-item {
+    background-color: var(--color-surface-float);
+    color: var(--color-text-secondary);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 14px rgba(0, 0, 0, 0.45);
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.16s ease;
+}
+
+.dock-radial-item:hover:not(:disabled) {
+    background-color: var(--color-surface-float-hover);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.dock-radial-item.is-active {
+    color: var(--color-primary);
+}
+
+.dock-radial-item:disabled {
+    opacity: 0.4;
+}
+
+.dock-radial-text {
+    color: inherit;
+}
+
+/* 音质面板：浮层级底色 + 阴影 */
+.dock-quality-panel {
+    background-color: var(--color-surface-float);
+    border-color: transparent;
+    box-shadow: var(--shadow-float);
+}
+
+.dock-quality-title {
+    color: var(--color-text-primary);
+}
+
+.dock-quality-now-label {
+    color: var(--color-text-tertiary);
+}
+
+.dock-quality-now-value {
+    color: var(--color-primary);
+    font-weight: 500;
+}
+
+.dock-quality-hint {
+    color: var(--color-text-secondary);
+}
+
+.dock-quality-option-name {
+    color: var(--color-text-primary);
+}
+
+.dock-quality-option {
+    background-color: transparent;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.dock-quality-option:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 换档中保持文字色 */
+.dock-quality-option:disabled {
+    color: inherit;
+}
+
+.dock-quality-option-check {
+    color: var(--color-primary);
+}
+
+.dock-quality-option.is-preferred .dock-quality-option-name {
+    color: var(--color-text-primary);
+}
+
+.dock-quality-option.is-unavailable .dock-quality-option-name {
+    color: var(--color-text-tertiary);
+}
+
+.dock-quality-option.is-unavailable:hover .dock-quality-option-name {
+    color: var(--color-text-secondary);
+}
+
+.dock-quality-option-spin {
+    color: var(--color-primary);
+    opacity: 0.75;
+}
+
+/* ===== 展开搜索 ===== */
+
+/* 展开后的搜索层背景透明：只留坞的进度下划线与输入内容 */
+html[data-ui='dock'] .searchbox,
+html[data-ui='dock'] .searchbox.is-open {
+    background-color: transparent;
+}
+
+html[data-ui='dock'] .searchbox-input {
+    caret-color: var(--color-primary);
+}
+
+html[data-ui='dock'] .searchbox.is-composing .searchbox-input {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='dock'] .searchbox-input::placeholder {
+    color: var(--color-text-placeholder);
+}
+
+html[data-ui='dock'] .searchbox-preview-typed {
+    color: var(--color-text-primary);
+}
+
+html[data-ui='dock'] .searchbox-preview-ghost {
+    color: var(--color-text-secondary);
+}
+
+html[data-ui='dock'] .searchbox-toggle {
+    color: var(--color-text-secondary);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+html[data-ui='dock'] .searchbox-toggle:hover {
+    color: var(--color-text-primary);
+}
+
+/* 建议面板：浮层级底色 + 阴影，无边框 */
+html[data-ui='dock'] .searchbox-panel {
+    background-color: var(--color-surface-float);
+    border-color: transparent;
+    box-shadow: var(--shadow-float);
+}
+
+html[data-ui='dock'] .searchbox-group + .searchbox-group {
+    border-top-color: var(--color-divider);
+}
+
+html[data-ui='dock'] .searchbox-group-title {
+    color: var(--color-text-tertiary);
+}
+
+html[data-ui='dock'] .searchbox-item.is-active {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+html[data-ui='dock'] .searchbox-item-sub,
+html[data-ui='dock'] .searchbox-item-source {
+    color: var(--color-text-tertiary);
+}

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import { useRouteNavigation } from '@renderer/hooks/useRouteNavigation'
 import { useWindowControls } from '@renderer/hooks/useWindowControls'
 import { Icon } from '@renderer/components/Icon'
-import { SearchBox } from '@renderer/app/components/SearchBox'
-import { usePlayerStore, useIsPlaying, useSettingsStore } from '@renderer/store'
+import { useSettingsStore } from '@renderer/store'
 import { invoke } from '@renderer/lib/ipc'
 import { NAVBAR_EXPAND_THRESHOLD } from '@renderer/lib/constants'
 import LogoMark from '@assets/logo-mark.svg?react'
+import { PlayerDock } from './PlayerDock'
+import { ClassicTitlebarCenter } from './ClassicTitlebarCenter'
+import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 
 // 路由前进/后退按钮
 function HistoryButtons() {
@@ -35,15 +37,12 @@ function HistoryButtons() {
     )
 }
 
-// 标题栏：左=折叠钮 + 品牌 + 程序名 + 路由前进后退，中=搜索区（与歌曲状态共占一格），右=窗口控制
+// 标题栏：左=折叠钮 + 品牌 + 程序名 + 路由前进后退，中=播放坞（含搜索），右=窗口控制
 // macOS 左段只留前进后退（红绿灯占位靠 CSS 的 padding 让开）。
 export function Titlebar() {
     const { minimize, close } = useWindowControls()
     // macOS 用原生红绿灯
     const isMac = window.env.platform === 'darwin'
-    const showSongStatus = useSettingsStore((s) => s.settings['appearance.titlebar.showSongStatus'])
-    const currentSong = usePlayerStore((s) => s.currentSong)
-    const isPlaying = useIsPlaying()
 
     const expanded = useSettingsStore((s) => s.settings['ui.navbarExpanded'])
     const setSetting = useSettingsStore((s) => s.setSetting)
@@ -70,40 +69,6 @@ export function Titlebar() {
             setSetting('ui.navbarExpanded', next)
         }
     }, [expanded, setSetting])
-
-    // 当前歌曲状态文本：无歌时给一句占位，不空行
-    const songStatusText = currentSong
-        ? currentSong.singer
-            ? `${currentSong.name} - ${currentSong.singer}`
-            : currentSong.name
-        : '未播放歌曲'
-
-    // ---- 搜索区悬停唤起----
-    // 设置项开启时，搜索框空闲态把位置让给歌曲状态；指针悬停搜索区 200ms 后把搜索框唤回，
-    // 指针离开即收回（聚焦 / 有文字时搜索框自己撑着，不靠悬停）。
-    const [searchHovered, setSearchHovered] = useState(false)
-    const hoverTimerRef = useRef<number | null>(null)
-    useEffect(
-        () => () => {
-            if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current)
-        },
-        [],
-    )
-    const handleSearchAreaEnter = useCallback(() => {
-        if (!showSongStatus) return
-        if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current)
-        hoverTimerRef.current = window.setTimeout(() => setSearchHovered(true), 200)
-    }, [showSongStatus])
-    const handleSearchAreaLeave = useCallback(() => {
-        if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current)
-        hoverTimerRef.current = null
-        setSearchHovered(false)
-    }, [])
-
-    // 搜索框空闲态（由 SearchBox 上报）：空闲且未被悬停唤起 → 歌曲状态可见，两层同步淡入淡出
-    const [searchIdle, setSearchIdle] = useState(true)
-    const handleIdleChange = useCallback((idle: boolean) => setSearchIdle(idle), [])
-    const statusVisible = showSongStatus && searchIdle && !searchHovered
 
     return (
         <div className={'titlebar draggable h-center' + (isMac ? ' titlebar--mac' : '')}>
@@ -133,33 +98,14 @@ export function Titlebar() {
                 <HistoryButtons />
             </div>
 
-            <div
-                className="titlebar-center h-center"
-                onMouseEnter={handleSearchAreaEnter}
-                onMouseLeave={handleSearchAreaLeave}
-            >
-                {/* 歌曲状态与搜索框共占中央同一格：搜索框淡出时它淡入。
-                    绝对定位不参与宽度计算 —— 中央槽宽度恒由搜索框决定。 */}
-                <span
-                    className={
-                        'titlebar-songstatus' +
-                        (statusVisible ? '' : ' is-concealed') +
-                        (isPlaying ? ' is-playing' : '')
-                    }
-                    title={songStatusText}
-                >
-                    {/* 音柱条：播放时跳动、未播放时隐藏。柱槽常驻 ——
-                        隐去时文字不跳位；柱色走主题主色（.wave-bar 通用件）。 */}
-                    <span className="titlebar-songstatus-spectrum wave" aria-hidden="true">
-                        <span className="wave-bar"/>
-                        <span className="wave-bar"/>
-                        <span className="wave-bar"/>
-                        <span className="wave-bar"/>
-                    </span>
-                    <span className="titlebar-songstatus-text ellipsis">{songStatusText}</span>
-                </span>
-                <SearchBox concealed={showSongStatus && !searchHovered} onIdleChange={handleIdleChange} />
-            </div>
+            {/* 中央：新版 = 播放坞（播放控制 + 歌曲信息 + 搜索）；经典界面 = 旧搜索区 + 歌曲状态 */}
+            {IS_CLASSIC_UI ? (
+                <ClassicTitlebarCenter/>
+            ) : (
+                <div className="titlebar-center h-center">
+                    <PlayerDock/>
+                </div>
+            )}
 
             {!isMac && (
                 <div className="titlebar-right h-center">

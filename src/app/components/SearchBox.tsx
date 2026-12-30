@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Icon } from '@renderer/components/Icon'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import {
@@ -22,15 +23,14 @@ const SCROLL_EDGE_PAD = 6
 
 export interface SearchBoxProps {
     /**
-     * 设置项开启且搜索区未被悬停唤起 → true：空闲态（无文字、未聚焦）整体淡出，
-     * 把位置让给标题栏的歌曲状态。聚焦 / 有文字时它自己回来。
+     * 展开态由父级（播放坞）持有：收起时这一层完全隐去（触发钮是播放坞里常驻的搜索按钮），
+     * 展开后从右端钮位向左铺满整条播放坞、变成搜索输入框。
      */
-    concealed?: boolean
-    /** 空闲态变化通知：父级据此同步歌曲状态层的显隐 */
-    onIdleChange?: (idle: boolean) => void
+    expanded: boolean
+    onExpandedChange: (expanded: boolean) => void
 }
 
-export const SearchBox = React.memo(function SearchBox({ concealed = false, onIdleChange }: SearchBoxProps) {
+export const SearchBox = React.memo(function SearchBox({ expanded, onExpandedChange }: SearchBoxProps) {
     const navigateTo = useNavigateTo()
     const rootRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -52,10 +52,10 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
     const [open, setOpen] = useState(false)
     const [focused, setFocused] = useState(false)
     /**
-     * 本轮聚焦里「用户是否动过搜索框」（鼠标按下 / 键盘输入）—— 建议面板只在它为真时才弹。
+     * 本轮展开里「用户是否动过搜索框」（鼠标按下 / 键盘输入）—— 建议面板只在它为真时才弹。
      *
      * 另：鼠标按在输入框上但已经聚焦时不会产生 focus 事件 → 只有 mousedown 能覆盖
-     * 「按 Escape 收起后想再点开」这种情形，所以意图来源必须落在 mousedown 上。
+     * 「按 Escape 收起面板后想再点开」这种情形，所以意图来源必须落在 mousedown 上。
      */
     const [userActive, setUserActive] = useState(false)
     // IME 合成中：此时把文字渲染交还给 input 自己（保留候选下划线），预览层让位
@@ -80,12 +80,27 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
     // 扁平索引（组标题不可选中，导航只在项之间）
     const flat = useMemo(() => groups.flatMap((g) => g.items), [groups])
 
-    // 空闲态：无输入文字、未聚焦、本轮无用户操作。设置项开启且搜索区未被悬停唤起时
-    // 整体淡出，位置让给标题栏的歌曲状态。
-    const idle = !value && !focused && !userActive
+    /**
+     * 展开 / 收起的状态清理。
+     *  - 展开：标记本轮用户意图并聚焦输入框（焦点一到就会去拉热搜/建议）。
+     *  - 收起（点击叉号、Esc、外部点击、执行搜索后）：作废在途请求、清空输入，
+     *    像 DawnUI 的展开搜索一样，再展开就是一张白纸。
+     */
     useEffect(() => {
-        onIdleChange?.(idle)
-    }, [idle, onIdleChange])
+        if (expanded) {
+            setUserActive(true)
+            const raf = requestAnimationFrame(() => {
+                inputRef.current?.focus()
+            })
+            return () => cancelAnimationFrame(raf)
+        }
+        reqRef.current++
+        setOpen(false)
+        setUserActive(false)
+        setActiveIndex(-1)
+        setValue('')
+        inputRef.current?.blur()
+    }, [expanded])
 
     /**
      * 匹配预览（ghost 后缀）：光标在末尾 + 该项以输入为前缀 → 显示剩余后缀为幽灵文字。
@@ -100,8 +115,8 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
         return s.text.slice(value.length)
     }, [open, cursorAtEnd, composing, activeIndex, flat, value])
 
-    // 以「搜索框容器」而非 input 为基准定位：border 挂在容器上、容器还有左右 padding，
-    // 用 input 的 rect 会让面板窄 22px 并整体右移，导致左右两侧都对不齐。
+    // 以「搜索框容器」而非 input 为基准定位：容器就是展开后的整条搜索框，
+    // 用 input 的 rect 会因左右 padding 让面板整体偏移、并且比胶囊窄。
     const reposition = useCallback(() => {
         const el = rootRef.current
         if (!el) return
@@ -184,13 +199,14 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
     }, [groups])
 
     /**
-     * 打开时定位 + 监听滚动/缩放。
+     * 打开时定位 + 监听滚动/缩放/展开动画中的宽度变化。
      * scroll 事件不冒泡，故必须用 capture 才能感知祖先容器的滚动；但 capture 会把
      * 「文档里任意元素的滚动」都收进来——包括面板自己的建议列表滚动、以及键盘导航
      * 把高亮项滚入可视区所产生的滚动，于是一滚就把面板关掉了。
      * 关闭的本意只是「锚点（搜索框）被祖先滚动带走 → 面板脱锚错位」，因此这里两道过滤：
      * ① 面板内部的滚动与锚点无关，直接忽略；
      * ② 滚动源必须是搜索框的祖先（含 document），否则也不影响定位。
+     * 搜索框本身在展开时有宽度过渡，ResizeObserver 负责在动画每一帧把面板重新对齐。
      */
     useLayoutEffect(() => {
         if (!open) return
@@ -204,23 +220,30 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
         }
         window.addEventListener('scroll', onScroll, true)
         window.addEventListener('resize', reposition)
+        const anchor = rootRef.current
+        let ro: ResizeObserver | null = null
+        if (anchor) {
+            ro = new ResizeObserver(reposition)
+            ro.observe(anchor)
+        }
         return () => {
             window.removeEventListener('scroll', onScroll, true)
             window.removeEventListener('resize', reposition)
+            ro?.disconnect()
         }
     }, [open, reposition])
 
-    // 外部点击关闭
+    // 外部点击：收起整条搜索（面板随之关闭）。点面板内部不算外部。
     useEffect(() => {
-        if (!open) return
+        if (!expanded) return
         const onDown = (e: MouseEvent) => {
             const t = e.target as Node
             if (rootRef.current?.contains(t) || panelRef.current?.contains(t)) return
-            setOpen(false)
+            onExpandedChange(false)
         }
         document.addEventListener('mousedown', onDown)
         return () => document.removeEventListener('mousedown', onDown)
-    }, [open])
+    }, [expanded, onExpandedChange])
 
     /** 键盘导航时把高亮项滚入可视区（面板有最大高度，条目可能溢出） */
     useEffect(() => {
@@ -273,6 +296,11 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
         return true
     }, [ghostSuffix, value])
 
+    /** 展开层右侧的叉号：收起搜索框（展开由播放坞里的搜索按钮点击触发） */
+    const handleClose = useCallback(() => {
+        onExpandedChange(false)
+    }, [onExpandedChange])
+
     /**
      * 执行搜索。
      *
@@ -283,6 +311,7 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
      * （Windows 的输入法上屏更慢，更容易撞上这个窗口）。
      * `reqRef` 递增会让旧响应的 `seq` 对不上而丢弃；`setUserActive(false)` 则顺带
      * 让取数 effect 提前退出（连残留在途的去抖定时器一起清掉）。
+     * 跳转后收起整条搜索（输入清空、输入框失焦，由 expanded 的清理 effect 统一做）。
      */
     const runSearch = useCallback(
         (text: string) => {
@@ -292,17 +321,14 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
             setOpen(false)
             setUserActive(false)
             navigateTo(`/search?q=${encodeURIComponent(q)}`)
-            // 执行搜索后让输入框失焦
-            inputRef.current?.blur()
+            onExpandedChange(false)
         },
-        [navigateTo],
+        [navigateTo, onExpandedChange],
     )
 
     /**
-     * 选中建议项：收起面板、失焦，然后按该项自带的 path 跳转。
-     * 跳转前对输入框的处理按来源而异：
-     *  - 插件项 = 去执行这条搜索 → 填入词条，搜索框保留「搜的是什么」
-     *  - 本地项 = 去「这首歌在哪」的页面（歌单/本地/最近播放）→ 清空输入框
+     * 选中建议项：收起面板、跳转，然后按该项自带的 path 走。
+     * 两种来源都收起搜索并清空输入（歌曲在哪由跳转后的页面承接）。
      */
     const selectSuggestion = useCallback(
         (s: SearchSuggestion) => {
@@ -310,11 +336,10 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
             reqRef.current++
             setOpen(false)
             setUserActive(false)
-            setValue(s.source === 'local' ? '' : s.text)
-            inputRef.current?.blur()
+            onExpandedChange(false)
             navigateTo(s.path)
         },
-        [navigateTo],
+        [navigateTo, onExpandedChange],
     )
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -365,11 +390,11 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
             }
             case 'Escape': {
                 e.preventDefault()
-                // 收起时同样作废在途请求：否则刚 Esc 掉的面板会在响应到达时自己弹回来
+                // 收起整条搜索；作废在途请求，否则刚收起的面板会在响应到达时自己弹回来
                 reqRef.current++
                 setOpen(false)
-                // 明确表示「不要面板」：本轮聚焦里不再自动弹，只能靠再点一下 / 再输一个字叫回来
                 setUserActive(false)
+                onExpandedChange(false)
                 break
             }
         }
@@ -378,7 +403,8 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
     return (
         <div
             ref={rootRef}
-            className={`searchbox no-draggable${concealed && idle ? ' is-concealed' : ''}${composing ? ' is-composing' : ''}`}
+            className={`searchbox no-draggable${expanded ? ' is-open' : ''}${composing ? ' is-composing' : ''}`}
+            inert={!expanded}
         >
             <input
                 ref={inputRef}
@@ -388,6 +414,7 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
                 placeholder="搜索歌曲、歌手、专辑"
                 autoComplete="off"
                 spellCheck={false}
+                tabIndex={expanded ? 0 : -1}
                 role="combobox"
                 aria-label="搜索歌曲、歌手、专辑"
                 aria-expanded={open}
@@ -435,6 +462,20 @@ export const SearchBox = React.memo(function SearchBox({ concealed = false, onId
                     <span className="searchbox-preview-ghost">{ghostSuffix}</span>
                 </span>
             </span>
+
+            {/* 展开层右侧的关闭钮（旋转淡入） */}
+            <button
+                type="button"
+                className="searchbox-toggle"
+                title="关闭搜索"
+                aria-label="关闭搜索"
+                tabIndex={expanded ? 0 : -1}
+                onClick={handleClose}
+            >
+                <span className="searchbox-toggle-icon">
+                    <Icon name="x" size={13}/>
+                </span>
+            </button>
 
             {mounted &&
                 createPortal(

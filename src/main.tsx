@@ -11,6 +11,7 @@ import './styles/icon.css'
 import { useSettingsStore, initPathSettings, ensurePathDirs } from '@renderer/store/settingsStore'
 import { useUpdateStore } from '@renderer/store/updateStore'
 import { initTheme } from '@renderer/hooks/useTheme'
+import { applyUiModeAttr, UI_MODE } from '@renderer/lib/uiMode'
 import { createPlaylist, trimSongPlayedStats } from '@renderer/lib/db'
 import { LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME } from '@renderer/lib/constants'
 import { loadAllPlaylists } from '@renderer/features/playlist/playlistService'
@@ -105,7 +106,7 @@ async function initBeforeUi(): Promise<void> {
     await step('初始化路径设置', initPathSettings)
     // 确保三个路径目录存在（幂等，每次启动都做）。
     await step('准备程序目录', ensurePathDirs)
-    // 恢复上次退出时的当前曲（只立为当前曲，不自动播放）—— 底栏首帧就要显示它。
+    // 恢复上次退出时的当前曲（只立为当前曲，不自动播放）—— 标题栏播放坞首帧就要显示它。
     await step('恢复当前歌曲', restorePlayback, (song) =>
         song ? `${song.name}-${song.singer}(${song.album ?? '未知专辑'})` : '（无）',
     )
@@ -160,6 +161,10 @@ async function startUpdateCheck(): Promise<void> {
 async function boot(): Promise<void> {
     const t0 = performance.now()
     rlog.info(`[startup] 主窗口启动（${import.meta.env.PROD ? 'prod' : 'dev'}）`)
+
+    // 界面模式（新版播放坞 / 经典界面）：启动时读一次写进 <html data-ui>，两套 CSS 按它分作用域；改设置需重启生效
+    applyUiModeAttr()
+    rlog.info(`[startup] 界面模式 ${UI_MODE}`)
 
     // 首屏前同步应用当前主题（内置浅/深 或 自定义），避免无主题 CSS 的闪白。
     // 它必须在 `render()` 之前、且必须能同步完成（依赖 settingsStore 的同步水合）。
