@@ -2,7 +2,7 @@
   "name": "leafy",
   "productName": "leafy",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "description": "精简、可扩展的音乐播放器",
   "scripts": {
