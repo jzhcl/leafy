@@ -13,17 +13,17 @@ export interface CommentCapability {
 }
 
 /**
- * 当前歌曲所属插件具备哪些评论能力（订阅插件清单与有效链，随 host:snapshot 推送变化）。
+ * 当前歌曲所属插件具备哪些评论能力（订阅插件能力索引，随 host:snapshot 推送变化）。
  *
- * installed / chains 初始为空、由插件进程推送填充，所以必须从 store 订阅而不是加载模块时读一次；
- * 有效能力以宿主算好的链快照为准（含他人增强、排除被禁用目标）。
+ * capabilities 初始为空、由插件进程推送填充，所以必须从 store 订阅而不是加载模块时读一次；
+ * 能力索引由宿主按 canServeCommand 算好，含他人增强、排除被禁用与全关的能力。
  */
 export function useCommentCapability(pluginId: string | undefined): CommentCapability {
-    const panel = usePluginStore((s) => pluginSupportsComment(s.chains, pluginId, 'getSongComments'))
-    const count = usePluginStore((s) => pluginSupportsComment(s.chains, pluginId, 'getSongCommentCount'))
-    const hot = usePluginStore((s) => pluginSupportsComment(s.chains, pluginId, 'getSongHotComments'))
+    const panel = usePluginStore((s) => pluginSupportsComment(s.capabilities, pluginId, 'getSongComments'))
+    const count = usePluginStore((s) => pluginSupportsComment(s.capabilities, pluginId, 'getSongCommentCount'))
+    const hot = usePluginStore((s) => pluginSupportsComment(s.capabilities, pluginId, 'getSongHotComments'))
     const recentHot = usePluginStore((s) =>
-        pluginSupportsComment(s.chains, pluginId, 'getSongRecentHotComments'),
+        pluginSupportsComment(s.capabilities, pluginId, 'getSongRecentHotComments'),
     )
     return { panel, count, hot, recentHot }
 }

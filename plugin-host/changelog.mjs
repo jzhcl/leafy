@@ -17,9 +17,26 @@
  * 三态：ok（解析出至少一个版本块）/ empty（文件不存在，或解析不出版本块）/
  * unavailable（网络失败、超时、超出体积上限）。
  */
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { readDocFile } from './docFile.mjs'
 
 const CHANGELOG_FILE = 'CHANGELOG.md'
+
+/**
+ * 插件包内 CHANGELOG.md 中某版本的发布日期（YYYY-MM-DD）。
+ * 安装 / 更新时调用；文件缺失、解析失败或没有该版本都返回 null。
+ */
+export async function localVersionPublishedAt(dirPath, version) {
+    if (!dirPath) return null
+    try {
+        const text = await readFile(join(dirPath, CHANGELOG_FILE), 'utf8')
+        const entry = parseChangelog(text).find((e) => e.version === String(version ?? ''))
+        return entry?.date ?? null
+    } catch {
+        return null
+    }
+}
 
 /**
  * 解析更新日志原文 → 版本块（按出现顺序，最新在前是约定，不强制）。

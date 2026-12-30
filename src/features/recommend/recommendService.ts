@@ -84,28 +84,9 @@ const CACHE_MAX = 80
 const cache = new LRUCache<string, object>({ max: CACHE_MAX })
 const inflight = new Map<string, Promise<object>>()
 
-/** 已安装插件 / 启停 / 命令与增强开关、链顺序的指纹：变了就说明旧推荐结果可能来自已失效的插件配置 */
+/** 插件配置版本：宿主每次推快照都会递增 rev，变了就说明旧推荐结果可能已失效 */
 function pluginEpoch(): string {
-    const { installed, chains } = usePluginStore.getState()
-    const pluginSig = installed
-        .map((p) => {
-            const commands = p.commands
-                .filter((c) => c.enable)
-                .map((c) => c.command)
-                .join(',')
-            return `${p.id}@${p.version}:${p.state}:${p.name}:${commands}`
-        })
-        .join('|')
-    // 仅由增强提供的命令不在 commands 里，链顺序也会改变取用结果，所以把宿主算好的链一并纳入指纹
-    const chainSig = chains
-        .map((c) => {
-            const candidates = c.candidates
-                .map((k) => `${k.kind === 'provider' ? 'p' : 't'}:${k.pluginId}:${k.priority}:${k.enable ? 1 : 0}`)
-                .join(',')
-            return `${c.receiverId}:${c.command}:${c.enable ? 1 : 0}[${candidates}]`
-        })
-        .join('|')
-    return `${pluginSig}#${chainSig}`
+    return String(usePluginStore.getState().rev)
 }
 
 let lastEpoch: string | null = null

@@ -15,6 +15,15 @@ type PluginTab = 'discover' | 'installed' | 'route'
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
+/** ISO 时间 → 本地 YYYY-MM-DD；缺失或非法返回 null */
+function installDateText(iso?: string): string | null {
+    if (!iso) return null
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return null
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 /**
  * 插件设置页：顶层「发现 / 已安装（n）/ 路由」三个 Tab，
  * 每个 Tab 内左右布局：左侧插件列表（路由 Tab 为路由记录列表），右侧当前选中详情。
@@ -260,9 +269,11 @@ export function PluginSetting() {
                                             const enabled = p.state !== 'disabled'
                                             const active = selectedPlugin?.id === p.id
                                             const hasUpdate = state.kind === 'update'
+                                            const installDate = installDateText(p.installedAt)
+                                            const dateSuffix = installDate ? ` · 安装于 ${installDate}` : ''
                                             const versionLine = hasUpdate
-                                                ? `${p.version} → ${state.latest} · ${p.id}`
-                                                : `${p.version} · ${p.id}`
+                                                ? `${p.version} → ${state.latest}${dateSuffix}`
+                                                : `${p.version}${dateSuffix}`
                                             return (
                                                 <div
                                                     key={p.id}

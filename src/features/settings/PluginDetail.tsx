@@ -199,12 +199,14 @@ function SettingsTab({
     plugin,
     installed,
     chains,
+    autoUpdate,
     onOpenChain,
     focus,
 }: {
     plugin: leafy.Plugin.Info
     installed: readonly leafy.Plugin.Info[]
     chains: readonly leafy.Plugin.ChainInfo[]
+    autoUpdate: boolean
     onOpenChain?: (receiverId: string, command: string) => void
     focus?: ChainFocus | null
 }) {
@@ -223,7 +225,7 @@ function SettingsTab({
                 <ToggleRow
                     name="自动更新"
                     hint="每 6 小时检查，禁用的插件不参与"
-                    checked={plugin.autoUpdate !== false}
+                    checked={autoUpdate}
                     onChange={(v) => void toggleAutoUpdate(v)}
                 />
             </section>
@@ -305,7 +307,7 @@ export function InstalledDetail({
     const checked = usePluginStore((s) => s.checked)
     const openPage = usePluginStore((s) => s.openPage)
     const installed = usePluginStore((s) => s.installed)
-    const chains = usePluginStore((s) => s.chains)
+    const rev = usePluginStore((s) => s.rev)
     const check = checkStateOf(checked, plugin)
 
     const [tab, setTab] = useState<DetailTab>(() => (focus ? 'settings' : 'overview'))
@@ -322,10 +324,23 @@ export function InstalledDetail({
         if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0
     }, [tab])
 
-    const readme = usePluginReadme(plugin.id, plugin.home_url, plugin.version)
-    const changelog = usePluginChangelog(plugin.id, plugin.home_url, plugin.version)
-    const updateDate = updateDateOf(changelog)
-    const author = plugin.author?.trim() || catalogAuthor?.trim() || null
+    /** 详情字段与命令链按需读取；rev 变化（安装/更新/编排修改）后重取 */
+    const [detail, setDetail] = useState<leafy.Plugin.PluginDetailResult | null>(null)
+    const [detailError, setDetailError] = useState<string | null>(null)
+    useEffect(() => {
+        let cancelled = false
+        setDetailError(null)
+        void pluginClient.request<leafy.Plugin.PluginDetailResult>('__pluginDetail', { pluginId: plugin.id })
+            .then((result) => { if (!cancelled) setDetail(result) })
+            .catch((err) => { if (!cancelled) setDetailError(errorText(err)) })
+        return () => { cancelled = true }
+    }, [plugin.id, rev])
+
+    // README 与更新日志由宿主按 pluginId 解析主页；更新日志只在打开对应页签时拉取
+    const readme = usePluginReadme(plugin.id, '', plugin.version)
+    const changelog = usePluginChangelog(plugin.id, '', plugin.version, tab === 'changelog')
+    const info = detail?.info
+    const author = info?.author?.trim() || catalogAuthor?.trim() || null
     const homeLabel = homeLabelOf(author, plugin.id)
 
     /** 更新：只让当前详情的更新按钮显示进行态 */
@@ -391,24 +406,29 @@ export function InstalledDetail({
         tab,
         readmeSig,
         logSig,
-        plugin.commands.length,
-        plugin.providers.length,
-        plugin.autoUpdate,
         plugin.state,
         plugin.pagePath ?? '',
-        chains.length,
+        detail?.chains.length ?? 0,
+        detail?.info.autoUpdate ?? true,
+        detail?.info.versionPublishedAt ?? '',
+        detailError ?? '',
         focus?.nonce ?? 0,
     ]
 
     let tabBody: ReactNode
     if (tab === 'overview') tabBody = <ReadmeBody doc={readme}/>
     else if (tab === 'changelog') tabBody = <ChangelogBody doc={changelog}/>
-    else {
+    else if (!detail) {
+        tabBody = detailError
+            ? <p className="plugin-doc-hint is-error">读取插件详情失败：{detailError}</p>
+            : <DocSkeleton/>
+    } else {
         tabBody = (
             <SettingsTab
                 plugin={plugin}
                 installed={installed}
-                chains={chains}
+                chains={detail.chains}
+                autoUpdate={detail.info.autoUpdate}
                 onOpenChain={onOpenChain}
                 focus={focus}
             />
@@ -419,9 +439,9 @@ export function InstalledDetail({
         <div className="plugin-detail plugin-detail--fixed">
             <header className="plugin-detail-head">
                 <div className="plugin-detail-top">
-                    {plugin.icon && (
+                    {info?.icon && (
                         <span className="plugin-detail-icon">
-                            <PluginIcon icon={plugin.icon} className="plugin-detail-icon-img"/>
+                            <PluginIcon icon={info.icon} className="plugin-detail-icon-img"/>
                         </span>
                     )}
                     <div className="plugin-detail-main">
@@ -430,12 +450,12 @@ export function InstalledDetail({
                             <PluginCheckTag state={check}/>
                         </div>
                         <div className="plugin-detail-meta">
-                            {plugin.home_url ? (
+                            {info?.home_url ? (
                                 <button
                                     type="button"
                                     className="plugin-detail-home"
                                     title="打开插件主页"
-                                    onClick={() => void openExternal(plugin.home_url)}
+                                    onClick={() => void openExternal(info.home_url)}
                                 >
                                     {homeLabel}
                                 </button>
@@ -445,10 +465,10 @@ export function InstalledDetail({
                             <span className="plugin-meta-sep" aria-hidden="true">·</span>
                             <span className="plugin-detail-version">{plugin.version}</span>
                             <span className="plugin-meta-sep" aria-hidden="true">·</span>
-                            {changelog.status === 'loading' ? (
+                            {!detail && !detailError ? (
                                 <span className="plugin-skel plugin-skel--inline" aria-hidden="true"/>
                             ) : (
-                                <span className="plugin-detail-date">{updateDate ?? '日期未知'}</span>
+                                <span className="plugin-detail-date">{info?.versionPublishedAt ?? '日期未知'}</span>
                             )}
                         </div>
                         {plugin.state === 'error' && plugin.error && (
@@ -460,7 +480,11 @@ export function InstalledDetail({
                     </div>
                 </div>
                 <div className="plugin-detail-row3">
-                    <p className="plugin-detail-desc">{plugin.description || '暂无描述'}</p>
+                    <p className="plugin-detail-desc">
+                        {info
+                            ? (info.description || '暂无描述')
+                            : (!detailError && <span className="plugin-skel plugin-skel--desc-long" aria-hidden="true"/>)}
+                    </p>
                     <div className="plugin-detail-actions">
                         {plugin.pagePath && (
                             <button
@@ -531,7 +555,7 @@ export function InstalledDetail({
             >
                 <div className="plugin-confirm">
                     <div className="plugin-confirm-target">
-                        <PluginIcon icon={plugin.icon} className="plugin-confirm-icon"/>
+                        <PluginIcon icon={info?.icon} className="plugin-confirm-icon"/>
                         <div className="plugin-confirm-target-info">
                             <span className="plugin-confirm-name">{plugin.name}</span>
                             <span className="plugin-confirm-version">{plugin.version}</span>

@@ -38,16 +38,9 @@ export function policyOf(command: string): RoutePolicy {
     return { badge: '首成功', desc: '按顺序尝试，首个成功即采纳并停止' }
 }
 
-/** 命令显示名：优先取该身份的命令链标题，其次静态映射，最后命令 id */
-export function commandTitleOf(
-    command: string,
-    chains: readonly leafy.Plugin.ChainInfo[],
-    receiverId?: string,
-): string {
-    const hit = chains.find(
-        (c) => c.command === command && (receiverId === undefined || c.receiverId === receiverId),
-    )
-    return hit?.title || COMMAND_TITLES[command] || command
+/** 命令显示名：优先用记录写入的名称，其次静态映射，最后命令 id */
+export function commandTitleOf(command: string, title?: string | null): string {
+    return title || COMMAND_TITLES[command] || command
 }
 
 export function pluginNameOf(installed: readonly leafy.Plugin.Info[], id: string): string {
@@ -194,10 +187,9 @@ const roleOf = (kind: 'provider' | 'target'): string => (kind === 'provider' ? '
 export function buildRouteStory(
     record: leafy.Plugin.RouteRecord,
     installed: readonly leafy.Plugin.Info[],
-    chains: readonly leafy.Plugin.ChainInfo[],
 ): RouteStory {
     const firstReceiver = record.receiverId ?? record.chains[0]?.receiverId ?? ''
-    const title = commandTitleOf(record.command, chains, firstReceiver || undefined)
+    const title = commandTitleOf(record.command, record.title)
     const brief = requestBrief(record, installed)
     const requestedQuality = typeof record.request?.quality === 'string' ? record.request.quality : ''
 

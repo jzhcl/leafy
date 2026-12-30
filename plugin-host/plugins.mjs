@@ -100,6 +100,7 @@ class PluginRegistry {
             alias: entry.alias,
             version: entry.version ?? '0.0.0',
             installedAt: entry.installedAt,
+            versionPublishedAt: entry.versionPublishedAt ?? null,
             description: entry.description,
             author: entry.author,
             home_url: entry.home_url ?? '',
@@ -158,12 +159,20 @@ class PluginRegistry {
     }
 
     /**
-     * 对外清单：去掉内部入口路径（main 只给 PluginInstance 用）。
-     * state 只有 启用 / 禁用 / 异常 三态。
+     * 对外摘要：只留跨页面同步需要的字段（列表、来源标签、启停态、更新判断、插件页面入口）。
+     * 详情展示与命令编排走 __pluginDetail 按需读取，不进快照。
      */
     publicInfo(descriptor) {
-        const { main, ...rest } = descriptor
-        return rest
+        return {
+            id: descriptor.id,
+            name: descriptor.name,
+            alias: descriptor.alias,
+            version: descriptor.version,
+            installedAt: descriptor.installedAt,
+            pagePath: descriptor.pagePath,
+            state: descriptor.state,
+            error: descriptor.error,
+        }
     }
 
     // ---------------------------------------------------------------- 实例

@@ -6,9 +6,10 @@ import { pluginClient } from '@renderer/lib/plugin-client'
  *
  * 两份数据来源泾渭分明：
  *  - catalog：进入插件设置页时发 __list（config.cache=21600 秒）拉取可安装列表；
- *  - installed / chains / runtimeKind / nodeVersion / checked：由插件进程主动推送
+ *  - installed / capabilities / rev / runtimeKind / nodeVersion / checked：由插件进程主动推送
  *    host:snapshot（全量）与 host:updateCheck，渲染端不自行刷新。
  *
+ * 详情展示字段与命令编排链不在快照里，进入详情 / 设置时经 __pluginDetail 按需读取。
  * 清单变更（安装/更新/卸载/各种开关）后由插件进程推全量，故这里没有任何 refresh-after-mutation。
  */
 
@@ -42,10 +43,12 @@ export interface CheckSnapshot {
 interface PluginStoreState {
     /** 可安装列表（__list 返回） */
     catalog: leafy.Plugin.CatalogEntry[]
-    /** 已安装列表（host:snapshot 推送） */
+    /** 已安装插件摘要（host:snapshot 推送） */
     installed: leafy.Plugin.Info[]
-    /** 全量命令链（host:snapshot 推送，按真实执行顺序算好；含禁用项与仅增强身份） */
-    chains: leafy.Plugin.ChainInfo[]
+    /** 当前可服务能力索引（host:snapshot 推送，供同步能力判定） */
+    capabilities: leafy.Plugin.CapabilityInfo[]
+    /** 快照版本（host:snapshot 推送）：每次变更递增，作缓存失效与详情重取的票据 */
+    rev: number
     /** node 来源：system = 全局 Node，bundled = 内置 Node */
     runtimeKind: leafy.Plugin.HostSnapshot['runtimeKind']
     /** 插件进程实际运行的 Node 版本 */
@@ -75,7 +78,8 @@ let inflight: Promise<void> | null = null
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
     catalog: [],
     installed: [],
-    chains: [],
+    capabilities: [],
+    rev: 0,
     runtimeKind: 'unknown',
     nodeVersion: '',
     loaded: false,
@@ -103,7 +107,8 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
 
     applySnapshot: (snapshot) => set({
         installed: snapshot.installed ?? [],
-        chains: snapshot.chains ?? [],
+        capabilities: snapshot.capabilities ?? [],
+        rev: snapshot.rev ?? 0,
         runtimeKind: snapshot.runtimeKind ?? 'unknown',
         nodeVersion: snapshot.nodeVersion ?? '',
         snapshotLoaded: true,

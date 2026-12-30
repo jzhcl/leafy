@@ -13,7 +13,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Switch } from '@renderer/components/ui/Switch'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { message } from '@renderer/lib/message'
-import { commandTitleOf, pluginNameOf, policyOf } from './pluginRouteText'
+import { pluginNameOf, policyOf } from './pluginRouteText'
 
 /**
  * 插件详情「设置」里的命令编排与提供者面板。
@@ -261,6 +261,15 @@ export function PluginChainSettings({
         .slice()
         .sort((a, b) => a.command.localeCompare(b.command))
 
+    // 提供者面板：从链里找「我作为 provider 出现」的候选
+    const providerRows = chains.flatMap((chain) =>
+        chain.candidates.flatMap((candidate, index) =>
+            candidate.kind === 'provider' && candidate.pluginId === plugin.id
+                ? [{ chain, candidate, pos: index + 1 }]
+                : [],
+        ),
+    )
+
     const toggleCandidate = (
         chain: leafy.Plugin.ChainInfo,
         candidate: leafy.Plugin.ChainCandidate,
@@ -311,7 +320,7 @@ export function PluginChainSettings({
         )
     }
 
-    const hasAnySetting = myChains.length > 0 || plugin.providers.length > 0
+    const hasAnySetting = myChains.length > 0 || providerRows.length > 0
 
     return (
         <div className="plugin-chain-settings" ref={rootRef}>
@@ -339,48 +348,41 @@ export function PluginChainSettings({
                 </section>
             )}
 
-            {plugin.providers.length > 0 && (
+            {providerRows.length > 0 && (
                 <section className="plugin-prefs-section">
                     <h3 className="plugin-prefs-title">提供者</h3>
                     <p className="plugin-prefs-hint">
                         我为其它插件增强的能力；开关与目标插件命令链里的对应项共用，排序只在对方的命令链里调整。
                     </p>
                     <div className="provider-rows">
-                        {plugin.providers.map((pr) => {
-                            const targetName = pluginNameOf(installed, pr.toPluginId)
-                            const target = installed.find((p) => p.id === pr.toPluginId)
-                            const chain = chains.find(
-                                (c) => c.receiverId === pr.toPluginId && c.command === pr.command,
-                            )
-                            const pos = chain?.candidates.findIndex(
-                                (c) => c.kind === 'provider' && c.pluginId === plugin.id,
-                            ) ?? -1
-                            const title = chain?.title || commandTitleOf(pr.command, chains, pr.toPluginId)
-                            const pendingKey = `provider:${pr.toPluginId}:${pr.command}`
-                            const hintParts: string[] = []
-                            if (pos >= 0) hintParts.push(`在对方链中排第 ${pos + 1}`)
+                        {providerRows.map(({ chain, candidate, pos }) => {
+                            const targetId = chain.receiverId
+                            const targetName = pluginNameOf(installed, targetId)
+                            const target = installed.find((p) => p.id === targetId)
+                            const title = chain.title || chain.command
+                            const pendingKey = `provider:${targetId}:${chain.command}`
+                            const hintParts = [`在对方链中排第 ${pos}`]
                             if (!target) hintParts.push('目标插件未安装')
                             else if (target.state === 'disabled') hintParts.push('目标插件已禁用')
-                            const hint = hintParts.join(' · ')
                             return (
-                                <div className="provider-row" key={`${pr.toPluginId}:${pr.command}`}>
+                                <div className="provider-row" key={`${targetId}:${chain.command}`}>
                                     <div className="plugin-toggle-text">
                                         <span className="plugin-toggle-name">
                                             增强「{targetName}」的{title}
                                         </span>
-                                        {hint && <span className="plugin-toggle-hint">{hint}</span>}
+                                        <span className="plugin-toggle-hint">{hintParts.join(' · ')}</span>
                                     </div>
                                     {target && onOpenChain && (
                                         <button
                                             type="button"
                                             className="plugin-link-btn"
-                                            onClick={() => onOpenChain(pr.toPluginId, pr.command)}
+                                            onClick={() => onOpenChain(targetId, chain.command)}
                                         >
                                             查看链路
                                         </button>
                                     )}
                                     <Switch
-                                        checked={pr.enable !== false}
+                                        checked={candidate.enable}
                                         disabled={pending.has(pendingKey)}
                                         ariaLabel={`切换增强「${targetName} · ${title}」`}
                                         onChange={(checked) => {
@@ -389,8 +391,8 @@ export function PluginChainSettings({
                                                 '__setProviderEnable',
                                                 {
                                                     providerPluginId: plugin.id,
-                                                    targetPluginId: pr.toPluginId,
-                                                    command: pr.command,
+                                                    targetPluginId: targetId,
+                                                    command: chain.command,
                                                     enable: checked,
                                                 },
                                                 `切换增强「${targetName} · ${title}」`,

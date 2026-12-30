@@ -405,7 +405,7 @@ declare namespace leafy {
             message: string
         }
 
-        /** 命令链候选（host:snapshot.chains[].candidates 的一项） */
+        /** 命令链候选（ChainInfo.candidates 的一项） */
         interface ChainCandidate {
             /** provider 是提供增强的插件 id；target 是该身份自己 */
             pluginId: string
@@ -467,6 +467,8 @@ declare namespace leafy {
             /** 完成时间（毫秒时间戳） */
             at: number
             command: string
+            /** 路由名称 */
+            title?: string
             /** true = 聚合命令（多条 chain）；false = 指名命令（一条） */
             aggregate: boolean
             /** 整条路由总耗时（毫秒；聚合为并发墙钟耗时） */
@@ -519,7 +521,7 @@ declare namespace leafy {
             author: string | null
         }
 
-        /** 已安装的一个插件（host:snapshot 的 installed[]） */
+        /** 已安装插件的同步摘要（host:snapshot 的 installed[]） */
         interface Info {
             id: string
             name: string
@@ -527,40 +529,54 @@ declare namespace leafy {
             alias?: string
             /** 当前版本 */
             version: string
-            /** 版本发布时间；暂不接数据源，恒为 null */
-            versionPublishedAt: string | null
-            /** 安装时间 */
+            /** 安装时间（ISO 时间；更新不改变） */
             installedAt?: string
+            /** 插件目录下存在 page.html 时，其绝对路径（插件页面弹窗入口） */
+            pagePath?: string
+            state: State
+            error?: string
+        }
+
+        /** 一个当前可服务的能力（host:snapshot 的 capabilities[]） */
+        interface CapabilityInfo {
+            pluginId: string
+            command: string
+        }
+
+        /** 插件详情展示字段（__pluginDetail 的 info）：进入详情 / 设置时按需读取 */
+        interface PluginDetailInfo {
             description: string
             /** 作者 */
             author?: string
             home_url: string
             /** 图标地址：包内图标为本地绝对路径（渲染端走 asset 协议），否则为市场索引的远端地址 */
             icon?: string | null
-            /** 安装目录绝对路径 */
-            dirPath: string
             /** 是否随索引刷新自动更新（清单缺省视为开启） */
             autoUpdate: boolean
-            /** 插件目录下存在 page.html 时，其绝对路径 */
-            pagePath?: string
-            state: State
-            error?: string
-            /** 命令及其开关 */
-            commands: { command: string; title: string; enable: boolean }[]
-            /** 提供者、开关与链内优先级（越大越先，缺省 0；target 固定 0 锚点） */
-            providers: { toPluginId: string; command: string; title: string; enable: boolean; priority: number }[]
+            /** 当前安装版本在 CHANGELOG.md 中的发布日期（YYYY-MM-DD）；缺失时为 null */
+            versionPublishedAt: string | null
+        }
+
+        /** __pluginDetail 的返回：详情展示字段 + 该插件相关的命令链 */
+        interface PluginDetailResult {
+            id: string
+            info: PluginDetailInfo
+            /** 该插件作为 receiver 的链 ∪ 它作为 provider 涉及的链；顺序同全量链 */
+            chains: ChainInfo[]
         }
 
         /** host:snapshot 的载荷 */
         interface HostSnapshot {
+            /** 快照版本：每次推送递增，用于缓存失效与按需详情重取 */
+            rev: number
             /** node 来源：system = 全局 Node，bundled = 内置 Node */
             runtimeKind: 'system' | 'bundled' | 'unknown'
             /** 插件进程实际运行的 Node 版本，如 v22.14.0 */
             nodeVersion: string
-            /** 已安装插件全量列表 */
+            /** 已安装插件全量摘要 */
             installed: Info[]
-            /** 全量命令链：每个插件身份的自身命令 ∪ 收到的增强，已按真实执行顺序排好 */
-            chains: ChainInfo[]
+            /** 当前可服务的能力索引：只含 canServeCommand 为真的 (身份, 命令) */
+            capabilities: CapabilityInfo[]
         }
 
         /** __checkUpdate 的单项结果 */

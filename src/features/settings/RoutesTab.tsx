@@ -41,7 +41,6 @@ interface RoutesTabProps {
 interface RouteDetailProps {
     record: leafy.Plugin.RouteRecord
     installed: readonly leafy.Plugin.Info[]
-    chains: readonly leafy.Plugin.ChainInfo[]
     onOpenChain?: (receiverId: string, command: string) => void
 }
 
@@ -104,13 +103,13 @@ function RouteDetailSkeleton() {
     )
 }
 
-function RouteDetail({ record, installed, chains, onOpenChain }: RouteDetailProps) {
+function RouteDetail({ record, installed, onOpenChain }: RouteDetailProps) {
     const policy = policyOf(record.command)
     const firstChain = record.chains[0]
     const targetId = record.receiverId ?? firstChain?.receiverId ?? ''
-    const title = commandTitleOf(record.command, chains, targetId || undefined)
+    const title = commandTitleOf(record.command, record.title)
     const brief = requestBrief(record, installed)
-    const story = buildRouteStory(record, installed, chains)
+    const story = buildRouteStory(record, installed)
     const light = routeLight(record)
     const lightText = routeLightText(record)
     const executedCount = record.chains.reduce(
@@ -290,7 +289,6 @@ function RouteDetail({ record, installed, chains, onOpenChain }: RouteDetailProp
 
 export function RoutesTab({ onOpenChain }: RoutesTabProps) {
     const installed = usePluginStore((s) => s.installed)
-    const chains = usePluginStore((s) => s.chains)
 
     const [days, setDays] = useState<string[]>([])
     const [day, setDay] = useState('')
@@ -419,11 +417,7 @@ export function RoutesTab({ onOpenChain }: RoutesTabProps) {
                                 const light = routeLight(r)
                                 const lightText = routeLightText(r)
                                 const brief = requestBrief(r, installed)
-                                const title = commandTitleOf(
-                                    r.command,
-                                    chains,
-                                    r.receiverId ?? r.chains[0]?.receiverId,
-                                )
+                                const title = commandTitleOf(r.command, r.title)
                                 return (
                                     <div
                                         key={r.id}
@@ -498,12 +492,11 @@ export function RoutesTab({ onOpenChain }: RoutesTabProps) {
                     <ScrollArea
                         className="plugin-doc-scroll route-detail-scroll"
                         scrollClassName="plugin-doc-scroll-view route-detail-scroll-view"
-                        deps={[selected.id, chains.length, installed.length]}
+                        deps={[selected.id, selected.title ?? '', installed.length]}
                     >
                         <RouteDetail
                             record={selected}
                             installed={installed}
-                            chains={chains}
                             onOpenChain={onOpenChain}
                         />
                     </ScrollArea>

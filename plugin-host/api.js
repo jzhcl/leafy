@@ -19,7 +19,7 @@ import { InstalledCatalog, assertUnique, providerKey } from './installed.mjs'
 import { preparePlugin, commitPlugin, iconOf } from './installer.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
 import { getCatalog, readCatalog, cachedCatalog, catalogEntry, fetchMetas, resolvePlugin } from './catalog.mjs'
-import { fetchChangelog } from './changelog.mjs'
+import { fetchChangelog, localVersionPublishedAt } from './changelog.mjs'
 import { fetchReadme } from './readme.mjs'
 import { compareVersions } from './utils.mjs'
 import { pushToHost } from './transport.mjs'
@@ -73,27 +73,28 @@ export function errorResponse(err) {
 
 // ---------------------------------------------------------------- 反向推送
 
-/** 已安装插件的展示态：保留本地图标（无本地图标时回落到市场索引）与恒为 null 的版本发布时间 */
-function installedInfo(all) {
-    const iconById = new Map(cachedCatalog().map((c) => [c.id, c.icon]))
-    return all.map((p) => ({
-        ...plugins.publicInfo(p),
-        icon: p.icon ?? iconById.get(p.id) ?? null,
-        versionPublishedAt: null,
-    }))
+/** 快照里的能力索引：只列当前可服务的 (插件身份, 命令) */
+function buildCapabilities(all) {
+    return buildChains(all)
+        .filter((chain) => chain.enable)
+        .map((chain) => ({ pluginId: chain.receiverId, command: chain.command }))
 }
 
+/** 快照版本：进程启动时间打底，每次推送递增，渲染端据此失效缓存与重取详情 */
+let snapshotRev = Date.now() * 1000
+
 /**
- * 推一次全量宿主展示数据：node 来源 / node 版本 / 已安装插件列表 / 全量命令链（含编排顺序与开关）。
- * 就绪时推一次；任何清单或编排变更后再推一次。
+ * 推一次全量同步数据：快照版本 / node 来源与版本 / 已安装插件摘要 / 可服务能力索引。
+ * 启动就绪时推一次；任何清单或编排变更后再推一次。详情与命令链按需走 __pluginDetail。
  */
 export async function pushSnapshot() {
     const all = await plugins.discover()
     return pushToHost('host:snapshot', {
+        rev: ++snapshotRev,
         runtimeKind,
         nodeVersion: process.version,
-        installed: installedInfo(all),
-        chains: buildChains(all),
+        installed: all.map((p) => plugins.publicInfo(p)),
+        capabilities: buildCapabilities(all),
     })
 }
 
@@ -467,6 +468,27 @@ function selectReceivers(all, command, scope) {
 /** 路由记录 id：完成时刻（36 进制）+ 进程内序号，便于同毫秒内唯一并按 id 游标 */
 let routeSeq = 0
 
+/** 路由名称：优先目标身份的命令标题，其次任一插件对该命令的自身/增强声明标题，最后命令名 */
+function routeTitleOf(all, command, receiverId) {
+    const receiver = receiverId ? all.find((p) => p.id === receiverId) : null
+    const own = receiver ? commandDeclOf(receiver, command) : null
+    if (own?.title) return own.title
+    if (receiverId) {
+        for (const p of all) {
+            const decl = providerDeclsOf(p, receiverId, command).find((pr) => pr.title)
+            if (decl?.title) return decl.title
+        }
+    }
+    for (const p of all) {
+        const decl = commandDeclOf(p, command)
+        if (decl?.title) return decl.title
+        for (const pr of p.providers ?? []) {
+            if (pr.command === command && pr.title) return pr.title
+        }
+    }
+    return command
+}
+
 const ROUTE_STRING_LIMIT = 120
 
 const clip = (value) => (value.length > ROUTE_STRING_LIMIT ? `${value.slice(0, ROUTE_STRING_LIMIT)}…` : value)
@@ -534,6 +556,7 @@ function summarizeAttemptResult(command, value, args) {
 /** 把一次调用的 results 转成可落盘的路由记录：剥掉原始 result，只留命令自身给出的摘要 */
 function buildRouteRecord({
     command,
+    title,
     aggregate: isAggregate,
     args,
     requestArgs,
@@ -548,6 +571,7 @@ function buildRouteRecord({
         id: `${at.toString(36)}-${(routeSeq++).toString(36)}`,
         at,
         command,
+        ...(title ? { title } : {}),
         aggregate: isAggregate,
         durationMs: Math.max(0, at - startedAt),
         // 指名命令记录请求目标身份；即使没有任何链路（请求级失败）也能知道问的是谁
@@ -602,9 +626,11 @@ async function persistRoute(params) {
 async function aggregate(scope, command, args) {
     const startedAt = Date.now()
     const all = await plugins.discover()
+    const title = routeTitleOf(all, command, typeof scope === 'string' && scope !== 'all' ? scope : undefined)
     const fail = async (error) => {
         await persistRoute({
             command,
+            title,
             aggregate: true,
             args,
             requestArgs: { ...args, scope },
@@ -624,7 +650,16 @@ async function aggregate(scope, command, args) {
             return { result, durationMs: Date.now() - started }
         }),
     )
-    await persistRoute({ command, aggregate: true, args, requestArgs: { ...args, scope }, startedAt, chains })
+    const resolvedTitle = routeTitleOf(all, command, chains[0]?.result?.pluginId)
+    await persistRoute({
+        command,
+        title: resolvedTitle,
+        aggregate: true,
+        args,
+        requestArgs: { ...args, scope },
+        startedAt,
+        chains,
+    })
     return { results: chains.map((item) => item.result) }
 }
 
@@ -632,9 +667,11 @@ async function aggregate(scope, command, args) {
 async function resolveChain(pluginId, command, args, policy) {
     const startedAt = Date.now()
     const all = await plugins.discover()
+    const title = routeTitleOf(all, command, pluginId)
     const fail = async (error) => {
         await persistRoute({
             command,
+            title,
             aggregate: false,
             args,
             startedAt,
@@ -653,6 +690,7 @@ async function resolveChain(pluginId, command, args, policy) {
     const result = await runChain(all, receiver, command, args, policy)
     await persistRoute({
         command,
+        title,
         aggregate: false,
         args,
         startedAt,
@@ -1040,6 +1078,38 @@ register('__routes', async (day = '', before = '', limit = 100, offset = 0) => s
 ))
 
 /**
+ * __pluginDetail(pluginId) -> PluginDetailResult
+ * 插件详情展示字段与该插件相关的命令链（它作为 receiver 的链 + 它作为 provider 涉及的链）。
+ * 按需读取，不进 host:snapshot。
+ */
+register('__pluginDetail', async (pluginId = '') => {
+    const id = String(pluginId ?? '').trim()
+    if (!id) return error('缺少插件标识')
+    const all = await plugins.discover()
+    const target = all.find((p) => p.id === id)
+    if (!target) return error(`插件 ${id} 未安装`)
+    const icon = target.icon ?? cachedCatalog().find((c) => c.id === id)?.icon ?? null
+    const versionPublishedAt = target.versionPublishedAt
+        ?? await localVersionPublishedAt(target.dirPath, target.version)
+    const chains = buildChains(all).filter((chain) =>
+        chain.receiverId === id ||
+        chain.candidates.some((c) => c.kind === 'provider' && c.pluginId === id),
+    )
+    return success({
+        id,
+        info: {
+            description: target.description ?? '',
+            author: target.author,
+            home_url: target.home_url ?? '',
+            icon,
+            autoUpdate: target.autoUpdate !== false,
+            versionPublishedAt: versionPublishedAt ?? null,
+        },
+        chains,
+    })
+})
+
+/**
  * __uninstall(pluginId) -> { success: true }
  * 真卸载：dispose 实例 → 删插件目录 → 删 .data/<id> 私有数据 → 清状态残留。
  */
@@ -1102,6 +1172,7 @@ register('__install', async (name = '') => {
             await commitPlugin(source, target, plugins.logger)
             // 本地图标：包内确实有 manifest.icon 指向的文件才记相对路径，否则沿用市场索引的远端 icon
             const localIcon = await iconOf(manifest.icon, target)
+            const versionPublishedAt = await localVersionPublishedAt(target, manifest.version)
             const installed = {
                 id: manifest.id,
                 name: manifest.name,
@@ -1122,6 +1193,7 @@ register('__install', async (name = '') => {
                 disabledCommands: [],
                 disabledProviders: [],
                 installedAt: new Date().toISOString(),
+                versionPublishedAt,
             }
             await plugins.catalog.update((list) => {
                 assertUnique(list, installed.id)
@@ -1229,6 +1301,7 @@ export async function updatePlugin(pluginId, { auto = false, catalog = null } = 
             await commitPlugin(stagingSource, target, plugins.logger)
             // 新版本可能换图标：以新目录里的 manifest.icon 为准重新探测
             const localIcon = await iconOf(manifest.icon, target)
+            const versionPublishedAt = await localVersionPublishedAt(target, manifest.version)
             const updated = {
                 ...current,
                 name: manifest.name,
@@ -1244,7 +1317,8 @@ export async function updatePlugin(pluginId, { auto = false, catalog = null } = 
                 page: manifest.page,
                 home_url: entry.home_url,
                 download_url: entry.download_url,
-                installedAt: new Date().toISOString(),
+                installedAt: current.installedAt ?? new Date().toISOString(),
+                versionPublishedAt,
                 lastFailedVersion: undefined,
             }
 
