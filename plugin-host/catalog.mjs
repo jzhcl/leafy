@@ -70,9 +70,10 @@ export function parseCatalog(raw) {
             description,
             home_url: homeUrl,
             download_url: downloadUrl,
-            // 以下两项由 fetchPluginMeta 补齐；缺失时保持 null，不影响索引可用
+            // 以下三项由 fetchPluginMeta 补齐；缺失时保持 null，不影响索引可用
             version: null,
             icon: null,
+            author: null,
         })
     }
 
@@ -114,8 +115,8 @@ async function fetchText(src, { timeout = FETCH_TIMEOUT, maxBytes = MAX_BYTES } 
 }
 
 /**
- * 读单个插件的 plugin.json，取可信的版本与图标。
- * 失败抛错，由调用方决定降级（索引条目保留，version/icon 留 null）。
+ * 读单个插件的 plugin.json，取可信的版本、图标与作者。
+ * 失败抛错，由调用方决定降级（索引条目保留，version/icon/author 留 null）。
  */
 export async function fetchPluginMeta(homeUrl) {
     const base = str(homeUrl).replace(/\/+$/, '')
@@ -128,19 +129,20 @@ export async function fetchPluginMeta(homeUrl) {
     return {
         version: str(m?.version) || null,
         icon: resolveIcon(base, m?.icon),
+        author: str(m?.author) || null,
         // 版本发布时间暂不接数据源，恒为 null
         publishedAt: null,
     }
 }
 
-/** 并发补齐所有条目的 version / icon；单个失败只影响该条。 */
+/** 并发补齐所有条目的 version / icon / author；单个失败只影响该条。 */
 async function enrichCatalog(plugins) {
     return Promise.all(plugins.map(async (p) => {
         try {
             const meta = await fetchPluginMeta(p.home_url)
-            return { ...p, version: meta.version, icon: meta.icon }
+            return { ...p, version: meta.version, icon: meta.icon, author: meta.author }
         } catch {
-            return { ...p, version: null, icon: null }
+            return { ...p, version: null, icon: null, author: null }
         }
     }))
 }
@@ -184,6 +186,7 @@ export const catalogEntry = (entry) => ({
     description: entry.description,
     home_url: entry.home_url,
     icon: entry.icon ?? null,
+    author: entry.author ?? null,
 })
 
 /** 并发刷新一批插件的元数据，供检查更新使用 */

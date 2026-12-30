@@ -60,6 +60,10 @@ class PluginRegistry {
         const dirPath = InstalledCatalog.safeDir(this.pluginsDir, entry.dir)
         const disabledCommands = Array.isArray(entry.disabledCommands) ? entry.disabledCommands : []
         const disabledProviders = Array.isArray(entry.disabledProviders) ? entry.disabledProviders : []
+        const providerPriorities =
+            entry.providerPriorities && typeof entry.providerPriorities === 'object' && !Array.isArray(entry.providerPriorities)
+                ? entry.providerPriorities
+                : {}
         const rawCommands = Array.isArray(entry.commands) ? entry.commands : []
         const rawProviders = Array.isArray(entry.providers) ? entry.providers : []
 
@@ -74,11 +78,13 @@ class PluginRegistry {
         const providers = rawProviders.map((pr) => {
             const toPluginId = pluginTarget(pr)
             const key = providerKey(entry.id, toPluginId, pr?.command)
+            const priority = providerPriorities[key]
             return {
                 toPluginId,
                 command: pr?.command,
                 title: pr?.title ?? pr?.command,
                 enable: !disabledProviders.includes(key),
+                priority: typeof priority === 'number' && Number.isFinite(priority) ? priority : 0,
             }
         })
 
@@ -95,6 +101,7 @@ class PluginRegistry {
             version: entry.version ?? '0.0.0',
             installedAt: entry.installedAt,
             description: entry.description,
+            author: entry.author,
             home_url: entry.home_url ?? '',
             state: entry.enabled === false ? 'disabled' : 'enabled',
             error: undefined,

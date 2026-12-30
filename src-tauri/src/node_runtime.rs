@@ -132,7 +132,7 @@ fn cleanup_old(plugins_dir: &Path, app_data: &Path) {
     }
 }
 
-/// node 来源：推给插件进程用于宿主展示（system = 主机自带，bundled = 应用自行安装）
+/// node 来源：推给插件进程用于宿主展示（system = 全局 Node，bundled = 内置 Node）
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeKind {
     System,

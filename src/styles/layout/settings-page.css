@@ -595,85 +595,627 @@
     margin: 0;
 }
 
-/* ===== 插件页（总览 + 详情） =====
-   这两页是内容页，不套 settings-item：容器沿用 settings-group 的卡片壳，
-   里面的列表行 / 卡片 / 正文是插件页自己的形态。颜色见 themes 下的 settings-page.css。 */
+/* ===== 插件页（发现 / 已安装 / 路由 三个 Tab + 左列表右详情） =====
+   容器沿用 settings 的卡片语言；颜色见 themes 下的 settings-page.css。 */
 
-/* ---- 总览：已安装列表（列表项 + 分割线） ---- */
+.plugin-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+/* 顶层 Tab：复用下划线 Tab 组件，只改本页边距 */
+.plugin-tabs {
+    margin: 0 0 14px;
+}
+
+.plugin-board {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.plugin-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.plugin-pane--list {
+    width: 276px;
+    flex-shrink: 0;
+    border-right-width: 1px;
+    border-right-style: solid;
+}
+
+.plugin-pane--detail {
+    flex: 1;
+}
+
+/* 面板滚动区：ScrollArea 根节点 flex 撑满，滚动视口 100% 高 */
+.plugin-pane-scroll {
+    flex: 1;
+    min-height: 0;
+}
+
+.plugin-pane-scroll-view {
+    height: 100%;
+}
+
+.plugin-list-scroll-view {
+    padding: 8px;
+}
 
 .plugin-list {
     display: flex;
     flex-direction: column;
+    gap: 2px;
 }
 
-.plugin-row {
+/* ---- 左侧列表项（发现 / 已安装共用，不显示插件图标） ---- */
+
+.plugin-item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 20px;
-    border-bottom-width: 1px;
-    border-bottom-style: solid;
-    cursor: pointer;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
     min-width: 0;
 }
 
-.plugin-row:last-child {
-    border-bottom: none;
-}
-
-/* 整行是滚动容器里的链接，盒外焦点环会被裁掉 ⇒ 环画在盒内 */
-.plugin-row:focus-visible {
-    outline-offset: -2px;
-}
-
-.plugin-row-icon {
+.plugin-item-main-btn {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 
-.plugin-row-icon-img {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    object-fit: cover;
-}
-
-.plugin-row-main {
+.plugin-item-main {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
 }
 
-.plugin-row-title {
+/* 名称在左、版本在右 */
+.plugin-item-title {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
 }
 
-.plugin-row-name {
-    font-size: 13.5px;
+.plugin-item-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 1.4;
+    line-height: 1.45;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.plugin-row-version {
-    font-size: 11.5px;
-    line-height: 1.4;
+.plugin-item-version {
+    font-size: 11px;
+    line-height: 1.45;
     flex-shrink: 0;
 }
 
-/* 更新结论标签：三态靠底色 + 描边区分，不只靠颜色 */
+/* 已安装标签：图标式，贴近歌单「本地可播放」徽章 */
+.plugin-installed-tag {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+/* 已安装列表第二行：版本 · 插件 id（有新版本时为 旧版本 → 新版本） */
+.plugin-item-sub {
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 描述只占一行，溢出省略 */
+.plugin-item-desc {
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.plugin-item-error {
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+/* 带开关的列表项（已安装）：开关顶对齐第一行，与名称同行 */
+.plugin-item--switch {
+    align-items: flex-start;
+}
+
+.plugin-item-switch {
+    margin-right: 2px;
+}
+
+.plugin-item--switch .plugin-item-switch {
+    margin-top: 1px;
+}
+
+/* 左侧列表底部：运行时环境 + 目录 / 检查更新 */
+.plugin-list-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 9px 10px 9px 14px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.plugin-runtime-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.plugin-check-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+/* ---- 右侧详情：固定头部（3 行）+ 独立滚动正文 ---- */
+
+.plugin-detail {
+    min-width: 0;
+}
+
+.plugin-detail--fixed {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.plugin-detail-head {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.plugin-detail--fixed .plugin-detail-head {
+    flex-shrink: 0;
+    padding: 22px 26px 0;
+}
+
+/* 第 1、2 行：有图标时图标在左，名称 / 元信息在右 */
+.plugin-detail-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+}
+
+.plugin-detail-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+}
+
+.plugin-detail-icon-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 13px;
+    object-fit: contain;
+}
+
+.plugin-detail-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.plugin-detail-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.plugin-detail-name {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* 第 3 行：描述在左，操作按钮在右 */
+.plugin-detail-row3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+}
+
+.plugin-detail-desc {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.plugin-detail-home {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.plugin-detail-home--plain {
+    cursor: default;
+}
+
+.plugin-detail-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.plugin-detail-version {
+    font-weight: 500;
+}
+
+.plugin-detail-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.plugin-install-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 96px;
+}
+
+.plugin-update-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.plugin-detail-divider {
+    height: 0;
+    margin: 18px 26px 16px;
+    border: none;
+    border-top-width: 1px;
+    border-top-style: solid;
+    flex-shrink: 0;
+}
+
+/* Readme 独立滚动：头部固定，只有正文滚动 */
+.plugin-doc-scroll {
+    flex: 1;
+    min-height: 0;
+}
+
+.plugin-doc-scroll-view {
+    height: 100%;
+    padding: 0 26px 28px;
+}
+
+.plugin-doc-hint {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.7;
+}
+
+/* 子 Tab（概览 / 更新日志 / 设置）：只滚动正文 */
+.plugin-subtabs {
+    flex-shrink: 0;
+    margin: 16px 26px 0;
+}
+
+.plugin-subtab-scroll {
+    flex: 1;
+    min-height: 0;
+}
+
+.plugin-subtab-scroll-view {
+    height: 100%;
+    padding: 16px 26px 28px;
+}
+
+/* ---- 骨架屏（列表 / 详情 / 文档加载中） ---- */
+
+.plugin-skel {
+    display: block;
+    border-radius: 6px;
+    background-color: var(--color-skeleton, rgba(128, 128, 128, 0.12));
+    background-image: linear-gradient(
+        100deg,
+        transparent 35%,
+        var(--color-skeleton-highlight, rgba(128, 128, 128, 0.2)) 50%,
+        transparent 65%
+    );
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    animation: cover-skeleton-shimmer 1.2s linear infinite;
+}
+
+/* 列表骨架 */
+.plugin-list-skeleton {
+    padding: 8px;
+}
+
+.plugin-skel-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    min-width: 0;
+}
+
+.plugin-skel-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.plugin-skel-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.plugin-skel--name {
+    width: 36%;
+    height: 13px;
+}
+
+.plugin-skel-row:nth-child(2n) .plugin-skel--name {
+    width: 46%;
+}
+
+.plugin-skel-row:nth-child(3n) .plugin-skel--name {
+    width: 30%;
+}
+
+.plugin-skel--version {
+    width: 28px;
+    height: 11px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.plugin-skel--desc {
+    width: 82%;
+    height: 11px;
+    border-radius: 4px;
+}
+
+.plugin-skel-row:nth-child(2n) .plugin-skel--desc {
+    width: 68%;
+}
+
+.plugin-skel--author {
+    width: 22%;
+    height: 10px;
+    border-radius: 4px;
+}
+
+.plugin-skel--switch {
+    width: 34px;
+    height: 20px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+/* 整块详情骨架 */
+.plugin-detail-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100%;
+    min-height: 0;
+    padding: 22px 26px 28px;
+    overflow: hidden;
+}
+
+.plugin-detail-skeleton-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex-shrink: 0;
+}
+
+.plugin-skel--avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 13px;
+    flex-shrink: 0;
+}
+
+.plugin-skel--title {
+    width: 180px;
+    max-width: 50%;
+    height: 20px;
+}
+
+.plugin-skel--meta {
+    width: 240px;
+    max-width: 70%;
+    height: 12px;
+    border-radius: 4px;
+}
+
+.plugin-skel--desc-long {
+    flex: 1;
+    max-width: 70%;
+    height: 13px;
+    border-radius: 4px;
+}
+
+.plugin-skel--btn {
+    width: 82px;
+    height: 32px;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.plugin-skel-tabs {
+    display: flex;
+    gap: 24px;
+    padding: 2px 0;
+    flex-shrink: 0;
+}
+
+.plugin-skel--tab {
+    width: 34px;
+    height: 13px;
+    border-radius: 4px;
+}
+
+.plugin-skel-body {
+    flex: 1;
+    min-height: 0;
+}
+
+/* 文档骨架 */
+.plugin-doc-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.plugin-skel--heading {
+    width: 28%;
+    height: 16px;
+    margin-bottom: 4px;
+}
+
+.plugin-skel--sub {
+    width: 20%;
+    height: 14px;
+    margin-top: 6px;
+}
+
+.plugin-skel--line {
+    width: 100%;
+    height: 12px;
+    border-radius: 4px;
+}
+
+.plugin-skel--line-88 {
+    width: 88%;
+}
+
+.plugin-skel--line-80 {
+    width: 80%;
+}
+
+.plugin-skel--line-60 {
+    width: 60%;
+}
+
+.plugin-skel--line-50 {
+    width: 50%;
+}
+
+.plugin-skel--inline {
+    display: inline-block;
+    width: 64px;
+    height: 12px;
+    border-radius: 4px;
+    vertical-align: middle;
+}
+
+/* 更新日志骨架 */
+.plugin-log-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.plugin-log-skel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+}
+
+.plugin-log-skel-head--gap {
+    margin-top: 12px;
+}
+
+.plugin-skel--log-version {
+    width: 48px;
+    height: 14px;
+    border-radius: 4px;
+}
+
+.plugin-skel--log-date {
+    width: 68px;
+    height: 11px;
+    border-radius: 4px;
+}
+
+/* ---- 更新结论标签 ---- */
 .plugin-tag {
     display: inline-flex;
     align-items: center;
@@ -686,268 +1228,6 @@
     font-size: 11px;
     line-height: 1;
     white-space: nowrap;
-    flex-shrink: 0;
-}
-
-/* 仅图标的更新按钮：跟在「有新版本」标签后面 */
-.plugin-row-update {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.plugin-row-update:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-
-/* 描述另起一行：限宽 + 溢出省略 */
-.plugin-row-desc {
-    margin: 0;
-    max-width: 560px;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.plugin-row-error {
-    margin: 0;
-    font-size: 11.5px;
-    line-height: 1.5;
-}
-
-.plugin-row-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
-/* 插件自带页面的入口：文字按钮（那个页面通常管登录 / 账户 / 行为） */
-.plugin-row-entry {
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-style: solid;
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
-    line-height: 1;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-/* 启停按钮：文案即动作，配色归主题层 */
-.plugin-enable-btn {
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-style: solid;
-    cursor: pointer;
-    font-size: 12px;
-    line-height: 1;
-    flex-shrink: 0;
-}
-
-/* 列表容器之外的运行时行：左边环境信息，右边全局检查更新 */
-.plugin-runtime {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 20px;
-    border-top-width: 1px;
-    border-top-style: solid;
-}
-
-.plugin-runtime-text {
-    font-size: 11.5px;
-    line-height: 1.5;
-}
-
-/* ---- 总览：发现（卡片） ---- */
-
-/* auto-fit + 1fr：不足一行时把轨道拉伸撑满，右侧不留白；
-   容器 max-width 封顶 3 列（3 × 300 + 2 × 12 + 左右内边距 40）。 */
-.plugin-discover-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-    gap: 12px;
-    padding: 16px 20px 18px;
-    max-width: 964px;
-}
-
-.plugin-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    height: 132px;
-    padding: 14px 16px;
-    border-radius: 12px;
-    border-width: 1px;
-    border-style: solid;
-    min-width: 0;
-}
-
-.plugin-card-head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-}
-
-.plugin-card-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    flex-shrink: 0;
-}
-
-.plugin-card-icon img {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    object-fit: cover;
-}
-
-.plugin-card-name {
-    flex: 1;
-    min-width: 0;
-    font-size: 13.5px;
-    font-weight: 500;
-    line-height: 1.4;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.plugin-card-install {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-.plugin-card-desc {
-    margin: 0;
-    flex: 1;
-    font-size: 12px;
-    line-height: 1.5;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.plugin-card-version {
-    font-size: 11.5px;
-    line-height: 1.4;
-}
-
-/* ---- 详情页 ---- */
-
-.plugin-breadcrumb {
-    padding: 0 20px 14px;
-}
-
-.plugin-back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12.5px;
-    text-decoration: none;
-    cursor: pointer;
-}
-
-.plugin-back-link:hover {
-    text-decoration: underline;
-}
-
-.plugin-detail-missing {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 60px 20px;
-}
-
-.plugin-hero {
-    display: flex;
-    align-items: flex-start;
-    gap: 14px;
-    padding: 18px 20px;
-}
-
-.plugin-hero-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 11px;
-    flex-shrink: 0;
-}
-
-.plugin-hero-icon-img {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    object-fit: cover;
-}
-
-.plugin-hero-main {
-    flex: 1;
-    min-width: 0;
-}
-
-.plugin-hero-name {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.4;
-}
-
-/* 描述是正文：正常字号 + 正文色，不用小号字与次要文本色 */
-.plugin-hero-desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-.plugin-hero-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 8px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.plugin-hero-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
     flex-shrink: 0;
 }
 
@@ -973,126 +1253,229 @@
     line-height: 1.5;
 }
 
-.plugin-error--detail {
-    margin: 0 20px 14px;
-}
+/* ---- Markdown 渲染（Readme / 更新日志；禁用原始 HTML） ---- */
 
-.plugin-block-body {
-    padding: 14px 20px 16px;
-}
-
-.plugin-relations,
-.plugin-version-line,
-.plugin-hint {
-    margin: 0;
+.plugin-md {
+    min-width: 0;
     font-size: 13px;
+    line-height: 1.75;
+    overflow-wrap: break-word;
+}
+
+.plugin-md-heading {
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.plugin-md-h1 {
+    margin: 0 0 10px;
+    font-size: 20px;
+}
+
+.plugin-md-h2 {
+    margin: 20px 0 8px;
+    font-size: 15.5px;
+}
+
+.plugin-md-h3 {
+    margin: 16px 0 6px;
+    font-size: 14px;
+}
+
+.plugin-md-h4 {
+    margin: 14px 0 4px;
+    font-size: 13px;
+}
+
+.plugin-md > :first-child {
+    margin-top: 0;
+}
+
+.plugin-md-p {
+    margin: 0 0 10px;
+    white-space: pre-line;
+}
+
+.plugin-md-list {
+    margin: 0 0 12px;
+    padding-left: 20px;
+    list-style: disc;
+}
+
+ol.plugin-md-list {
+    list-style: decimal;
+}
+
+.plugin-md-list li {
+    margin: 4px 0;
+}
+
+.plugin-md code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.92em;
+}
+
+.plugin-md-code {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 1.65;
+    white-space: pre;
+}
+
+.plugin-md-code code {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: inherit;
+}
+
+.plugin-md-link {
+    text-decoration: none;
+}
+
+.plugin-md-hr {
+    height: 0;
+    margin: 18px 0;
+    border: none;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.plugin-md-quote {
+    margin: 0 0 12px;
+    padding: 2px 12px;
+    border-left-width: 3px;
+    border-left-style: solid;
+}
+
+.plugin-md-table {
+    margin: 0 0 12px;
+    border-collapse: collapse;
+    font-size: 12.5px;
     line-height: 1.6;
 }
 
-.plugin-version-latest {
-    margin-left: 2px;
+.plugin-md-th,
+.plugin-md-td {
+    padding: 6px 10px;
+    border-width: 1px;
+    border-style: solid;
+    text-align: left;
+    vertical-align: top;
 }
 
-.plugin-changelog-entry + .plugin-changelog-entry {
-    margin-top: 16px;
+.plugin-md-th {
+    font-weight: 600;
 }
 
-.plugin-changelog-head {
+.plugin-md-img {
+    max-width: 100%;
+    border-radius: 6px;
+}
+
+/* 更新日志：版本块 */
+.plugin-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.plugin-log-entry {
+    min-width: 0;
+}
+
+.plugin-log-head {
     display: flex;
     align-items: baseline;
     gap: 8px;
+    margin-bottom: 6px;
 }
 
-.plugin-changelog-version {
-    font-size: 13px;
-    font-weight: 500;
+.plugin-log-version {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
 }
 
-.plugin-changelog-date {
+.plugin-log-date {
     font-size: 11.5px;
+    line-height: 1.4;
 }
 
-.plugin-changelog-body {
-    margin-top: 6px;
+/* 设置 Tab：开关行 */
+.plugin-prefs {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
 }
 
-.plugin-changelog-sub {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 500;
-}
-
-.plugin-changelog-list {
-    margin: 0;
-    padding-left: 18px;
-    font-size: 12.5px;
-    line-height: 1.7;
-}
-
-.plugin-changelog-p {
+.plugin-prefs-title {
     margin: 0 0 4px;
-    font-size: 12.5px;
-    line-height: 1.7;
-}
-
-.plugin-changelog-empty {
-    margin: 0;
     font-size: 12px;
-    line-height: 1.6;
-}
-
-.plugin-changelog-more {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 10px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 12px;
+    font-weight: 600;
     line-height: 1.5;
 }
 
-/* 开关行：自动更新、命令、提供者 */
-.plugin-line {
+.plugin-prefs-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.plugin-toggle-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 0;
+    gap: 16px;
+    padding: 11px 0;
     border-bottom-width: 1px;
     border-bottom-style: solid;
-    cursor: pointer;
-    user-select: none;
 }
 
-.plugin-line:last-child {
+.plugin-toggle-row:last-child {
     border-bottom: none;
 }
 
-.plugin-line-label {
+.plugin-toggle-text {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
 }
 
-.plugin-line-name {
+.plugin-toggle-name {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.5;
 }
 
-.plugin-line-hint {
+.plugin-toggle-hint {
     font-size: 11.5px;
     line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
 /* ---- 空状态（几何与主题页共用上面那条规则） ---- */
+.plugin-empty--fill {
+    flex: 1;
+    min-height: 0;
+}
+
 .plugin-empty-text {
     font-size: 13px;
     font-weight: 500;
+}
+
+.plugin-empty-hint {
+    margin: 0;
+    max-width: 300px;
+    font-size: 12px;
+    line-height: 1.6;
 }
 
 /* ===== 卸载确认弹窗 ===== */
@@ -1302,4 +1685,970 @@
     margin: 0;
     font-size: 12px;
     line-height: 1.6;
+}
+
+/* ===== 插件详情 · 设置：命令编排 / 提供者（颜色见 themes 下的 settings-page.css） ===== */
+
+.plugin-chain-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.plugin-prefs-hint {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    line-height: 1.6;
+}
+
+.chain-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.chain-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 14px 10px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chain-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+
+.chain-card-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.chain-title-text {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.chain-policy,
+.chain-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 6px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.chain-reset,
+.plugin-link-btn,
+.route-chain-edit,
+.route-edit-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.5;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.chain-reset:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.chain-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.chain-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 10px 7px 6px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 10px;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.chain-item.is-dragging {
+    position: relative;
+    z-index: 2;
+    opacity: 0.92;
+}
+
+.chain-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: grab;
+    touch-action: none;
+}
+
+.chain-handle:active {
+    cursor: grabbing;
+}
+
+.chain-handle--empty {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.chain-grip {
+    width: 10px;
+    height: 14px;
+    background-image: radial-gradient(circle, currentColor 1px, transparent 1.2px);
+    background-size: 5px 5px;
+    opacity: 0.55;
+}
+
+.chain-index {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+}
+
+.chain-item-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.chain-item-name {
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-attempt-role {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.chain-item-note {
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chain-note {
+    margin: 2px 0 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
+.provider-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.provider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom-width: 1px;
+    border-bottom-style: solid;
+}
+
+.provider-row:last-child {
+    border-bottom: none;
+}
+
+.provider-row .plugin-toggle-text {
+    flex: 1;
+}
+
+/* ===== 插件设置 · 路由 Tab ===== */
+
+.route-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 14px 12px 10px 16px;
+}
+
+.route-list-head-main {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.route-list-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.route-list-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+/* 日期选择器：复用 Select 触发器，压缩到列表头部尺寸 */
+.route-day-select {
+    min-width: 96px;
+    height: 24px;
+    padding: 0 5px 0 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-item-main {
+    gap: 3px;
+}
+
+.route-item-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+/* 红绿灯：绿=成功 黄=有报错/超时/部分成功 红=失败 */
+.route-light {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.route-item-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-item-time {
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-item-brief {
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+
+.route-item-target {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-item-duration {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 28px 16px;
+    text-align: center;
+}
+
+.route-empty-title {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.route-empty-text {
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.route-list-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-shrink: 0;
+    padding: 8px 10px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.route-page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.route-page-btn:disabled {
+    cursor: default;
+    opacity: 0.35;
+}
+
+.route-page-info {
+    font-size: 11.5px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 路由列表 / 详情骨架屏 */
+.route-list-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.route-skel-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+}
+
+.route-skel-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-top: 5px;
+    border-radius: 50%;
+}
+
+.route-skel-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.route-skel-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.route-skel-title {
+    width: 42%;
+    height: 12px;
+}
+
+.route-skel-title--lg {
+    width: 160px;
+    height: 15px;
+}
+
+.route-skel-time {
+    width: 46px;
+    height: 10px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.route-skel-brief {
+    width: 66%;
+    height: 10px;
+    border-radius: 4px;
+}
+
+.route-skel-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.route-skel-target {
+    width: 32%;
+    height: 10px;
+    border-radius: 4px;
+}
+
+.route-skel-dur {
+    width: 34px;
+    height: 10px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.route-skel-row:nth-child(2n) .route-skel-title {
+    width: 54%;
+}
+
+.route-skel-row:nth-child(3n) .route-skel-title {
+    width: 34%;
+}
+
+.route-skel-row:nth-child(2n) .route-skel-brief {
+    width: 48%;
+}
+
+.route-detail-skeleton {
+    height: 100%;
+    min-height: 0;
+    padding: 20px 26px 28px;
+    overflow: hidden;
+}
+
+.route-skel-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 16px 12px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 14px;
+}
+
+.route-skel-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.route-skel-badge {
+    width: 96px;
+    height: 12px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.route-skel-stage {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.route-skel-node {
+    flex: none;
+    width: 118px;
+    height: 62px;
+    border-radius: 12px;
+}
+
+.route-skel-node--hub {
+    width: 82px;
+}
+
+.route-skel-wire {
+    flex: none;
+    width: 16px;
+    height: 1px;
+    opacity: 0.25;
+    background-color: currentColor;
+}
+
+.route-skel-attempts {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+}
+
+.route-skel-attempt {
+    height: 44px;
+    border-radius: 10px;
+}
+
+.route-skel-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.route-skel-headline {
+    width: 42%;
+    height: 13px;
+    border-radius: 4px;
+}
+
+.route-skel-stat {
+    width: 96px;
+    height: 24px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.route-skel-story {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.route-skel-line {
+    height: 11px;
+    border-radius: 4px;
+}
+
+.route-skel-line--40 { width: 32%; }
+.route-skel-line--55 { width: 46%; }
+.route-skel-line--70 { width: 62%; }
+.route-skel-line--85 { width: 78%; }
+
+.route-detail-scroll-view {
+    padding: 20px 26px 28px;
+}
+
+.route-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.route-stage-card {
+    min-width: 0;
+    padding: 14px 16px 12px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 14px;
+}
+
+.route-stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.route-stage-ctx {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.route-stage-title {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+
+.route-stage-sub {
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.route-stage-policy {
+    flex-shrink: 0;
+    max-width: 52%;
+    font-size: 11.5px;
+    line-height: 1.5;
+    text-align: right;
+}
+
+.route-stage {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 4px 0 6px;
+}
+
+.route-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: none;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 8px 9px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.route-node--req {
+    width: 120px;
+}
+
+.route-node--req .route-node-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.route-node--hub {
+    width: 84px;
+}
+
+.route-node-cap {
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.route-node-title {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.route-node-brand {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.route-node-sub {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-policy-badge {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.route-wire {
+    flex: none;
+    width: 16px;
+    height: 0;
+    border-top-width: 1px;
+    border-top-style: dashed;
+}
+
+.route-chains {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 12px;
+    min-width: 0;
+}
+
+.route-chain {
+    min-width: 0;
+}
+
+/* 请求级失败（没有进入任何执行链）：只显示一行失败原因 */
+.route-chain--fail .route-chain-head {
+    margin-bottom: 0;
+    padding: 8px 10px;
+    border-width: 1px;
+    border-style: dashed;
+    border-radius: 10px;
+}
+
+.route-chain--fail .route-chain-outcome {
+    white-space: normal;
+    text-align: right;
+}
+
+.route-chain-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 4px;
+}
+
+.route-chain-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-chain-outcome {
+    flex: none;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-chain-edit {
+    flex: none;
+}
+
+.route-chain-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0 0 0 14px;
+    border-left-width: 1px;
+    border-left-style: dashed;
+    list-style: none;
+}
+
+.route-attempt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 10px 8px 8px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 10px;
+}
+
+.route-chain-items .route-attempt::before {
+    content: "";
+    position: absolute;
+    left: -14px;
+    top: 50%;
+    width: 14px;
+    height: 0;
+    border-top-width: 1px;
+    border-top-style: dashed;
+}
+
+.route-attempt.is-muted {
+    border-style: dashed;
+}
+
+.route-attempt-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1;
+}
+
+.route-attempt-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-width: 1.5px;
+    border-style: solid;
+    border-radius: 50%;
+}
+
+.route-attempt-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.route-attempt-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.route-attempt-name {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+
+.route-attempt-status {
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-attempt-secondary {
+    margin-top: 2px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.route-stage-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.route-headline {
+    padding-bottom: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.route-stats {
+    display: flex;
+    flex: none;
+    gap: 18px;
+    text-align: right;
+}
+
+.route-stats b {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-stats span {
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.route-story {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-style: solid;
+}
+
+.route-story-title {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.route-story-intro {
+    margin-bottom: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.route-story-chain {
+    margin-top: 8px;
+}
+
+.route-story-chain-name {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.route-story-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.route-story-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.route-story-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 50%;
+}
+
+.route-detail-actions {
+    display: flex;
+    justify-content: flex-end;
 }

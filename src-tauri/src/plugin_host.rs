@@ -175,7 +175,7 @@ fn log_eof(app_data: &Path) {
 #[derive(Clone)]
 pub struct HostPaths {
     pub node: PathBuf,
-    /// node 来源（system/bundled），启动参数传给插件进程用于宿主展示
+    /// node 来源（system = 全局，bundled = 内置），启动参数传给插件进程用于宿主展示
     pub runtime_kind: String,
     pub script: PathBuf,
     pub plugins_dir: PathBuf,

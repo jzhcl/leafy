@@ -89,6 +89,20 @@
     outline-offset: 2px;
 }
 
+/* 开关：未选灰底，已选品牌绿实心 */
+.switch {
+    background-color: rgba(20, 19, 18, 0.18);
+}
+
+.switch.is-checked {
+    background-color: var(--color-primary);
+}
+
+.switch:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
 .select-trigger {
     border-color: rgba(0, 0, 0, 0.15);
     background-color: var(--color-surface);

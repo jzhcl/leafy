@@ -18,6 +18,7 @@ import { Logger } from './Context.mjs'
 import { plugins } from './plugins.mjs'
 import { createDispatcher } from './server.mjs'
 import { createTransport, bindPushEmitter } from './transport.mjs'
+import { initRouteLog } from './routeLog.mjs'
 
 function argOf(name, fallback = '') {
     const i = process.argv.indexOf(`--${name}`)
@@ -31,6 +32,9 @@ if (!pluginsDir || !logDir) {
     console.error('[ERROR] [PluginHost] 缺少 --plugins-dir / --log-dir')
     process.exit(2)
 }
+
+/** 路由日志目录：与宿主日志目录同级（<app_data>/routes），按天保留 30 天 */
+const routeDir = resolve(logDir, '..', 'routes')
 
 // stdout 是协议专用道：任何代码直接 console.log 都会插入非法帧，一律转 stderr
 console.log = (...args) => console.error(...args)
@@ -115,6 +119,13 @@ const logger = new Logger('', sink)
 // ① 注册表先就位：handler 在请求到来时读取该单例
 plugins.init({ pluginsDir, dataDir: join(pluginsDir, '.data'), logger })
 logger.info(`插件目录 ${pluginsDir}`)
+
+// ①.1 路由日志：与宿主日志同级的 routes/ 目录（按天、保留 30 天）
+try {
+    await initRouteLog({ dir: routeDir, log: logger })
+} catch (err) {
+    logger.warn('路由日志初始化失败，路由记录将不可用', err)
+}
 
 // ①.5 清理崩溃残留的孤儿版本目录（新目录已落盘、清单未切换的 <id>@<version>）
 try {

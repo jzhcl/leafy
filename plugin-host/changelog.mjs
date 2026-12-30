@@ -17,38 +17,9 @@
  * 三态：ok（解析出至少一个版本块）/ empty（文件不存在，或解析不出版本块）/
  * unavailable（网络失败、超时、超出体积上限）。
  */
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readDocFile } from './docFile.mjs'
 
 const CHANGELOG_FILE = 'CHANGELOG.md'
-const TIMEOUT = 10_000
-const MAX_BYTES = 256 * 1024
-
-/** 远端走 fetch，本地（开发期绝对路径 / file:）直接读文件；null 表示「没有这个文件」 */
-async function readText(base) {
-    if (/^https?:\/\//i.test(base)) {
-        const res = await fetch(`${base}/${CHANGELOG_FILE}`, {
-            signal: AbortSignal.timeout(TIMEOUT),
-            headers: { 'User-Agent': 'leafy' },
-        })
-        if (res.status === 404) return null
-        if (!res.ok) throw new Error(`请求失败：HTTP ${res.status}`)
-        const text = await res.text()
-        if (text.length > MAX_BYTES) throw new Error('更新日志超过大小上限')
-        return text
-    }
-    const dir = base.startsWith('file:') ? fileURLToPath(base) : base
-    let text
-    try {
-        text = await readFile(join(dir, CHANGELOG_FILE), 'utf8')
-    } catch (err) {
-        if (err?.code === 'ENOENT') return null
-        throw err
-    }
-    if (text.length > MAX_BYTES) throw new Error('更新日志超过大小上限')
-    return text
-}
 
 /**
  * 解析更新日志原文 → 版本块（按出现顺序，最新在前是约定，不强制）。
@@ -81,7 +52,7 @@ export async function fetchChangelog(homeUrl) {
 
     let text
     try {
-        text = await readText(base)
+        text = await readDocFile(base, CHANGELOG_FILE, { label: '更新日志' })
     } catch (err) {
         return { status: 'unavailable', entries: [], reason: String(err?.message ?? err).slice(0, 200) }
     }

@@ -427,6 +427,42 @@
     height: 14px;
 }
 
+/* ===== 开关 ===== */
+.switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.switch-thumb {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.switch.is-checked .switch-thumb {
+    transform: translateX(14px);
+}
+
 /* ===== 下拉选择器（Radix Select）===== */
 .select {
     display: inline-block;

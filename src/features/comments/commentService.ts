@@ -56,18 +56,17 @@ export type CommentCommand =
     | 'getSongCommentReplies'
 
 /**
- * 某插件当前是否启用了指定评论命令。
- * 入口/页签显隐与请求前置判断共用：插件被禁用、命令未声明或被关闭都算不支持。
+ * 某插件当前是否具备指定评论能力。
+ * 入口/页签显隐与请求前置判断共用；判定只看宿主给出的有效链快照：
+ * 插件被禁用、自身命令被关闭且无启用增强都算不支持，仅由他人增强提供的命令同样算支持。
  */
 export function pluginSupportsComment(
-    installed: readonly leafy.Plugin.Info[],
+    chains: readonly leafy.Plugin.ChainInfo[],
     pluginId: string | undefined,
     command: CommentCommand,
 ): boolean {
     if (!pluginId) return false
-    const info = installed.find((p) => p.id === pluginId)
-    if (!info || info.state === 'disabled') return false
-    return info.commands.some((c) => c.command === command && c.enable !== false)
+    return chains.some((c) => c.receiverId === pluginId && c.command === command && c.enable)
 }
 
 /**

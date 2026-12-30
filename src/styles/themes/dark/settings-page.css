@@ -182,138 +182,155 @@
     color: var(--color-primary);
 }
 
-/* 插件页（总览 + 详情）：几何在 layout/settings-page.css。
+/* 插件页（发现 / 已安装 / 路由）：几何在 layout/settings-page.css。
    卡片靠底色分层（比分组壳亮一级），不用描边。 */
 
-/* 已安装列表：行间分割线，hover 提示整行可点 */
-.plugin-row {
-    border-bottom-color: var(--color-divider);
+.plugin-board {
+    border-color: transparent;
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-card);
 }
 
-.plugin-row:hover {
+.plugin-pane--list {
+    border-right-color: var(--color-divider);
+}
+
+.plugin-item:hover {
     background-color: rgba(255, 255, 255, 0.05);
 }
 
-.plugin-row.is-error {
+.plugin-item.is-active {
+    background-color: var(--color-surface-raised);
+}
+
+.plugin-item.is-error {
     background-color: rgba(var(--color-danger-rgb), 0.08);
 }
 
-.plugin-row-icon,
-.plugin-card-icon,
-.plugin-hero-icon {
-    background-color: rgba(255, 255, 255, 0.07);
+.plugin-item.is-active.is-error {
+    background-color: var(--color-surface-raised);
 }
 
-.plugin-row-name,
-.plugin-card-name,
-.plugin-hero-name {
+.plugin-detail-icon-img {
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+
+.plugin-item-name,
+.plugin-detail-name {
     color: var(--color-text-primary);
 }
 
-.plugin-row-version,
-.plugin-row-desc,
-.plugin-card-desc,
-.plugin-card-version,
-.plugin-runtime-text {
+.plugin-item-version,
+.plugin-item-sub,
+.plugin-runtime-text,
+.plugin-detail-meta,
+.plugin-doc-hint,
+.plugin-log-date,
+.plugin-toggle-hint,
+.plugin-empty-hint {
     color: var(--color-text-tertiary);
 }
 
-.plugin-row-error {
+.plugin-item-desc,
+.plugin-detail-desc,
+.plugin-detail-version,
+.plugin-md,
+.plugin-prefs-title {
+    color: var(--color-text-secondary);
+}
+
+.plugin-item-error,
+.plugin-error,
+.plugin-doc-hint.is-error {
     color: var(--color-danger);
 }
 
-/* 更新结论三态：已是最新（灰底）/ 有新版本（主色淡底）/ 无法检查（描边） */
+/* 已安装徽章：图标式绿勾，与歌单「本地可播放」一致 */
+.plugin-installed-tag {
+    color: rgb(79, 156, 112);
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* 可更新：版本行高亮 */
+.plugin-item-sub.is-update {
+    color: var(--color-accent);
+    font-weight: 500;
+}
+
+.plugin-list-footer {
+    border-top-color: var(--color-divider);
+}
+
+/* 详情：主页链接走强调色；无主页时退成普通次要文字 */
+.plugin-detail-home,
+.plugin-md-link {
+    color: var(--color-accent);
+}
+
+.plugin-detail-home--plain {
+    color: var(--color-text-secondary);
+}
+
+.plugin-detail-home:not(.plugin-detail-home--plain):hover,
+.plugin-md-link:hover {
+    text-decoration: underline;
+}
+
+.plugin-detail-divider,
+.plugin-md-hr {
+    border-top-color: var(--color-divider);
+}
+
+.plugin-md-heading,
+.plugin-md code,
+.plugin-md-code,
+.plugin-log-version,
+.plugin-toggle-name,
+.plugin-empty-text {
+    color: var(--color-text-primary);
+}
+
+.plugin-md code,
+.plugin-md-code {
+    background-color: var(--color-fill);
+}
+
+.plugin-md-list li::marker {
+    color: var(--color-text-tertiary);
+}
+
+.plugin-md-quote {
+    border-left-color: var(--color-divider);
+    color: var(--color-text-tertiary);
+}
+
+.plugin-md-th,
+.plugin-md-td {
+    border-color: var(--color-divider);
+}
+
+.plugin-md-th {
+    color: var(--color-text-primary);
+}
+
+/* 更新结论三态：已是最新（底色）/ 有新版本（主色淡底）/ 无法检查（描边） */
 .plugin-tag--ok {
     background-color: rgba(255, 255, 255, 0.08);
     color: var(--color-text-secondary);
 }
 
 .plugin-tag--update {
-    background-color: rgba(var(--color-primary-rgb), 0.16);
-    color: var(--color-accent);
+    background-color: rgba(var(--color-primary-rgb), 0.14);
+    color: var(--color-primary);
 }
 
 .plugin-tag--failed {
-    border-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.18);
     color: var(--color-text-tertiary);
 }
 
-.plugin-row-update {
-    color: var(--color-accent);
-}
-
-.plugin-row-update:hover:not(:disabled) {
-    background-color: rgba(var(--color-primary-rgb), 0.16);
-}
-
-.plugin-row-entry {
-    border-color: rgba(255, 255, 255, 0.14);
-    color: var(--color-text-secondary);
-}
-
-.plugin-row-entry:hover {
-    border-color: rgba(255, 255, 255, 0.28);
-    color: var(--color-text-primary);
-}
-
-.plugin-runtime {
-    border-top-color: var(--color-divider);
-}
-
-/* 发现卡片：比分组壳亮一级 */
-.plugin-card {
-    border-color: transparent;
-    background-color: var(--color-surface-raised);
-}
-
-.plugin-card:hover {
-    background-color: var(--color-surface-raised-hover);
-}
-
-/* 详情页 */
-.plugin-back-link,
-.plugin-hero-link,
-.plugin-changelog-more {
-    color: var(--color-accent);
-    background: transparent;
-}
-
-.plugin-hero-desc,
-.plugin-relations,
-.plugin-version-line {
-    color: var(--color-text-primary);
-}
-
-.plugin-version-latest,
-.plugin-hint,
-.plugin-changelog-date,
-.plugin-changelog-empty {
-    color: var(--color-text-tertiary);
-}
-
-.plugin-changelog-version {
-    color: var(--color-text-primary);
-}
-
-.plugin-changelog-sub {
-    color: var(--color-text-secondary);
-}
-
-.plugin-changelog-list,
-.plugin-changelog-p {
-    color: var(--color-text-secondary);
-}
-
-.plugin-line {
+.plugin-toggle-row {
     border-bottom-color: var(--color-divider);
-}
-
-.plugin-line-name {
-    color: var(--color-text-primary);
-}
-
-.plugin-line-hint {
-    color: var(--color-text-tertiary);
 }
 
 .plugin-remove-btn {
@@ -324,25 +341,8 @@
     text-decoration: underline;
 }
 
-.plugin-error {
-    color: var(--color-danger);
-}
-
 .plugin-empty .icon {
     color: var(--color-text-tertiary);
-}
-
-/* 启停按钮：禁用态绿底白字，启用态透明底绿边框绿字 */
-.plugin-enable-btn--off {
-    background-color: var(--color-success);
-    border-color: var(--color-success);
-    color: var(--color-text-inverse);
-}
-
-.plugin-enable-btn--on {
-    background-color: transparent;
-    border-color: var(--color-success);
-    color: var(--color-success);
 }
 
 /* 卸载确认 */
@@ -423,4 +423,280 @@
 
 .settings-restart-hint {
     color: var(--color-text-tertiary);
+}
+
+/* 插件详情 · 命令编排 / 提供者 / 路由 Tab */
+.plugin-prefs-hint,
+.chain-item-note,
+.chain-note,
+.route-item-time,
+.route-item-duration,
+.route-page-info,
+.route-empty-text,
+.route-node-cap,
+.route-node-sub,
+.route-stage-sub,
+.route-stage-policy,
+.route-stats span,
+.route-story-intro,
+.route-story-line.is-muted {
+    color: var(--color-text-tertiary);
+}
+
+.chain-title-text,
+.chain-item-name,
+.route-attempt-name,
+.route-headline,
+.route-list-title,
+.route-item-title,
+.route-node-title,
+.route-node-brand,
+.route-stage-title,
+.route-stats b,
+.route-empty-title {
+    color: var(--color-text-primary);
+}
+
+.route-item-brief,
+.route-item-target {
+    color: var(--color-text-secondary);
+}
+
+.chain-card {
+    border-color: var(--color-divider);
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.chain-card.is-focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.18);
+}
+
+.chain-item {
+    border-color: var(--color-divider);
+    background-color: var(--color-surface);
+}
+
+.chain-item.is-off {
+    background-color: transparent;
+}
+
+.chain-item.is-off .chain-item-name {
+    color: var(--color-text-tertiary);
+}
+
+.chain-item.is-dragging {
+    box-shadow: var(--shadow-float);
+}
+
+.chain-handle {
+    color: var(--color-text-tertiary);
+}
+
+.chain-index,
+.route-attempt-number {
+    background-color: var(--color-fill);
+    color: var(--color-text-tertiary);
+}
+
+.route-attempt-role {
+    background-color: var(--color-fill);
+    color: var(--color-text-secondary);
+}
+
+.route-attempt-role.is-provider {
+    background-color: rgba(var(--color-accent-rgb), 0.14);
+    color: var(--color-accent);
+}
+
+/* 路由红绿灯：绿=成功 / 黄=报错、超时或部分成功 / 红=失败 */
+.route-light.is-ok {
+    background-color: var(--color-success);
+}
+
+.route-light.is-warn {
+    background-color: var(--color-warning);
+}
+
+.route-light.is-bad {
+    background-color: var(--color-danger);
+}
+
+.route-page-btn:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.route-chain--fail .route-chain-head {
+    border-color: var(--color-divider);
+}
+
+.route-skel-card {
+    border-color: var(--color-divider);
+    background-color: var(--color-surface);
+}
+
+.route-skel-foot,
+.route-skel-story {
+    border-top-color: var(--color-divider);
+}
+
+.chain-policy {
+    border-color: var(--color-divider);
+    color: var(--color-text-tertiary);
+}
+
+.chain-badge {
+    border-color: transparent;
+    background-color: rgba(var(--color-accent-rgb), 0.14);
+    color: var(--color-accent);
+}
+
+.chain-reset {
+    color: var(--color-text-tertiary);
+}
+
+.chain-reset:hover:not(:disabled) {
+    color: var(--color-accent);
+}
+
+.plugin-link-btn,
+.route-chain-edit,
+.route-edit-link {
+    color: var(--color-accent);
+}
+
+.plugin-link-btn:hover,
+.route-chain-edit:hover,
+.route-edit-link:hover {
+    text-decoration: underline;
+}
+
+.provider-row {
+    border-bottom-color: var(--color-divider);
+}
+
+.route-list-foot {
+    border-top-color: var(--color-divider);
+}
+
+.route-stage-card,
+.route-node {
+    border-color: var(--color-divider);
+    background-color: var(--color-surface);
+}
+
+.route-node--hub {
+    border-color: var(--color-text-primary);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+
+.route-policy-badge {
+    background-color: var(--color-text-primary);
+    color: var(--color-surface);
+}
+
+.route-wire {
+    border-top-color: var(--color-divider);
+}
+
+.route-chain-items {
+    border-left-color: var(--color-divider);
+}
+
+.route-chain-items .route-attempt::before {
+    border-top-color: var(--color-divider);
+}
+
+.route-chain-outcome.is-ok {
+    color: var(--color-success);
+}
+
+.route-chain-outcome.is-bad {
+    color: var(--color-danger);
+}
+
+.route-attempt {
+    border-color: var(--color-divider);
+    background-color: var(--color-surface);
+}
+
+.route-attempt.is-picked {
+    border-color: var(--color-text-primary);
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.route-attempt.is-muted {
+    background-color: transparent;
+}
+
+.route-attempt.is-muted .route-attempt-name,
+.route-attempt.is-muted .route-attempt-status {
+    color: var(--color-text-tertiary);
+}
+
+.route-attempt-dot {
+    border-color: var(--color-text-tertiary);
+}
+
+.route-attempt.is-success .route-attempt-dot {
+    border-color: var(--color-success);
+    background-color: var(--color-success);
+}
+
+.route-attempt.is-picked .route-attempt-dot {
+    border-color: var(--color-text-primary);
+    background-color: var(--color-text-primary);
+}
+
+.route-attempt.is-bad .route-attempt-dot {
+    border-color: var(--color-danger);
+    background-color: var(--color-danger);
+}
+
+.route-attempt.is-success .route-attempt-status {
+    color: var(--color-success);
+}
+
+.route-attempt.is-picked .route-attempt-status {
+    color: var(--color-text-primary);
+}
+
+.route-attempt.is-bad .route-attempt-status,
+.route-attempt.is-bad .route-attempt-secondary {
+    color: var(--color-danger);
+}
+
+.route-attempt-secondary {
+    color: var(--color-text-secondary);
+}
+
+.route-stage-foot,
+.route-story {
+    border-top-color: var(--color-divider);
+}
+
+.route-story-title,
+.route-story-chain-name,
+.route-story-line {
+    color: var(--color-text-secondary);
+}
+
+.route-story-line.is-muted .route-story-dot {
+    background-color: var(--color-text-tertiary);
+}
+
+.route-story-line.is-info .route-story-dot {
+    background-color: var(--color-accent);
+}
+
+.route-story-line.is-success .route-story-dot {
+    background-color: var(--color-success);
+}
+
+.route-story-line.is-danger .route-story-dot {
+    background-color: var(--color-danger);
+}
+
+.route-story-line.is-warning .route-story-dot {
+    background-color: var(--color-warning);
 }

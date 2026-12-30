@@ -115,6 +115,8 @@ async function readManifest(dir) {
         page: m.page === true,
         // 图标相对路径：安装/更新时探测文件是否真在包内，在才记进清单（见 iconOf）
         icon: str(m.icon),
+        // 作者：详情页主页链接展示为「作者/插件ID」；未标注时缺省
+        author: str(m.author) || undefined,
     }
 }
 

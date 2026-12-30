@@ -20,8 +20,10 @@ import { preparePlugin, commitPlugin, iconOf } from './installer.mjs'
 import { PluginError, ErrorCode, asPluginError, withTimeout } from './errors.mjs'
 import { getCatalog, readCatalog, cachedCatalog, catalogEntry, fetchMetas, resolvePlugin } from './catalog.mjs'
 import { fetchChangelog } from './changelog.mjs'
+import { fetchReadme } from './readme.mjs'
 import { compareVersions } from './utils.mjs'
 import { pushToHost } from './transport.mjs'
+import { recordRoute, listRoutes } from './routeLog.mjs'
 
 const PROVIDER_TIMEOUT = 30_000
 
@@ -71,25 +73,27 @@ export function errorResponse(err) {
 
 // ---------------------------------------------------------------- 反向推送
 
-/** 已安装插件的展示态：补上 icon 与恒为 null 的版本发布时间 */
-async function installedInfo() {
+/** 已安装插件的展示态：保留本地图标（无本地图标时回落到市场索引）与恒为 null 的版本发布时间 */
+function installedInfo(all) {
     const iconById = new Map(cachedCatalog().map((c) => [c.id, c.icon]))
-    return (await plugins.discover()).map((p) => ({
+    return all.map((p) => ({
         ...plugins.publicInfo(p),
-        icon: iconById.get(p.id) ?? null,
+        icon: p.icon ?? iconById.get(p.id) ?? null,
         versionPublishedAt: null,
     }))
 }
 
 /**
- * 推一次全量宿主展示数据：node 来源 / node 版本 / 已安装插件列表。
- * 就绪时推一次；任何清单变更后再推一次。
+ * 推一次全量宿主展示数据：node 来源 / node 版本 / 已安装插件列表 / 全量命令链（含编排顺序与开关）。
+ * 就绪时推一次；任何清单或编排变更后再推一次。
  */
 export async function pushSnapshot() {
+    const all = await plugins.discover()
     return pushToHost('host:snapshot', {
         runtimeKind,
         nodeVersion: process.version,
-        installed: await installedInfo(),
+        installed: installedInfo(all),
+        chains: buildChains(all),
     })
 }
 
@@ -98,10 +102,11 @@ export function pushUpdateCheck(result) {
     return pushToHost('host:updateCheck', result)
 }
 
-/** 会改已安装清单的命令；成功后统一推全量，宿主不再自己刷新 */
+/** 会改已安装清单的命令；成功后统一推全量，渲染端不自行刷新 */
 const SNAPSHOT_METHODS = new Set([
     '__install', '__update', '__uninstall',
-    '__setEnable', '__setCommandEnable', '__setProviderEnable', '__setAutoUpdate',
+    '__setEnable', '__setCommandEnable', '__setProviderEnable', '__setChainOrder', '__resetChainOrder',
+    '__setAutoUpdate',
 ])
 
 /** 集中处理「变更后推全量」，不逐个 handler 写推送 */
@@ -133,17 +138,17 @@ const providerDeclsOf = (p, receiverId, command) =>
     (p.providers ?? []).filter((pr) => pr.toPluginId === receiverId && pr.command === command)
 
 /**
- * 某插件身份能否处理某条契约命令（决定它是否进入 results）：
+ * 某插件身份能否处理某条契约命令（决定它是否进入 results 与有效能力）：
  *  - 插件被禁用 → 否；
- *  - 插件声明了该命令但该命令被禁用 → 否（任何增强也不能绕过）；
- *  - 插件未声明该命令、但有启用插件的启用 provider 为其提供该命令 → 是（算它的能力）；
- *  - 否则看插件自己是否声明并启用了该命令。
+ *  - 自身声明了该命令且启用 → 是；
+ *  - 否则存在启用插件的启用 provider 为其提供该命令 → 是；
+ *  - 其余情况（自身命令关闭且没有启用的增强）→ 否。
+ * 自身项被禁用只让该项在链里记为 skipped，不否决其它启用的增强。
  */
 function canServeCommand(all, receiver, command) {
     if (!isPluginUsable(receiver)) return false
     const decl = commandDeclOf(receiver, command)
-    if (decl && decl.enable === false) return false
-    if (decl) return true
+    if (decl && decl.enable !== false) return true
     return all.some(
         (p) =>
             isPluginUsable(p) &&
@@ -154,7 +159,7 @@ function canServeCommand(all, receiver, command) {
 /**
  * 构建某插件身份的命令链计划（attempts 的全集）。
  * 顺序：priority 降序 → 同 priority 时 provider 先于 target → 同 kind 按 pluginId 升序。
- * 当前声明里的 provider / target 优先级均为 0；字段预留给以后自定义执行顺序。
+ * provider 优先级来自用户在宿主侧的编排（providerPriorities，缺省 0）；target 固定 0 作锚点。
  */
 function planAttempts(all, receiver, command) {
     const planned = []
@@ -163,14 +168,21 @@ function planAttempts(all, receiver, command) {
             planned.push({
                 pluginId: q.id,
                 kind: 'provider',
-                priority: 0,
+                priority: Number.isFinite(pr.priority) ? pr.priority : 0,
                 descriptor: q,
                 providerDecl: pr,
             })
         }
     }
-    if (commandDeclOf(receiver, command)) {
-        planned.push({ pluginId: receiver.id, kind: 'target', priority: 0, descriptor: receiver })
+    const decl = commandDeclOf(receiver, command)
+    if (decl) {
+        planned.push({
+            pluginId: receiver.id,
+            kind: 'target',
+            priority: 0,
+            descriptor: receiver,
+            commandDecl: decl,
+        })
     }
     const kindOrder = (a) => (a.kind === 'provider' ? 0 : 1)
     planned.sort(
@@ -193,7 +205,69 @@ function preSkippedAttempt(item) {
             return { ...base, status: 'skipped', detail: '该增强已被禁用' }
         }
     }
+    if (item.kind === 'target' && item.commandDecl?.enable === false) {
+        return { ...base, status: 'skipped', detail: '自身命令已被禁用' }
+    }
     return null
+}
+
+/** 某身份某命令的命令链快照 */
+function chainInfoFor(all, receiver, command) {
+    const own = commandDeclOf(receiver, command)
+    const candidates = planAttempts(all, receiver, command).map((item) => ({
+        pluginId: item.pluginId,
+        kind: item.kind,
+        title: item.kind === 'provider'
+            ? (item.providerDecl?.title ?? command)
+            : (item.commandDecl?.title ?? command),
+        priority: item.priority,
+        enable: item.kind === 'provider'
+            ? item.providerDecl?.enable !== false
+            : item.commandDecl?.enable !== false,
+    }))
+    let providerTitle
+    if (!own) {
+        for (const p of all) {
+            const decl = providerDeclsOf(p, receiver.id, command)[0]
+            if (decl?.title) {
+                providerTitle = decl.title
+                break
+            }
+        }
+    }
+    return {
+        receiverId: receiver.id,
+        command,
+        title: own?.title ?? providerTitle ?? command,
+        own: Boolean(own),
+        enable: canServeCommand(all, receiver, command),
+        candidates,
+    }
+}
+
+/**
+ * 全量命令链：每个插件身份的自身声明命令 ∪ 别人为其声明增强的命令。
+ * 含被禁用项与暂无效的能力（enable:false），供插件详情继续编排/恢复；不含顺序之外的推断。
+ */
+function buildChains(all) {
+    const out = []
+    for (const receiver of all) {
+        const commands = new Set()
+        for (const c of receiver.commands ?? []) {
+            if (typeof c.command === 'string' && c.command) commands.add(c.command)
+        }
+        for (const p of all) {
+            for (const pr of p.providers ?? []) {
+                if (pr.toPluginId === receiver.id && typeof pr.command === 'string' && pr.command) {
+                    commands.add(pr.command)
+                }
+            }
+        }
+        for (const command of [...commands].sort((a, b) => a.localeCompare(b))) {
+            out.push(chainInfoFor(all, receiver, command))
+        }
+    }
+    return out.sort((a, b) => a.receiverId.localeCompare(b.receiverId) || a.command.localeCompare(b.command))
 }
 
 /** 任意抛出物 → CommandError（保留可选 code 标注，message 清理并截断）。 */
@@ -388,30 +462,203 @@ function selectReceivers(all, command, scope) {
     return eligible.filter((p) => p.id === scope)
 }
 
+// ---------------------------------------------------------------- 路由记录
+
+/** 路由记录 id：完成时刻（36 进制）+ 进程内序号，便于同毫秒内唯一并按 id 游标 */
+let routeSeq = 0
+
+const ROUTE_STRING_LIMIT = 120
+
+const clip = (value) => (value.length > ROUTE_STRING_LIMIT ? `${value.slice(0, ROUTE_STRING_LIMIT)}…` : value)
+
 /**
- * 聚合：对每个可服务的插件身份各跑一条链。
+ * 请求参数摘要：只留可识别、体积有界的字段（song 只取身份字段，歌单/榜单只取 id 与名字）。
+ * 不存整首歌/整份 meta，避免单条路由记录被业务数据撑大。
+ */
+function summarizeRouteArgs(args) {
+    if (!args || typeof args !== 'object') return undefined
+    const out = {}
+    for (const [key, value] of Object.entries(args)) {
+        if (value === undefined || value === null) continue
+        if (typeof value === 'string') out[key] = clip(value)
+        else if (typeof value === 'number' || typeof value === 'boolean') out[key] = value
+        else if (typeof value === 'object') {
+            const picked = {}
+            for (const field of ['id', 'pluginId', 'pluginSongId', 'pluginPlaylistId', 'pluginTopListId', 'name', 'singer', 'album']) {
+                const v = value[field]
+                if (typeof v === 'string' && v) picked[field] = clip(v)
+                else if (typeof v === 'number' && Number.isFinite(v)) picked[field] = v
+            }
+            if (Object.keys(picked).length > 0) out[key] = picked
+        }
+    }
+    return Object.keys(out).length > 0 ? out : undefined
+}
+
+/**
+ * 路由结果摘要：每个命令自己定义，只有成功尝试才会调用。
+ * 未列出的命令不记录 resultSummary（不做通用序列化兜底）。
+ */
+const ROUTE_RESULT_SUMMARIZERS = {
+    search(value) {
+        const items = Array.isArray(value) ? value : (Array.isArray(value?.items) ? value.items : null)
+        if (!items) return undefined
+        const summary = { count: items.length }
+        if (typeof value?.total === 'number') summary.total = value.total
+        if (typeof value?.isEnd === 'boolean') summary.isEnd = value.isEnd
+        return summary
+    },
+    getSongLink(value) {
+        if (!value || typeof value !== 'object') return undefined
+        return {
+            isTrial: Boolean(value.isTrial),
+            ...(typeof value.quality === 'string' ? { quality: value.quality } : {}),
+        }
+    },
+}
+
+/** 调用命令自身的摘要函数；返回 undefined / 抛错 / 不可序列化都视为无摘要 */
+function summarizeAttemptResult(command, value, args) {
+    const summarize = ROUTE_RESULT_SUMMARIZERS[command]
+    if (typeof summarize !== 'function') return undefined
+    try {
+        const summary = summarize(value, args)
+        if (summary === undefined) return undefined
+        return JSON.parse(JSON.stringify(summary))
+    } catch (err) {
+        plugins.logger.warn(`路由结果摘要生成失败：${command}`, err)
+        return undefined
+    }
+}
+
+/** 把一次调用的 results 转成可落盘的路由记录：剥掉原始 result，只留命令自身给出的摘要 */
+function buildRouteRecord({
+    command,
+    aggregate: isAggregate,
+    args,
+    requestArgs,
+    startedAt,
+    chains = [],
+    error,
+    receiverId,
+}) {
+    const at = Date.now()
+    const request = summarizeRouteArgs(requestArgs ?? args)
+    return {
+        id: `${at.toString(36)}-${(routeSeq++).toString(36)}`,
+        at,
+        command,
+        aggregate: isAggregate,
+        durationMs: Math.max(0, at - startedAt),
+        // 指名命令记录请求目标身份；即使没有任何链路（请求级失败）也能知道问的是谁
+        ...(receiverId !== undefined ? { receiverId } : {}),
+        // 请求级失败（无可用插件 / 可服务身份为空）：没有链路，只留失败原因
+        ...(error !== undefined ? { error } : {}),
+        ...(request ? { request } : {}),
+        chains: chains.map(({ result, durationMs }) => {
+            const attempts = result.trace.attempts.map((attempt) => {
+                const item = {
+                    pluginId: attempt.pluginId,
+                    kind: attempt.kind,
+                    priority: attempt.priority,
+                    status: attempt.status,
+                }
+                if (attempt.detail !== undefined) item.detail = attempt.detail
+                if (attempt.error !== undefined) item.error = attempt.error
+                if (attempt.durationMs !== undefined) item.durationMs = attempt.durationMs
+                if (attempt.status === 'success') {
+                    const summary = summarizeAttemptResult(command, attempt.result, args)
+                    if (summary !== undefined) item.resultSummary = summary
+                }
+                return item
+            })
+            const chain = {
+                receiverId: result.pluginId,
+                success: result.success,
+                durationMs: Math.max(0, durationMs),
+                picked: result.trace.picked,
+                attempts,
+            }
+            if (result.error !== undefined) chain.error = result.error
+            return chain
+        }),
+    }
+}
+
+/** 路由完成后记录；写日志失败不影响本次命令响应 */
+async function persistRoute(params) {
+    try {
+        await recordRoute(buildRouteRecord(params))
+    } catch (err) {
+        plugins.logger.warn(`记录路由日志失败：${params.command}`, err)
+    }
+}
+
+/**
+ * 聚合：对每个可服务的插件身份各跑一条链，完成后记一条聚合路由。
+ * 请求级失败（无可用插件 / 没有能处理此命令的身份）同样记一条无链路的失败路由。
  * 返回 { failure } 或 { results }（results 顺序按 pluginId 升序，discover 已排序）。
  */
 async function aggregate(scope, command, args) {
+    const startedAt = Date.now()
     const all = await plugins.discover()
-    if (!hasUsablePlugin(all)) return { failure: '没有可用插件' }
+    const fail = async (error) => {
+        await persistRoute({
+            command,
+            aggregate: true,
+            args,
+            requestArgs: { ...args, scope },
+            startedAt,
+            chains: [],
+            error,
+        })
+        return { failure: error }
+    }
+    if (!hasUsablePlugin(all)) return fail('没有可用插件')
     const receivers = selectReceivers(all, command, scope)
-    if (receivers.length === 0) return { failure: '没有能处理此命令的插件' }
-    const results = await Promise.all(
-        receivers.map((receiver) => runChain(all, receiver, command, args)),
+    if (receivers.length === 0) return fail('没有能处理此命令的插件')
+    const chains = await Promise.all(
+        receivers.map(async (receiver) => {
+            const started = Date.now()
+            const result = await runChain(all, receiver, command, args)
+            return { result, durationMs: Date.now() - started }
+        }),
     )
-    return { results }
+    await persistRoute({ command, aggregate: true, args, requestArgs: { ...args, scope }, startedAt, chains })
+    return { results: chains.map((item) => item.result) }
 }
 
-/** 指名命令：只对指定插件身份跑一条链（policy 缺省为首个 success 即短路）。 */
+/** 指名命令：只对指定插件身份跑一条链（policy 缺省为首个 success 即短路），完成后记一条路由。 */
 async function resolveChain(pluginId, command, args, policy) {
+    const startedAt = Date.now()
     const all = await plugins.discover()
-    if (!hasUsablePlugin(all)) return { failure: '没有可用插件' }
+    const fail = async (error) => {
+        await persistRoute({
+            command,
+            aggregate: false,
+            args,
+            startedAt,
+            receiverId: pluginId,
+            chains: [],
+            error,
+        })
+        return { failure: error }
+    }
+    if (!hasUsablePlugin(all)) return fail('没有可用插件')
     const receiver = all.find((p) => p.id === pluginId)
     if (!receiver || !canServeCommand(all, receiver, command)) {
-        return { failure: '没有能处理此命令的插件' }
+        return fail('没有能处理此命令的插件')
     }
+    const started = Date.now()
     const result = await runChain(all, receiver, command, args, policy)
+    await persistRoute({
+        command,
+        aggregate: false,
+        args,
+        startedAt,
+        receiverId: pluginId,
+        chains: [{ result, durationMs: Date.now() - started }],
+    })
     return { results: [result] }
 }
 
@@ -686,6 +933,112 @@ register('__setProviderEnable', async (providerPluginId, targetPluginId, command
     return success(true)
 })
 
+/** 链顺序换算成显式优先级的步长：相邻候选差 10，方便以后手工插值 */
+const CHAIN_PRIORITY_STEP = 10
+
+/**
+ * __setChainOrder(receiverPluginId, command, order) -> true
+ * order 为该链全部候选的排列：provider 写插件 id，自身写 null。
+ * 自身固定 0 锚点：排在自身前的 provider 取正优先级（越靠前越大），之后的取负优先级；
+ * 没有自身项的链（provider-only）全部取正值。写进各 provider 插件条目的 providerPriorities。
+ */
+register('__setChainOrder', async (receiverPluginId = '', command = '', order = []) => {
+    const receiverId = String(receiverPluginId ?? '')
+    const cmd = String(command ?? '')
+    if (!receiverId || !cmd) return error('缺少插件或命令标识')
+    if (!Array.isArray(order)) return error('order 必须是数组')
+    const all = await plugins.discover()
+    const receiver = all.find((p) => p.id === receiverId)
+    if (!receiver) return error(`插件 ${receiverId} 不存在`)
+    const own = commandDeclOf(receiver, cmd)
+    const declaredProviders = all
+        .filter((p) => providerDeclsOf(p, receiverId, cmd).length > 0)
+        .map((p) => p.id)
+        .sort((a, b) => a.localeCompare(b))
+    if (!own && declaredProviders.length === 0) {
+        return error(`插件 ${receiverId} 没有 ${cmd} 的命令链`)
+    }
+
+    const normalized = []
+    let anchor = -1
+    for (const item of order) {
+        if (item === null) {
+            if (anchor !== -1) return error('order 中自身（null）只能出现一次')
+            anchor = normalized.length
+            normalized.push(null)
+            continue
+        }
+        if (typeof item !== 'string' || !item) return error('order 的候选项必须是插件 id 或 null')
+        if (normalized.includes(item)) return error(`order 中插件重复：${item}`)
+        normalized.push(item)
+    }
+    if (own && anchor === -1) return error('order 缺少自身项（null）')
+    if (!own && anchor !== -1) return error('该命令没有自身项，order 不应包含 null')
+    const wanted = normalized.filter((item) => item !== null).sort((a, b) => a.localeCompare(b))
+    if (
+        wanted.length !== declaredProviders.length ||
+        declaredProviders.some((id, index) => id !== wanted[index])
+    ) {
+        return error('order 必须恰好包含该链的全部增强提供者')
+    }
+
+    const priorities = new Map()
+    const total = normalized.length
+    normalized.forEach((providerId, index) => {
+        if (providerId === null) return
+        if (anchor === -1) {
+            priorities.set(providerId, (total - index) * CHAIN_PRIORITY_STEP)
+        } else if (index < anchor) {
+            priorities.set(providerId, (anchor - index) * CHAIN_PRIORITY_STEP)
+        } else {
+            priorities.set(providerId, -(index - anchor) * CHAIN_PRIORITY_STEP)
+        }
+    })
+
+    await plugins.catalog.update((catalog) => {
+        for (const entry of catalog.plugins) {
+            const priority = priorities.get(entry.id)
+            if (priority === undefined) continue
+            if (
+                !entry.providerPriorities ||
+                typeof entry.providerPriorities !== 'object' ||
+                Array.isArray(entry.providerPriorities)
+            ) {
+                entry.providerPriorities = {}
+            }
+            entry.providerPriorities[providerKey(entry.id, receiverId, cmd)] = priority
+        }
+    })
+    return success(true)
+})
+
+/** __resetChainOrder(receiverPluginId, command) -> true：清掉该链的优先级覆写，回到默认顺序 */
+register('__resetChainOrder', async (receiverPluginId = '', command = '') => {
+    const receiverId = String(receiverPluginId ?? '')
+    const cmd = String(command ?? '')
+    if (!receiverId || !cmd) return error('缺少插件或命令标识')
+    await plugins.catalog.update((catalog) => {
+        for (const entry of catalog.plugins) {
+            if (
+                !entry.providerPriorities ||
+                typeof entry.providerPriorities !== 'object' ||
+                Array.isArray(entry.providerPriorities)
+            ) continue
+            delete entry.providerPriorities[providerKey(entry.id, receiverId, cmd)]
+        }
+    })
+    return success(true)
+})
+
+/**
+ * __routes(day?, before?, limit?, offset?) -> RouteListResult
+ * 只返回已完成的 route 记录（没有在途记录）；day 缺省最新一天。
+ * 分页两种方式：offset（第 offset 条起）或 before（已取到的最旧一条 id 之后）。
+ */
+register('__routes', async (day = '', before = '', limit = 100, offset = 0) => success(
+    await listRoutes({ day, before, limit, offset }),
+))
+
 /**
  * __uninstall(pluginId) -> { success: true }
  * 真卸载：dispose 实例 → 删插件目录 → 删 .data/<id> 私有数据 → 清状态残留。
@@ -714,6 +1067,15 @@ register('__uninstall', async (pluginId) => {
             for (const p of catalog.plugins) {
                 if (Array.isArray(p.disabledProviders)) {
                     p.disabledProviders = p.disabledProviders.filter((key) => !key.split(':').includes(pluginId))
+                }
+                if (
+                    p.providerPriorities &&
+                    typeof p.providerPriorities === 'object' &&
+                    !Array.isArray(p.providerPriorities)
+                ) {
+                    for (const key of Object.keys(p.providerPriorities)) {
+                        if (key.split(':').includes(pluginId)) delete p.providerPriorities[key]
+                    }
                 }
             }
         })
@@ -746,6 +1108,7 @@ register('__install', async (name = '') => {
                 alias: manifest.alias,
                 description: manifest.description,
                 version: manifest.version,
+                author: manifest.author,
                 dir,
                 main: manifest.main,
                 enabled: true,
@@ -801,14 +1164,31 @@ export async function buildCheckResult() {
 /** __checkUpdate() -> UpdateCheckResult */
 register('__checkUpdate', async () => success(await buildCheckResult()))
 
-/** __changelog(pluginId) -> ChangelogResult：读 <home_url>/CHANGELOG.md 并解析成版本块。 */
-register('__changelog', async (pluginId = '') => {
-    const id = String(pluginId).trim()
+/**
+ * 文档来源解析：显式 homeUrl 优先（发现页读未安装插件）；否则按 pluginId 查已安装清单。
+ */
+async function resolveDocSource(pluginId = '', homeUrl = '') {
+    const explicit = String(homeUrl ?? '').trim()
+    const id = String(pluginId ?? '').trim()
+    if (explicit) return { id, homeUrl: explicit }
     if (!id) throw new PluginError(ErrorCode.InvalidArg, '缺少 pluginId')
     const entry = await plugins.catalog.find(id)
     if (!entry) throw new PluginError(ErrorCode.NoPlugin, `插件 ${id} 未安装`)
-    const r = await fetchChangelog(entry.home_url)
-    return success({ id, ...r })
+    return { id, homeUrl: entry.home_url }
+}
+
+/** __changelog(pluginId, homeUrl?) -> ChangelogResult：读 <home_url>/CHANGELOG.md 并解析成版本块。 */
+register('__changelog', async (pluginId = '', homeUrl = '') => {
+    const source = await resolveDocSource(pluginId, homeUrl)
+    const r = await fetchChangelog(source.homeUrl)
+    return success({ id: source.id, ...r })
+})
+
+/** __readme(pluginId, homeUrl?) -> ReadmeResult：读 <home_url>/README.md 原文。 */
+register('__readme', async (pluginId = '', homeUrl = '') => {
+    const source = await resolveDocSource(pluginId, homeUrl)
+    const r = await fetchReadme(source.homeUrl)
+    return success({ id: source.id, ...r })
 })
 
 /** __setAutoUpdate(pluginId, enable) -> true：单插件自动更新开关 */
@@ -855,6 +1235,7 @@ export async function updatePlugin(pluginId, { auto = false, catalog = null } = 
                 alias: manifest.alias,
                 description: manifest.description,
                 version: manifest.version,
+                author: manifest.author ?? current.author,
                 dir,
                 main: manifest.main,
                 icon: localIcon ?? current.icon ?? null,

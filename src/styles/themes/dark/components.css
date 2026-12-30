@@ -94,6 +94,20 @@
     outline-offset: 2px;
 }
 
+/* 开关：未选浅半透明底，已选品牌红实心（与勾选框一致） */
+.switch {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.switch.is-checked {
+    background-color: var(--color-brand);
+}
+
+.switch:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
 /* 下拉选择器：抬升一级的纯色表面 */
 .select-trigger {
     border-color: transparent;

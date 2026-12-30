@@ -1,39 +1,66 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@renderer/components/Icon'
+import { ScrollArea } from '@renderer/components/ui/ScrollArea'
+import { Switch } from '@renderer/components/ui/Switch'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { openDirInExplorer } from '@renderer/lib/file'
 import { message } from '@renderer/lib/message'
-import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { usePluginStore, checkStateOf } from '@renderer/store/pluginStore'
-import { PluginIcon, PluginEnableButton, PluginCheckTag } from './pluginParts'
+import { useStretchUnderline } from '@renderer/hooks/useStretchUnderline'
+import { PluginDetailSkeleton, PluginListSkeleton } from './pluginParts'
+import { DiscoverDetail, InstalledDetail } from './PluginDetail'
+import { RoutesTab } from './RoutesTab'
+
+type PluginTab = 'discover' | 'installed' | 'route'
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 /**
- * 插件总览页：上方「已安装」（列表项），下方「发现」（卡片）。
- *
- * 列表项整行可点进详情；右侧操作区 stopPropagation。
+ * 插件设置页：顶层「发现 / 已安装（n）/ 路由」三个 Tab，
+ * 每个 Tab 内左右布局：左侧插件列表（路由 Tab 为路由记录列表），右侧当前选中详情。
  */
 export function PluginSetting() {
     const installed = usePluginStore((s) => s.installed)
     const catalog = usePluginStore((s) => s.catalog)
     const loaded = usePluginStore((s) => s.loaded)
+    const snapshotLoaded = usePluginStore((s) => s.snapshotLoaded)
     const checked = usePluginStore((s) => s.checked)
     const runtimeKind = usePluginStore((s) => s.runtimeKind)
     const nodeVersion = usePluginStore((s) => s.nodeVersion)
     const refresh = usePluginStore((s) => s.refresh)
-    const openPage = usePluginStore((s) => s.openPage)
     const checkUpdate = usePluginStore((s) => s.checkUpdate)
-    const navigateTo = useNavigateTo()
     useEffect(() => { void refresh() }, [refresh])
 
-    // 可安装 = 索引里未安装的部分；安装 / 卸载后自动重算
-    const available = useMemo(
-        () => catalog.filter((entry) => !installed.some((p) => p.id === entry.id)),
-        [catalog, installed],
+    const [tab, setTab] = useState<PluginTab>('discover')
+    const { wrapRef: tabsRef, lineRef: tabsLineRef } = useStretchUnderline<HTMLDivElement>(
+        tab,
+        '.ld-tabs__item--active',
     )
 
-    /** 正在安装 / 正在更新的插件 id 集合：只让对应行显示进行态 */
+    /** 发现 / 已安装两个 Tab 各自记住选中的插件；列表变化（安装 / 卸载）后自动回落到第一项 */
+    const [discoverId, setDiscoverId] = useState<string | null>(null)
+    const [installedId, setInstalledId] = useState<string | null>(null)
+    const selectedEntry = catalog.find((e) => e.id === discoverId) ?? catalog[0] ?? null
+    const selectedPlugin = installed.find((p) => p.id === installedId) ?? installed[0] ?? null
+    const selectedCatalogAuthor = selectedPlugin
+        ? catalog.find((e) => e.id === selectedPlugin.id)?.author ?? null
+        : null
+
+    /** 从「提供者」或「路由」跳到某插件的某条命令编排：切到已安装 + 定位命令 */
+    const [chainFocus, setChainFocus] = useState<{ pluginId: string; command: string; nonce: number } | null>(null)
+    const openPluginChain = (receiverId: string, command: string) => {
+        if (!installed.some((p) => p.id === receiverId)) {
+            message.error(`插件「${receiverId}」未安装，无法打开命令编排`)
+            return
+        }
+        setInstalledId(receiverId)
+        setChainFocus({ pluginId: receiverId, command, nonce: Date.now() })
+        setTab('installed')
+    }
+
+    /** 正在安装的插件 id 集合：只让对应列表项和详情按钮显示进行态 */
     const [installing, setInstalling] = useState<Set<string>>(new Set())
-    const [updating, setUpdating] = useState<Set<string>>(new Set())
+    const [toggling, setToggling] = useState<Set<string>>(new Set())
     const [checking, setChecking] = useState(false)
 
     /** 打开插件目录 */
@@ -44,40 +71,32 @@ export function PluginSetting() {
     }
 
     const handleTogglePlugin = async (p: leafy.Plugin.Info, enabled: boolean) => {
-        await pluginClient.request('__setEnable', { pluginId: p.id, enable: enabled })
+        setToggling((prev) => new Set(prev).add(p.id))
+        try {
+            await pluginClient.request('__setEnable', { pluginId: p.id, enable: enabled })
+        } catch (err) {
+            message.error(`切换插件「${p.name}」状态失败：${errorText(err)}`)
+        } finally {
+            setToggling((prev) => {
+                const next = new Set(prev)
+                next.delete(p.id)
+                return next
+            })
+        }
     }
 
     const handleInstall = async (entry: leafy.Plugin.CatalogEntry) => {
         setInstalling((prev) => new Set(prev).add(entry.id))
         try {
             const result = await pluginClient.request<{ id: string; name: string }>('__install', { name: entry.id })
+            setInstalledId(result.id)
             message.success(`已安装插件「${result.name}」`)
         } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err)
-            message.error(`安装插件「${entry.name}」失败：${reason}`)
+            message.error(`安装插件「${entry.name}」失败：${errorText(err)}`)
         } finally {
             setInstalling((prev) => {
                 const next = new Set(prev)
                 next.delete(entry.id)
-                return next
-            })
-        }
-    }
-
-    const handleUpdate = async (p: leafy.Plugin.Info) => {
-        setUpdating((prev) => new Set(prev).add(p.id))
-        try {
-            const updated = await pluginClient.request<{ name: string; version: string }>(
-                '__update', { pluginId: p.id },
-            )
-            message.success(`已更新「${updated.name}」到 v${updated.version}`)
-        } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err)
-            message.error(`更新插件「${p.name}」失败：${reason}`)
-        } finally {
-            setUpdating((prev) => {
-                const next = new Set(prev)
-                next.delete(p.id)
                 return next
             })
         }
@@ -94,177 +113,245 @@ export function PluginSetting() {
             if (failed > 0) parts.push(`${failed} 个插件无法检查更新`)
             if (parts.length === 0) message.success('全部插件已是最新')
             else message.info(parts.join('，'))
-            // 检查顺带刷新了索引缓存里的版本与图标，同步一次可安装列表
         } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err)
-            message.error(`检查更新失败：${reason}`)
+            message.error(`检查更新失败：${errorText(err)}`)
         } finally {
             setChecking(false)
         }
     }
 
+    const runtimeSource = runtimeKind === 'bundled' ? '内置' : runtimeKind === 'system' ? '全局' : '未知'
+    const runtimeText = nodeVersion ? `Node ${nodeVersion} · ${runtimeSource}` : '插件运行环境未知'
+    const runtimeTitle = nodeVersion
+        ? `插件运行在 Node ${nodeVersion} 上（${runtimeSource}）`
+        : '插件运行环境未知'
+
+    /** 手动切 Tab 时清掉上一次的定位请求，避免回到「已安装」又自动跳到某条命令 */
+    const selectTab = (next: PluginTab) => {
+        setTab(next)
+        setChainFocus(null)
+    }
+
     return (
-        <>
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">已安装的插件</h2>
-                    <div className="settings-toolbar">
-                        <button
-                            type="button"
-                            className="icon-button center icon-button--sm"
-                            title="在文件管理器中打开插件目录"
-                            onClick={() => void handleOpenDir()}
-                        >
-                            <Icon name="folder"/>
-                        </button>
-                    </div>
-                </header>
+        <div className="plugin-page">
+            <div className="ld-tabs plugin-tabs" ref={tabsRef}>
+                <button
+                    type="button"
+                    className={`ld-tabs__item${tab === 'discover' ? ' ld-tabs__item--active' : ''}`}
+                    onClick={() => selectTab('discover')}
+                >
+                    发现
+                </button>
+                <button
+                    type="button"
+                    className={`ld-tabs__item${tab === 'installed' ? ' ld-tabs__item--active' : ''}`}
+                    onClick={() => selectTab('installed')}
+                >
+                    已安装（{installed.length}）
+                </button>
+                <button
+                    type="button"
+                    className={`ld-tabs__item${tab === 'route' ? ' ld-tabs__item--active' : ''}`}
+                    onClick={() => selectTab('route')}
+                >
+                    路由
+                </button>
+                <span className="ld-tabs__line" ref={tabsLineRef} aria-hidden="true"/>
+            </div>
 
-                {installed.length === 0 ? (
-                    <div className="plugin-empty">
-                        <Icon name="info-circle" size={28}/>
-                        <span className="plugin-empty-text">暂无已安装的插件</span>
-                    </div>
-                ) : (
-                    <div className="plugin-list">
-                        {installed.map((p) => {
-                            const state = checkStateOf(checked, p)
-                            const busy = updating.has(p.id)
-                            return (
-                                <div
-                                    key={p.id}
-                                    className={`plugin-row${p.state === 'error' ? ' is-error' : ''}`}
-                                    role="link"
-                                    tabIndex={0}
-                                    onClick={() => navigateTo(`/settings/plugin/${p.id}`)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault()
-                                            navigateTo(`/settings/plugin/${p.id}`)
-                                        }
-                                    }}
+            <div className="plugin-board">
+                {tab === 'discover' ? (
+                    <>
+                        <aside className="plugin-pane plugin-pane--list">
+                            {!loaded ? (
+                                <PluginListSkeleton rows={4}/>
+                            ) : catalog.length === 0 ? (
+                                <div className="plugin-empty plugin-empty--fill">
+                                    <Icon name="info-circle" size={28}/>
+                                    <span className="plugin-empty-text">插件索引暂不可用</span>
+                                    <p className="plugin-empty-hint">请检查网络后重新进入本页</p>
+                                </div>
+                            ) : (
+                                <ScrollArea
+                                    className="plugin-pane-scroll"
+                                    scrollClassName="plugin-pane-scroll-view plugin-list-scroll-view"
+                                    deps={[catalog.length, selectedEntry?.id ?? '']}
                                 >
-                                    <span className="plugin-row-icon">
-                                        <PluginIcon icon={p.icon} className="plugin-row-icon-img"/>
-                                    </span>
-                                    <div className="plugin-row-main">
-                                        <div className="plugin-row-title">
-                                            <span className="plugin-row-name">{p.name}</span>
-                                            <span className="plugin-row-version">v{p.version}</span>
-                                            <PluginCheckTag state={state}/>
-                                            {state.kind === 'update' && (
-                                                <button
-                                                    type="button"
-                                                    className="plugin-row-update"
-                                                    title={`更新到 v${state.latest}`}
-                                                    aria-label={`更新「${p.name}」到 v${state.latest}`}
-                                                    disabled={busy}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation()
-                                                        void handleUpdate(p)
-                                                    }}
+                                    <div className="plugin-list">
+                                        {catalog.map((entry) => {
+                                            const isInstalled = installed.some((p) => p.id === entry.id)
+                                            const active = selectedEntry?.id === entry.id
+                                            return (
+                                                <div
+                                                    key={entry.id}
+                                                    className={`plugin-item${active ? ' is-active' : ''}`}
                                                 >
-                                                    <Icon name={busy ? 'reload' : 'arrow-bar-up'} size={14}/>
-                                                </button>
-                                            )}
-                                        </div>
-                                        <p className="plugin-row-desc">{p.description || '暂无描述'}</p>
-                                        {p.state === 'error' && p.error && (
-                                            <p className="plugin-row-error">{p.error}</p>
-                                        )}
+                                                    <button
+                                                        type="button"
+                                                        className="plugin-item-main-btn"
+                                                        onClick={() => setDiscoverId(entry.id)}
+                                                    >
+                                                        <span className="plugin-item-main">
+                                                            <span className="plugin-item-title">
+                                                                <span className="plugin-item-name">{entry.name}</span>
+                                                                {isInstalled && (
+                                                                    <span className="plugin-installed-tag" title="已安装" aria-label="已安装">
+                                                                        <Icon name="check-circle" size={13}/>
+                                                                    </span>
+                                                                )}
+                                                                <span className="plugin-item-version">
+                                                                    {entry.version ?? '版本未知'}
+                                                                </span>
+                                                            </span>
+                                                            <span className="plugin-item-desc">
+                                                                {entry.description || '暂无描述'}
+                                                            </span>
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            )
+                                        })}
                                     </div>
-                                    <div className="plugin-row-actions" onClick={(e) => e.stopPropagation()}>
-                                        {p.pagePath && (
-                                            <button
-                                                type="button"
-                                                className="plugin-row-entry"
-                                                title={`打开「${p.name}」的插件页面`}
-                                                onClick={() => openPage(p.id)}
-                                            >
-                                                详情
-                                            </button>
-                                        )}
-                                        <PluginEnableButton
-                                            enabled={p.state === 'enabled'}
-                                            name={p.name}
-                                            onToggle={(v) => void handleTogglePlugin(p, v)}
-                                        />
-                                    </div>
+                                </ScrollArea>
+                            )}
+                        </aside>
+
+                        <section className="plugin-pane plugin-pane--detail">
+                            {!loaded ? (
+                                <PluginDetailSkeleton/>
+                            ) : selectedEntry ? (
+                                <DiscoverDetail
+                                    key={selectedEntry.id}
+                                    entry={selectedEntry}
+                                    installed={installed.some((p) => p.id === selectedEntry.id)}
+                                    installing={installing.has(selectedEntry.id)}
+                                    onInstall={() => void handleInstall(selectedEntry)}
+                                />
+                            ) : (
+                                <div className="plugin-empty plugin-empty--fill">
+                                    <Icon name="info-circle" size={28}/>
+                                    <span className="plugin-empty-text">暂无可发现的插件</span>
                                 </div>
-                            )
-                        })}
-                    </div>
-                )}
-
-                <div className="plugin-runtime">
-                    <span className="plugin-runtime-text">
-                        {nodeVersion
-                            ? `插件运行在 Node ${nodeVersion} 上（${runtimeKind === 'bundled' ? '应用自带' : '主机自带'}）`
-                            : '插件运行环境未知'}
-                    </span>
-                    <button
-                        type="button"
-                        className="settings-btn settings-btn--sm"
-                        disabled={checking || installed.length === 0}
-                        onClick={() => void handleCheckAll()}
-                    >
-                        <Icon name="refresh" size={14}/>
-                        <span>{checking ? '检查中…' : '检查更新'}</span>
-                    </button>
-                </div>
-            </section>
-
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">发现</h2>
-                </header>
-
-                {!loaded ? (
-                    <div className="plugin-empty">
-                        <span className="plugin-empty-text">正在获取插件索引…</span>
-                    </div>
-                ) : catalog.length === 0 ? (
-                    <div className="plugin-empty">
-                        <Icon name="info-circle" size={28}/>
-                        <span className="plugin-empty-text">插件索引暂不可用</span>
-                    </div>
-                ) : available.length === 0 ? (
-                    <div className="plugin-empty">
-                        <Icon name="info-circle" size={28}/>
-                        <span className="plugin-empty-text">所有可用插件都已安装</span>
-                    </div>
+                            )}
+                        </section>
+                    </>
+                ) : tab === 'route' ? (
+                    <RoutesTab onOpenChain={openPluginChain}/>
                 ) : (
-                    <div className="plugin-discover-grid">
-                        {available.map((entry) => (
-                            <div className="plugin-card" key={entry.id}>
-                                <div className="plugin-card-head">
-                                    <span className="plugin-card-icon">
-                                        {entry.icon
-                                            ? <img src={entry.icon} alt="" loading="lazy"/>
-                                            : <Icon name="code" size={20}/>}
-                                    </span>
-                                    <span className="plugin-card-name">{entry.name}</span>
-                                    <button
-                                        type="button"
-                                        className="settings-btn settings-btn--sm plugin-card-install"
-                                        disabled={installing.has(entry.id)}
-                                        onClick={() => void handleInstall(entry)}
-                                    >
-                                        <Icon name="download" size={14}/>
-                                        {installing.has(entry.id) ? '安装中…' : '安装'}
-                                    </button>
+                    <>
+                        <aside className="plugin-pane plugin-pane--list">
+                            {!snapshotLoaded ? (
+                                <PluginListSkeleton rows={3} withSwitch/>
+                            ) : installed.length === 0 ? (
+                                <div className="plugin-empty plugin-empty--fill">
+                                    <Icon name="info-circle" size={28}/>
+                                    <span className="plugin-empty-text">暂无已安装的插件</span>
+                                    <p className="plugin-empty-hint">在「发现」中挑选并安装插件</p>
                                 </div>
-                                <p className="plugin-card-desc">
-                                    {entry.description || '暂无描述'}
-                                </p>
-                                <span className="plugin-card-version">
-                                    {entry.version ? `v${entry.version}` : '版本未知'}
-                                </span>
+                            ) : (
+                                <ScrollArea
+                                    className="plugin-pane-scroll"
+                                    scrollClassName="plugin-pane-scroll-view plugin-list-scroll-view"
+                                    deps={[installed.length, selectedPlugin?.id ?? '', checked, toggling.size]}
+                                >
+                                    <div className="plugin-list">
+                                        {installed.map((p) => {
+                                            const state = checkStateOf(checked, p)
+                                            const enabled = p.state !== 'disabled'
+                                            const active = selectedPlugin?.id === p.id
+                                            const hasUpdate = state.kind === 'update'
+                                            const versionLine = hasUpdate
+                                                ? `${p.version} → ${state.latest} · ${p.id}`
+                                                : `${p.version} · ${p.id}`
+                                            return (
+                                                <div
+                                                    key={p.id}
+                                                    className={`plugin-item plugin-item--switch${active ? ' is-active' : ''}${p.state === 'error' ? ' is-error' : ''}`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        className="plugin-item-main-btn"
+                                                        onClick={() => { setInstalledId(p.id); setChainFocus(null) }}
+                                                    >
+                                                        <span className="plugin-item-main">
+                                                            <span className="plugin-item-title">
+                                                                <span className="plugin-item-name">{p.name}</span>
+                                                            </span>
+                                                            <span
+                                                                className={`plugin-item-sub${hasUpdate ? ' is-update' : ''}`}
+                                                                title={hasUpdate ? `有新版本 ${state.latest}` : undefined}
+                                                            >
+                                                                {versionLine}
+                                                            </span>
+                                                            {p.state === 'error' && p.error && (
+                                                                <span className="plugin-item-error">{p.error}</span>
+                                                            )}
+                                                        </span>
+                                                    </button>
+                                                    <Switch
+                                                        checked={enabled}
+                                                        disabled={toggling.has(p.id)}
+                                                        ariaLabel={`${enabled ? '禁用' : '启用'}插件「${p.name}」`}
+                                                        className="plugin-item-switch"
+                                                        onChange={(v) => void handleTogglePlugin(p, v)}
+                                                    />
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </ScrollArea>
+                            )}
+
+                            <div className="plugin-list-footer">
+                                <span className="plugin-runtime-text" title={runtimeTitle}>{runtimeText}</span>
+                                <button
+                                    type="button"
+                                    className="icon-button center icon-button--sm"
+                                    title="在文件管理器中打开插件目录"
+                                    onClick={() => void handleOpenDir()}
+                                >
+                                    <Icon name="folder"/>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-btn settings-btn--sm plugin-check-btn"
+                                    disabled={checking || !snapshotLoaded || installed.length === 0}
+                                    onClick={() => void handleCheckAll()}
+                                >
+                                    <Icon
+                                        name={checking ? 'reload' : 'refresh'}
+                                        size={14}
+                                        className={checking ? 'spin' : undefined}
+                                    />
+                                    <span>{checking ? '检查中…' : '检查更新'}</span>
+                                </button>
                             </div>
-                        ))}
-                    </div>
+                        </aside>
+
+                        <section className="plugin-pane plugin-pane--detail">
+                            {!snapshotLoaded ? (
+                                <PluginDetailSkeleton withTabs/>
+                            ) : selectedPlugin ? (
+                                <InstalledDetail
+                                    key={selectedPlugin.id}
+                                    plugin={selectedPlugin}
+                                    catalogAuthor={selectedCatalogAuthor}
+                                    focus={chainFocus?.pluginId === selectedPlugin.id ? chainFocus : null}
+                                    onOpenChain={openPluginChain}
+                                />
+                            ) : (
+                                <div className="plugin-empty plugin-empty--fill">
+                                    <Icon name="info-circle" size={28}/>
+                                    <span className="plugin-empty-text">还没有安装插件</span>
+                                    <p className="plugin-empty-hint">
+                                        切换到「发现」挑选并安装插件，安装后可在这里启用、查看说明与调整设置
+                                    </p>
+                                </div>
+                            )}
+                        </section>
+                    </>
                 )}
-            </section>
-        </>
+            </div>
+        </div>
     )
 }

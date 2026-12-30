@@ -1,22 +1,245 @@
-import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Checkbox } from '@renderer/components/ui/Checkbox'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '@renderer/components/Icon'
 import { Modal } from '@renderer/components/ui/Modal'
-import { AppLink } from '@renderer/components/ui/AppLink'
+import { ScrollArea } from '@renderer/components/ui/ScrollArea'
+import { Switch } from '@renderer/components/ui/Switch'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import { getPluginDataStats, type PluginDataStats } from '@renderer/lib/db'
 import { openExternal } from '@renderer/lib/system'
 import { message } from '@renderer/lib/message'
 import { usePluginStore, checkStateOf } from '@renderer/store/pluginStore'
-import { PluginIcon, PluginEnableButton, ChangelogBody, formatDate } from './pluginParts'
+import { useStretchUnderline } from '@renderer/hooks/useStretchUnderline'
+import { ChangelogSkeleton, DocSkeleton, Markdown, PluginCheckTag, PluginIcon, stripLeadingTitle } from './pluginParts'
+import { usePluginChangelog, usePluginReadme, type DocState } from './pluginDocs'
+import { PluginChainSettings, type ChainFocus } from './PluginChainSettings'
 
-/** 命令 / 提供者的开关直接内联在条目里 */
-const isCommandEnabled = (p: leafy.Plugin.Info, command: string): boolean =>
-    p.commands.find((c) => c.command === command)?.enable !== false
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-const isProviderEnabled = (p: leafy.Plugin.Info, toPluginId: string, command: string): boolean =>
-    p.providers.find((pr) => pr.toPluginId === toPluginId && pr.command === command)?.enable !== false
+/** 主页链接文案：作者/插件ID；没有作者时只显示插件 ID */
+const homeLabelOf = (author: string | null | undefined, id: string): string => {
+    const name = author?.trim()
+    return name ? `${name}/${id}` : id
+}
+
+/** 更新日期取插件 CHANGELOG.md 最新版本块的日期 */
+const updateDateOf = (doc: DocState<leafy.Plugin.ChangelogResult>): string | null =>
+    doc.status === 'ready' && doc.data.status === 'ok' ? doc.data.entries[0]?.date ?? null : null
+
+// ---------------------------------------------------------------- 文档正文
+
+/** Readme 原文：去掉开头 `# 标题`（头部已展示插件名），再按禁用原始 HTML 的 Markdown 渲染 */
+function ReadmeBody({ doc }: { doc: DocState<leafy.Plugin.ReadmeResult> }) {
+    if (doc.status === 'loading') return <DocSkeleton/>
+    if (doc.status === 'failed') return <p className="plugin-doc-hint is-error">获取说明失败：{doc.reason}</p>
+    if (doc.data.status === 'unavailable') {
+        return (
+            <p className="plugin-doc-hint" title={doc.data.reason}>
+                无法获取说明{doc.data.reason ? `：${doc.data.reason}` : ''}
+            </p>
+        )
+    }
+    if (doc.data.status === 'empty') return <p className="plugin-doc-hint">此插件没有说明</p>
+    return <Markdown content={stripLeadingTitle(doc.data.content)}/>
+}
+
+function ChangelogBody({ doc }: { doc: DocState<leafy.Plugin.ChangelogResult> }) {
+    if (doc.status === 'loading') return <ChangelogSkeleton/>
+    if (doc.status === 'failed') return <p className="plugin-doc-hint is-error">获取更新日志失败：{doc.reason}</p>
+    const data = doc.data
+    if (data.status === 'unavailable') {
+        return <p className="plugin-doc-hint" title={data.reason}>无法获取更新日志</p>
+    }
+    if (data.status === 'empty' || data.entries.length === 0) {
+        return <p className="plugin-doc-hint">该插件没有提供更新日志</p>
+    }
+    return (
+        <div className="plugin-log-list">
+            {data.entries.map((entry, i) => (
+                <article className="plugin-log-entry" key={`${entry.version}:${i}`}>
+                    <div className="plugin-log-head">
+                        <span className="plugin-log-version">{entry.version}</span>
+                        {entry.date && <span className="plugin-log-date">{entry.date}</span>}
+                    </div>
+                    {entry.body.trim()
+                        ? <Markdown content={entry.body}/>
+                        : <p className="plugin-doc-hint">（该版本没有写内容）</p>}
+                </article>
+            ))}
+        </div>
+    )
+}
+
+// ---------------------------------------------------------------- 发现页详情
+
+/**
+ * 发现页详情，固定头部 + 独立滚动的 Readme：
+ * 第 1 行名称；第 2 行 主页（作者/插件ID）· 版本 · 更新日期；第 3 行 描述 + 安装按钮。
+ * 有图标时图标显示在第 1、2 行左侧。
+ */
+export function DiscoverDetail({
+    entry,
+    installed,
+    installing,
+    onInstall,
+}: {
+    entry: leafy.Plugin.CatalogEntry
+    installed: boolean
+    installing: boolean
+    onInstall: () => void
+}) {
+    const changelog = usePluginChangelog(entry.id, entry.home_url, entry.version)
+    const readme = usePluginReadme(entry.id, entry.home_url, entry.version)
+
+    const updateDate = updateDateOf(changelog)
+    const versionText = entry.version ?? '版本未知'
+    const homeLabel = homeLabelOf(entry.author, entry.id)
+    const readmeSig = readme.status === 'ready'
+        ? `${readme.data.status}:${readme.data.content.length}`
+        : readme.status
+
+    return (
+        <div className="plugin-detail plugin-detail--fixed">
+            <header className="plugin-detail-head">
+                <div className="plugin-detail-top">
+                    {entry.icon && (
+                        <span className="plugin-detail-icon">
+                            <PluginIcon icon={entry.icon} className="plugin-detail-icon-img"/>
+                        </span>
+                    )}
+                    <div className="plugin-detail-main">
+                        <h2 className="plugin-detail-name">{entry.name}</h2>
+                        <div className="plugin-detail-meta">
+                            <button
+                                type="button"
+                                className="plugin-detail-home"
+                                title="打开插件主页"
+                                onClick={() => void openExternal(entry.home_url)}
+                            >
+                                {homeLabel}
+                            </button>
+                            <span className="plugin-meta-sep" aria-hidden="true">·</span>
+                            <span className="plugin-detail-version">{versionText}</span>
+                            <span className="plugin-meta-sep" aria-hidden="true">·</span>
+                            {changelog.status === 'loading' ? (
+                                <span className="plugin-skel plugin-skel--inline" aria-hidden="true"/>
+                            ) : (
+                                <span className="plugin-detail-date">{updateDate ?? '日期未知'}</span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+                <div className="plugin-detail-row3">
+                    <p className="plugin-detail-desc">{entry.description || '暂无描述'}</p>
+                    <div className="plugin-detail-actions">
+                        <button
+                            type="button"
+                            className="settings-btn settings-btn--primary settings-btn--lg plugin-install-btn"
+                            disabled={installed || installing}
+                            onClick={onInstall}
+                        >
+                            <Icon
+                                name={installing ? 'reload' : installed ? 'check-lg' : 'download'}
+                                size={15}
+                                className={installing ? 'spin' : undefined}
+                            />
+                            <span>{installing ? '安装中…' : installed ? '已安装' : '安装'}</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <div className="plugin-detail-divider" role="separator"/>
+
+            <ScrollArea
+                className="plugin-doc-scroll"
+                scrollClassName="plugin-doc-scroll-view"
+                deps={[entry.id, readmeSig, changelog.status]}
+            >
+                <ReadmeBody doc={readme}/>
+            </ScrollArea>
+        </div>
+    )
+}
+
+// ---------------------------------------------------------------- 已安装详情
+
+type DetailTab = 'overview' | 'changelog' | 'settings'
+
+const DETAIL_TABS: { value: DetailTab; label: string }[] = [
+    { value: 'overview', label: '概览' },
+    { value: 'changelog', label: '更新日志' },
+    { value: 'settings', label: '设置' },
+]
+
+/** 单个开关行：名称 + 说明在左，开关在右 */
+function ToggleRow({
+    name,
+    hint,
+    checked,
+    onChange,
+}: {
+    name: string
+    hint?: string
+    checked: boolean
+    onChange: (enabled: boolean) => void
+}) {
+    return (
+        <div className="plugin-toggle-row">
+            <div className="plugin-toggle-text">
+                <span className="plugin-toggle-name">{name}</span>
+                {hint && <span className="plugin-toggle-hint">{hint}</span>}
+            </div>
+            <Switch checked={checked} onChange={onChange} ariaLabel={name}/>
+        </div>
+    )
+}
+
+/** 设置子页：自动更新 + 命令编排 / 提供者（编排组件见 PluginChainSettings） */
+function SettingsTab({
+    plugin,
+    installed,
+    chains,
+    onOpenChain,
+    focus,
+}: {
+    plugin: leafy.Plugin.Info
+    installed: readonly leafy.Plugin.Info[]
+    chains: readonly leafy.Plugin.ChainInfo[]
+    onOpenChain?: (receiverId: string, command: string) => void
+    focus?: ChainFocus | null
+}) {
+    const toggleAutoUpdate = async (enabled: boolean) => {
+        try {
+            await pluginClient.request('__setAutoUpdate', { pluginId: plugin.id, enable: enabled })
+        } catch (err) {
+            message.error(`切换自动更新失败：${errorText(err)}`)
+        }
+    }
+
+    return (
+        <div className="plugin-prefs">
+            <section className="plugin-prefs-section">
+                <h3 className="plugin-prefs-title">更新</h3>
+                <ToggleRow
+                    name="自动更新"
+                    hint="每 6 小时检查，禁用的插件不参与"
+                    checked={plugin.autoUpdate !== false}
+                    onChange={(v) => void toggleAutoUpdate(v)}
+                />
+            </section>
+
+            <PluginChainSettings
+                plugin={plugin}
+                installed={installed}
+                chains={chains}
+                onOpenChain={onOpenChain}
+                focus={focus}
+            />
+        </div>
+    )
+}
+
+// ---------------------------------------------------------------- 卸载确认
 
 interface UninstallImpact {
     tone: 'loss' | 'safe' | 'note'
@@ -63,351 +286,261 @@ function getDataSummary(stats: PluginDataStats): string {
 }
 
 /**
- * 更新日志按「插件@版本」缓存：进详情拉一次全量，之后默认只渲染最新版本，
- * 展开时渲染其余版本（不再发请求）。StrictMode 双挂载与来回切页都只拉一次；
- * 插件版本变了（更新过）就重新拉。
+ * 已安装插件详情：固定头部 + 三个子 Tab（概览 / 更新日志 / 设置）。
+ * 由父级按插件 id 挂 key，切换插件时子 Tab 自动回到「概览」。
  */
-const changelogCache = new Map<string, leafy.Plugin.ChangelogResult>()
-
-/** 一行开关：左标签右勾选，用于自动更新与命令 / 提供者 */
-function ToggleLine({
-    name,
-    hint,
-    checked,
-    onChange,
+export function InstalledDetail({
+    plugin,
+    catalogAuthor = null,
+    focus = null,
+    onOpenChain,
 }: {
-    name: string
-    hint?: string
-    checked: boolean
-    onChange: (enabled: boolean) => void
+    plugin: leafy.Plugin.Info
+    /** 已安装清单可能缺少 author，从索引条目兜底 */
+    catalogAuthor?: string | null
+    /** 从提供者 / 路由跳到指定命令编排：直接打开设置子页并滚到该命令 */
+    focus?: ChainFocus | null
+    onOpenChain?: (receiverId: string, command: string) => void
 }) {
-    return (
-        <label className="plugin-line">
-            <div className="plugin-line-label">
-                <span className="plugin-line-name">{name}</span>
-                {hint && <span className="plugin-line-hint">{hint}</span>}
-            </div>
-            <Checkbox checked={checked} ariaLabel={name} onChange={onChange}/>
-        </label>
-    )
-}
-
-/**
- * 插件详情页：路由 /settings/plugin/:id。
- *
- * 按内容优先级自上而下：基本信息 → 关联 → 版本 → 更新日志 → 自动更新 → 组件。
- * 检查更新与更新都只在总览页；这里只读总览页留下的检查快照。
- */
-export function PluginDetail() {
-    const { id } = useParams<{ id: string }>()
-    const installed = usePluginStore((s) => s.installed)
     const checked = usePluginStore((s) => s.checked)
     const openPage = usePluginStore((s) => s.openPage)
-    // 已安装清单由 host:snapshot 推送并缓存在 store 里，进详情页不需要再请求
+    const installed = usePluginStore((s) => s.installed)
+    const chains = usePluginStore((s) => s.chains)
+    const check = checkStateOf(checked, plugin)
 
-    const plugin = installed.find((p) => p.id === id)
-
-    /** 库里属于该插件的数据量：进页面就拉，卸载确认弹窗复用同一份 */
-    const [stats, setStats] = useState<PluginDataStats | null>(null)
+    const [tab, setTab] = useState<DetailTab>(() => (focus ? 'settings' : 'overview'))
     useEffect(() => {
-        if (!id) return
+        if (focus) setTab('settings')
+    }, [focus])
+    const { wrapRef: tabsRef, lineRef: tabsLineRef } = useStretchUnderline<HTMLDivElement>(
+        tab,
+        '.ld-tabs__item--active',
+    )
+    /** 子 Tab 正文滚动区：切换 Tab 回到顶部 */
+    const bodyScrollRef = useRef<HTMLDivElement | null>(null)
+    useEffect(() => {
+        if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0
+    }, [tab])
+
+    const readme = usePluginReadme(plugin.id, plugin.home_url, plugin.version)
+    const changelog = usePluginChangelog(plugin.id, plugin.home_url, plugin.version)
+    const updateDate = updateDateOf(changelog)
+    const author = plugin.author?.trim() || catalogAuthor?.trim() || null
+    const homeLabel = homeLabelOf(author, plugin.id)
+
+    /** 更新：只让当前详情的更新按钮显示进行态 */
+    const [updating, setUpdating] = useState(false)
+    const handleUpdate = async () => {
+        setUpdating(true)
+        try {
+            const updated = await pluginClient.request<{ name: string; version: string }>(
+                '__update',
+                { pluginId: plugin.id },
+            )
+            message.success(`已更新「${updated.name}」到 ${updated.version}`)
+        } catch (err) {
+            message.error(`更新插件「${plugin.name}」失败：${errorText(err)}`)
+        } finally {
+            setUpdating(false)
+        }
+    }
+
+    /** 卸载确认：打开时才统计库内数据 */
+    const [confirmOpen, setConfirmOpen] = useState(false)
+    const [stats, setStats] = useState<PluginDataStats | null>(null)
+    const [statsFailed, setStatsFailed] = useState(false)
+    const [uninstalling, setUninstalling] = useState(false)
+    useEffect(() => {
+        if (!confirmOpen) return
         let cancelled = false
         setStats(null)
-        void getPluginDataStats(id).then((r) => {
-            if (!cancelled && r.success) setStats(r.value)
+        setStatsFailed(false)
+        void getPluginDataStats(plugin.id).then((r) => {
+            if (cancelled) return
+            if (r.success) setStats(r.value)
+            else setStatsFailed(true)
         })
         return () => { cancelled = true }
-    }, [id])
-
-    /** 更新日志：拉一次全量，缓存按「插件@版本」 */
-    const [changelog, setChangelog] = useState<leafy.Plugin.ChangelogResult | null>(null)
-    const [logFailed, setLogFailed] = useState(false)
-    const [expanded, setExpanded] = useState(false)
-    const cacheKey = plugin ? `${plugin.id}@${plugin.version}` : ''
-    useEffect(() => {
-        if (!plugin) return
-        const cached = changelogCache.get(cacheKey)
-        if (cached) {
-            setChangelog(cached)
-            setLogFailed(false)
-            return
-        }
-        let cancelled = false
-        setChangelog(null)
-        setLogFailed(false)
-        void pluginClient.request<leafy.Plugin.ChangelogResult>('__changelog', { pluginId: plugin.id })
-            .then((r) => {
-                if (cancelled) return
-                // 只缓存「拿到手」的结果；拿不到的留到下次进页面再试
-                if (r.status !== 'unavailable') changelogCache.set(cacheKey, r)
-                setChangelog(r)
-            })
-            .catch(() => { if (!cancelled) setLogFailed(true) })
-        return () => { cancelled = true }
-    }, [cacheKey])
-
-    /** 卸载确认：关闭时只关 open，目标留着，避免退出动画里内容闪成占位 */
-    const [confirmOpen, setConfirmOpen] = useState(false)
-    const [busy, setBusy] = useState(false)
-
-    if (!plugin) {
-        return (
-            <div className="plugin-detail-missing">
-                <Icon name="info-circle" size={28}/>
-                <span className="plugin-empty-text">
-                    {usePluginStore.getState().loaded ? '插件不存在或已被卸载' : '加载中…'}
-                </span>
-                <a className="plugin-back-link" href="#/settings/plugin">返回插件列表</a>
-            </div>
-        )
-    }
-
-    const check = checkStateOf(checked, plugin)
-    const latest = check.kind === 'update' ? check.latest : null
-    const latestDate = latest
-        ? changelog?.entries.find((e) => e.version === latest)?.date ?? null
-        : null
-    const updatedAt = formatDate(plugin.installedAt)
-
-    const relations = stats
-        ? [
-            stats.songCount > 0 ? `${stats.songCount} 首歌曲` : null,
-            stats.playlistCount > 0 ? `${stats.playlistCount} 个歌单` : null,
-        ].filter((x): x is string => x !== null)
-        : []
-    const summary = stats ? getDataSummary(stats) : ''
-    const impacts = stats ? getUninstallImpacts(stats) : []
-
-    const handleTogglePlugin = async (enabled: boolean) => {
-        await pluginClient.request('__setEnable', { pluginId: plugin.id, enable: enabled })
-    }
-
-    const handleToggleAutoUpdate = async (enabled: boolean) => {
-        await pluginClient.request('__setAutoUpdate', { pluginId: plugin.id, enable: enabled })
-    }
-
-    const handleToggleCommand = async (command: string, enabled: boolean) => {
-        await pluginClient.request('__setCommandEnable', { pluginId: plugin.id, command, enable: enabled })
-    }
-
-    const handleToggleProvider = async (targetPlugin: string, command: string, enabled: boolean) => {
-        await pluginClient.request('__setProviderEnable', {
-            providerPluginId: plugin.id, targetPluginId: targetPlugin, command, enable: enabled,
-        })
-    }
+    }, [confirmOpen, plugin.id])
 
     const handleUninstall = async () => {
-        setBusy(true)
+        setUninstalling(true)
         try {
             await pluginClient.request('__uninstall', { pluginId: plugin.id })
             message.success(`已卸载插件「${plugin.name}」`)
             setConfirmOpen(false)
         } catch (err) {
-            const reason = err instanceof Error ? err.message : String(err)
-            message.error(`卸载插件「${plugin.name}」失败：${reason}`)
+            message.error(`卸载插件「${plugin.name}」失败：${errorText(err)}`)
         } finally {
-            setBusy(false)
+            setUninstalling(false)
         }
     }
 
-    const entries = changelog?.entries ?? []
+    const summary = stats ? getDataSummary(stats) : ''
+    const impacts = stats ? getUninstallImpacts(stats) : []
+
+    const readmeSig = readme.status === 'ready'
+        ? `${readme.data.status}:${readme.data.content.length}`
+        : readme.status
+    const logSig = changelog.status === 'ready'
+        ? `${changelog.data.status}:${changelog.data.entries.length}`
+        : changelog.status
+    const scrollDeps = [
+        plugin.id,
+        plugin.version,
+        tab,
+        readmeSig,
+        logSig,
+        plugin.commands.length,
+        plugin.providers.length,
+        plugin.autoUpdate,
+        plugin.state,
+        plugin.pagePath ?? '',
+        chains.length,
+        focus?.nonce ?? 0,
+    ]
+
+    let tabBody: ReactNode
+    if (tab === 'overview') tabBody = <ReadmeBody doc={readme}/>
+    else if (tab === 'changelog') tabBody = <ChangelogBody doc={changelog}/>
+    else {
+        tabBody = (
+            <SettingsTab
+                plugin={plugin}
+                installed={installed}
+                chains={chains}
+                onOpenChain={onOpenChain}
+                focus={focus}
+            />
+        )
+    }
 
     return (
-        <>
-            <nav className="plugin-breadcrumb" aria-label="返回">
-                <AppLink to="/settings/plugin" className="plugin-back-link">
-                    <Icon name="chevron-left" size={14}/>
-                    <span>返回</span>
-                </AppLink>
-            </nav>
-
-            <section className="settings-group">
-                <header className="plugin-hero">
-                    <span className="plugin-hero-icon">
-                        <PluginIcon icon={plugin.icon} className="plugin-hero-icon-img"/>
-                    </span>
-                    <div className="plugin-hero-main">
-                        <h2 className="plugin-hero-name">{plugin.name}</h2>
-                        <p className="plugin-hero-desc">{plugin.description || '暂无描述'}</p>
-                        {plugin.home_url && (
-                            <button
-                                type="button"
-                                className="plugin-hero-link"
-                                onClick={() => void openExternal(plugin.home_url)}
-                            >
-                                <span>主页</span>
-                                <span aria-hidden="true">↗</span>
-                            </button>
+        <div className="plugin-detail plugin-detail--fixed">
+            <header className="plugin-detail-head">
+                <div className="plugin-detail-top">
+                    {plugin.icon && (
+                        <span className="plugin-detail-icon">
+                            <PluginIcon icon={plugin.icon} className="plugin-detail-icon-img"/>
+                        </span>
+                    )}
+                    <div className="plugin-detail-main">
+                        <div className="plugin-detail-title-row">
+                            <h2 className="plugin-detail-name">{plugin.name}</h2>
+                            <PluginCheckTag state={check}/>
+                        </div>
+                        <div className="plugin-detail-meta">
+                            {plugin.home_url ? (
+                                <button
+                                    type="button"
+                                    className="plugin-detail-home"
+                                    title="打开插件主页"
+                                    onClick={() => void openExternal(plugin.home_url)}
+                                >
+                                    {homeLabel}
+                                </button>
+                            ) : (
+                                <span className="plugin-detail-home plugin-detail-home--plain">{homeLabel}</span>
+                            )}
+                            <span className="plugin-meta-sep" aria-hidden="true">·</span>
+                            <span className="plugin-detail-version">{plugin.version}</span>
+                            <span className="plugin-meta-sep" aria-hidden="true">·</span>
+                            {changelog.status === 'loading' ? (
+                                <span className="plugin-skel plugin-skel--inline" aria-hidden="true"/>
+                            ) : (
+                                <span className="plugin-detail-date">{updateDate ?? '日期未知'}</span>
+                            )}
+                        </div>
+                        {plugin.state === 'error' && plugin.error && (
+                            <div className="plugin-error">
+                                <Icon name="exclamation-circle" size={14}/>
+                                <span>{plugin.error}</span>
+                            </div>
                         )}
                     </div>
-                    <div className="plugin-hero-actions">
+                </div>
+                <div className="plugin-detail-row3">
+                    <p className="plugin-detail-desc">{plugin.description || '暂无描述'}</p>
+                    <div className="plugin-detail-actions">
                         {plugin.pagePath && (
                             <button
                                 type="button"
-                                className="plugin-row-entry"
+                                className="settings-btn settings-btn--sm"
                                 title={`打开「${plugin.name}」的插件页面`}
                                 onClick={() => openPage(plugin.id)}
                             >
-                                详情
+                                打开页面
                             </button>
                         )}
-                        <PluginEnableButton
-                            enabled={plugin.state === 'enabled'}
-                            name={plugin.name}
-                            onToggle={(v) => void handleTogglePlugin(v)}
-                        />
+                        {check.kind === 'update' && (
+                            <button
+                                type="button"
+                                className="settings-btn settings-btn--sm plugin-update-btn"
+                                title={`更新到 ${check.latest}`}
+                                disabled={updating}
+                                onClick={() => void handleUpdate()}
+                            >
+                                <Icon
+                                    name={updating ? 'reload' : 'arrow-bar-up'}
+                                    size={14}
+                                    className={updating ? 'spin' : undefined}
+                                />
+                                <span>{updating ? '更新中…' : '更新'}</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             className="plugin-remove-btn"
-                            disabled={busy}
                             onClick={() => setConfirmOpen(true)}
                         >
-                            移除
+                            卸载
                         </button>
                     </div>
-                </header>
-
-                {plugin.state === 'error' && plugin.error && (
-                    <div className="plugin-error plugin-error--detail">
-                        <Icon name="exclamation-circle" size={14}/>
-                        <span>{plugin.error}</span>
-                    </div>
-                )}
-            </section>
-
-            {relations.length > 0 && (
-                <section className="settings-group">
-                    <header className="settings-group-header">
-                        <h2 className="settings-group-title">关联</h2>
-                    </header>
-                    <div className="plugin-block-body">
-                        <p className="plugin-relations">库中有 {relations.join(' · ')}</p>
-                    </div>
-                </section>
-            )}
-
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">版本</h2>
-                </header>
-                <div className="plugin-block-body">
-                    <p className="plugin-version-line">
-                        <span>
-                            v{plugin.version}
-                            {updatedAt ? ` · 更新时间 ${updatedAt}` : ''}
-                        </span>
-                        {latest && (
-                            <span className="plugin-version-latest">
-                                （最新版本 v{latest}
-                                {latestDate ? `，更新时间 ${latestDate}` : ''}）
-                            </span>
-                        )}
-                    </p>
                 </div>
-            </section>
+            </header>
 
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">更新日志</h2>
-                </header>
-                <div className="plugin-block-body">
-                    {logFailed || changelog?.status === 'unavailable' ? (
-                        <p className="plugin-hint" title={changelog?.reason}>无法获取更新日志</p>
-                    ) : changelog === null ? (
-                        <p className="plugin-hint">正在获取更新日志…</p>
-                    ) : entries.length === 0 ? (
-                        <p className="plugin-hint">没有更新日志</p>
-                    ) : (
-                        <>
-                            {(expanded ? entries : entries.slice(0, 1)).map((entry) => (
-                                <article className="plugin-changelog-entry" key={entry.version}>
-                                    <div className="plugin-changelog-head">
-                                        <span className="plugin-changelog-version">v{entry.version}</span>
-                                        {entry.date && (
-                                            <span className="plugin-changelog-date">{entry.date}</span>
-                                        )}
-                                    </div>
-                                    <ChangelogBody body={entry.body}/>
-                                </article>
-                            ))}
-                            {entries.length > 1 && (
-                                <button
-                                    type="button"
-                                    className="plugin-changelog-more"
-                                    onClick={() => setExpanded((v) => !v)}
-                                >
-                                    <Icon name="chevron-down" size={12}/>
-                                    <span>{expanded ? '收起' : `展开更多版本（共 ${entries.length} 个）`}</span>
-                                </button>
-                            )}
-                        </>
-                    )}
-                </div>
-            </section>
+            <div className="ld-tabs plugin-subtabs" ref={tabsRef}>
+                {DETAIL_TABS.map((t) => (
+                    <button
+                        key={t.value}
+                        type="button"
+                        className={`ld-tabs__item${tab === t.value ? ' ld-tabs__item--active' : ''}`}
+                        onClick={() => setTab(t.value)}
+                    >
+                        {t.label}
+                    </button>
+                ))}
+                <span className="ld-tabs__line" ref={tabsLineRef} aria-hidden="true"/>
+            </div>
 
-            <section className="settings-group">
-                <header className="settings-group-header">
-                    <h2 className="settings-group-title">自动更新</h2>
-                </header>
-                <div className="plugin-block-body">
-                    <ToggleLine
-                        name="自动更新"
-                        hint="每 6 小时检查，禁用的插件不参与"
-                        checked={plugin.autoUpdate !== false}
-                        onChange={(v) => void handleToggleAutoUpdate(v)}
-                    />
-                </div>
-            </section>
-
-            {(plugin.commands.length > 0 || plugin.providers.length > 0) && (
-                <section className="settings-group">
-                    <header className="settings-group-header">
-                        <h2 className="settings-group-title">组件</h2>
-                    </header>
-                    <div className="plugin-block-body">
-                        {plugin.commands.map((c) => (
-                            <ToggleLine
-                                key={c.command}
-                                name={c.title ?? c.command}
-                                hint={c.command}
-                                checked={isCommandEnabled(plugin, c.command)}
-                                onChange={(v) => void handleToggleCommand(c.command, v)}
-                            />
-                        ))}
-                        {plugin.providers.map((pr) => (
-                            <ToggleLine
-                                key={`${pr.toPluginId}:${pr.command}`}
-                                name={pr.title ?? pr.command}
-                                hint={`${pr.toPluginId}:${pr.command}`}
-                                checked={isProviderEnabled(plugin, pr.toPluginId, pr.command)}
-                                onChange={(v) => void handleToggleProvider(pr.toPluginId, pr.command, v)}
-                            />
-                        ))}
-                    </div>
-                </section>
-            )}
+            <ScrollArea
+                className="plugin-subtab-scroll"
+                scrollClassName="plugin-subtab-scroll-view"
+                scrollRef={bodyScrollRef}
+                deps={scrollDeps}
+            >
+                {tabBody}
+            </ScrollArea>
 
             <Modal
                 open={confirmOpen}
-                onOpenChange={setConfirmOpen}
+                onOpenChange={(open) => { if (!uninstalling) setConfirmOpen(open) }}
                 title="卸载插件"
                 className="modal--plugin-uninstall"
-                escClosable={!busy}
+                escClosable={!uninstalling}
             >
                 <div className="plugin-confirm">
                     <div className="plugin-confirm-target">
                         <PluginIcon icon={plugin.icon} className="plugin-confirm-icon"/>
                         <div className="plugin-confirm-target-info">
                             <span className="plugin-confirm-name">{plugin.name}</span>
-                            <span className="plugin-confirm-version">v{plugin.version}</span>
-                            {stats === null ? null : summary && <span className="plugin-confirm-hint">{summary}</span>}
+                            <span className="plugin-confirm-version">{plugin.version}</span>
+                            {stats && summary && <span className="plugin-confirm-hint">{summary}</span>}
                         </div>
                     </div>
                     <div className="plugin-confirm-section">
                         <div className="plugin-confirm-section-title">影响</div>
-                        {stats === null ? (
-                            confirmOpen && <div className="plugin-confirm-pending">正在统计插件数据…</div>
-                        ) : (
+                        {stats ? (
                             <ul className="plugin-confirm-list">
                                 {impacts.map((it) => (
                                     <li key={it.text} className={`plugin-confirm-item plugin-confirm-item--${it.tone}`}>
@@ -416,18 +549,32 @@ export function PluginDetail() {
                                     </li>
                                 ))}
                             </ul>
+                        ) : statsFailed ? (
+                            <div className="plugin-confirm-pending">无法读取插件数据，卸载影响未知</div>
+                        ) : (
+                            confirmOpen && <div className="plugin-confirm-pending">正在统计插件数据…</div>
                         )}
                     </div>
                     <div className="plugin-confirm-actions">
-                        <button type="button" className="plugin-confirm-cancel" onClick={() => setConfirmOpen(false)}>
+                        <button
+                            type="button"
+                            className="plugin-confirm-cancel"
+                            disabled={uninstalling}
+                            onClick={() => setConfirmOpen(false)}
+                        >
                             取消
                         </button>
-                        <button type="button" className="plugin-confirm-ok" disabled={busy} onClick={() => void handleUninstall()}>
-                            {busy ? '卸载中…' : '确认卸载'}
+                        <button
+                            type="button"
+                            className="plugin-confirm-ok"
+                            disabled={uninstalling}
+                            onClick={() => void handleUninstall()}
+                        >
+                            {uninstalling ? '卸载中…' : '确认卸载'}
                         </button>
                     </div>
                 </div>
             </Modal>
-        </>
+        </div>
     )
 }

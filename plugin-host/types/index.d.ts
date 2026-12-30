@@ -292,7 +292,9 @@ declare namespace leafy {
          * `getSongCommentCount` 成功时 value 为评论总数（number），其余命令见各自类型注释。
          *
          * 链式与聚合：
-         *  - 每条契约命令对「某个插件身份」都按链执行：provider 增强（priority 降序）→ target 自身；
+         *  - 每条契约命令对「某个插件身份」都按链执行：provider 增强与 target 自身按 priority 降序
+         *    （同 priority 时 provider 先于 target，再按 pluginId 升序）；provider 优先级由用户在宿主侧编排；
+         *  - 链上每项独立开关：自身命令或某个增强被禁用只让该项 skipped，只要还有启用项该身份仍可服务；
          *  - 聚合命令（search / searchSuggest / hotSearch / getRecommendDaily /
          *    getRecommendPlaylists / getRecommendNewSongs / getTopLists）对每个可服务的插件身份
          *    各跑一条链，results 每项对应一个身份（顺序按 pluginId 升序）；
@@ -330,8 +332,8 @@ declare namespace leafy {
             /**
              * 本次命令的执行链：计划全集（含 skipped / not-attempted）+ 最终采纳下标。
              *
-             * 即使渲染端当前暂不消费，也必须保留并随响应返回：用于以后插件设置页展示
-             * provider 健康度 / 调用链可视化，不要按「无消费方」清理。
+             * 插件进程据此生成路由记录（路由页展示执行过程）；必须保留并随响应返回，
+             * 不要按「渲染端暂不消费」清理。
              */
             trace: CommandTrace
         }
@@ -360,21 +362,24 @@ declare namespace leafy {
          *  - success       handler 正常返回（结果可用；不代表被采纳，看 trace.picked）
          *  - failure       插件 handler 主动 throw（普通 Error 或带 code 标注的错误）
          *  - error         调用层错误：超时、激活失败、provider 未注册 handler 等
-         *  - skipped       按配置/状态有意不调用（插件被禁用、增强开关关闭等）
+         *  - skipped       按配置/状态有意不调用（提供者插件被禁用、增强开关关闭、自身命令被禁用等）
          *  - not-attempted 本来可参与，但前序已短路，未轮到
+         *
+         * 自身命令被禁用只会让 target 这一项记为 skipped，不代表整个身份不可服务：
+         * 只要链上还有启用的增强，该身份仍在 results 里。
          */
         interface CommandAttempt {
             /** 该企图实际执行的插件 id（provider 是提供者插件 id；target 是归属插件 id） */
             pluginId: string
             /** provider = 外派增强；target = 归属插件自己处理 */
             kind: 'provider' | 'target'
-            /** 优先级（越大越先），默认 0 */
+            /** 优先级（越大越先）；provider 由用户编排（缺省 0），target 固定 0 锚点 */
             priority: number
             /** 该企图的状态（见接口注释） */
             status: 'success' | 'failure' | 'error' | 'skipped' | 'not-attempted'
             /**
              * 仅 skipped / not-attempted 存在：跳过或未轮到的原因。
-             * 例如「该增强已被禁用」「提供者插件已被禁用」「前序已短路」。
+             * 例如「该增强已被禁用」「提供者插件已被禁用」「自身命令已被禁用」「前序已短路」。
              */
             detail?: string
             /** 仅 failure / error 存在：错误标注 + 信息 */
@@ -400,6 +405,98 @@ declare namespace leafy {
             message: string
         }
 
+        /** 命令链候选（host:snapshot.chains[].candidates 的一项） */
+        interface ChainCandidate {
+            /** provider 是提供增强的插件 id；target 是该身份自己 */
+            pluginId: string
+            kind: 'provider' | 'target'
+            /** 候选显示名：provider 取增强声明的 title，target 取命令声明的 title */
+            title: string
+            /** 链内排序优先级（越大越先）；target 固定 0 锚点，provider 缺省 0 */
+            priority: number
+            /** 该项开关：provider 为增强开关，target 为自身命令开关 */
+            enable: boolean
+        }
+
+        /**
+         * 一个插件身份 × 一条命令的链快照（宿主按真实计划顺序算好，渲染端只渲染）。
+         * 包含被禁用的候选与暂无效的能力（enable:false），供插件详情编排与恢复。
+         */
+        interface ChainInfo {
+            /** 命令归属的插件身份 */
+            receiverId: string
+            command: string
+            /** 命令显示名：优先自身声明 title，否则取增强声明 title */
+            title: string
+            /** 该身份是否声明了此命令（不论是否启用） */
+            own: boolean
+            /** 当前是否可服务 */
+            enable: boolean
+            /** 全部候选，顺序即执行顺序；含 target（若自身有声明） */
+            candidates: ChainCandidate[]
+        }
+
+        /** 路由记录中单个 attempt（剥掉原始 result，只保留命令自身给出的 resultSummary） */
+        interface RouteAttemptRecord {
+            pluginId: string
+            kind: 'provider' | 'target'
+            priority: number
+            status: 'success' | 'failure' | 'error' | 'skipped' | 'not-attempted'
+            detail?: string
+            error?: CommandError
+            durationMs?: number
+            /** 仅成功尝试且该命令提供了摘要时存在；字段由各命令自行决定 */
+            resultSummary?: unknown
+        }
+
+        /** 路由记录中某个插件身份的一条链 */
+        interface RouteChainRecord {
+            receiverId: string
+            success: boolean
+            error?: CommandError
+            /** 该链耗时（毫秒；含该链首个 attempt 触发的插件激活时间） */
+            durationMs: number
+            picked: number | null
+            attempts: RouteAttemptRecord[]
+        }
+
+        /** 一条已完成的路由记录（一次契约命令调用；聚合命令含多条链） */
+        interface RouteRecord {
+            /** 路由 id（完成时刻 + 进程内序号，供列表分页与选中） */
+            id: string
+            /** 完成时间（毫秒时间戳） */
+            at: number
+            command: string
+            /** true = 聚合命令（多条 chain）；false = 指名命令（一条） */
+            aggregate: boolean
+            /** 整条路由总耗时（毫秒；聚合为并发墙钟耗时） */
+            durationMs: number
+            /** 指名命令的请求目标插件 id；请求级失败（无链路）时同样保留 */
+            receiverId?: string
+            /** 请求级失败原因（无可用插件 / 没有能处理此命令的身份）；有链路时不存在 */
+            error?: string
+            /** 请求参数摘要（可识别字段；不含整首歌等大对象） */
+            request?: Record<string, unknown>
+            /** 实际执行的链；请求级失败时为空数组 */
+            chains: RouteChainRecord[]
+        }
+
+        /** __routes 的返回 */
+        interface RouteListResult {
+            /** 磁盘上有的日期列表（新→旧） */
+            days: string[]
+            /** 本次返回对应的日期（YYYY-MM-DD） */
+            day: string
+            /** 该日路由记录（新→旧） */
+            records: RouteRecord[]
+            /** 该日路由总条数（用于分页） */
+            total: number
+            /** 本次返回的起始偏移 */
+            offset: number
+            /** 本页之后还有记录 */
+            hasMore: boolean
+        }
+
         /** searchSuggest / hotSearch 的响应 */
         interface SuggestResult {
             items: string[]
@@ -418,6 +515,8 @@ declare namespace leafy {
             home_url: string
             /** 图标地址；无图标时为 null */
             icon: string | null
+            /** 作者 */
+            author: string | null
         }
 
         /** 已安装的一个插件（host:snapshot 的 installed[]） */
@@ -433,6 +532,8 @@ declare namespace leafy {
             /** 安装时间 */
             installedAt?: string
             description: string
+            /** 作者 */
+            author?: string
             home_url: string
             /** 图标地址：包内图标为本地绝对路径（渲染端走 asset 协议），否则为市场索引的远端地址 */
             icon?: string | null
@@ -446,18 +547,20 @@ declare namespace leafy {
             error?: string
             /** 命令及其开关 */
             commands: { command: string; title: string; enable: boolean }[]
-            /** 提供者及其开关 */
-            providers: { toPluginId: string; command: string; title: string; enable: boolean }[]
+            /** 提供者、开关与链内优先级（越大越先，缺省 0；target 固定 0 锚点） */
+            providers: { toPluginId: string; command: string; title: string; enable: boolean; priority: number }[]
         }
 
         /** host:snapshot 的载荷 */
         interface HostSnapshot {
-            /** node 来源：system = 主机自带，bundled = 应用自行安装 */
+            /** node 来源：system = 全局 Node，bundled = 内置 Node */
             runtimeKind: 'system' | 'bundled' | 'unknown'
             /** 插件进程实际运行的 Node 版本，如 v22.14.0 */
             nodeVersion: string
             /** 已安装插件全量列表 */
             installed: Info[]
+            /** 全量命令链：每个插件身份的自身命令 ∪ 收到的增强，已按真实执行顺序排好 */
+            chains: ChainInfo[]
         }
 
         /** __checkUpdate 的单项结果 */
@@ -510,6 +613,17 @@ declare namespace leafy {
             status: 'ok' | 'empty' | 'unavailable'
             /** 按原文顺序，最新版本在前是约定 */
             entries: ChangelogEntry[]
+            /** status 为 unavailable 时的原因 */
+            reason?: string
+        }
+
+        /** __readme 的返回 */
+        interface ReadmeResult {
+            id: string
+            /** ok = 有内容；empty = 插件没提供 Readme；unavailable = 拿不到 */
+            status: 'ok' | 'empty' | 'unavailable'
+            /** status 为 ok 时的 Markdown 原文 */
+            content: string
             /** status 为 unavailable 时的原因 */
             reason?: string
         }
