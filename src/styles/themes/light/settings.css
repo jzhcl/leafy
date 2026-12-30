@@ -76,6 +76,17 @@
     border-color: rgba(0, 0, 0, 0.28);
 }
 
+.settings-btn--primary {
+    color: var(--color-text-inverse);
+    border-color: transparent;
+    background-color: var(--color-primary);
+}
+
+.settings-btn--primary:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--color-primary-hover);
+}
+
 .settings-btn:disabled {
     opacity: 0.5;
 }

@@ -3,9 +3,7 @@ import { ClassicSearchBox } from '@renderer/app/components/ClassicSearchBox'
 import { usePlayerStore, useIsPlaying, useSettingsStore } from '@renderer/store'
 
 /**
- * 经典界面（html[data-ui='classic']）的标题栏中段：
- * 搜索框与当前歌曲状态共占中央同一格 —— 搜索框空闲时歌曲状态淡入，悬停 / 聚焦 / 有文字时恢复搜索框。
- * 仅在启动时界面模式为 'classic' 时由 Titlebar 渲染；新版界面由播放坞（PlayerDock）占据这里。
+ * 经典界面（html[data-ui='classic']）的标题栏中段。
  */
 export function ClassicTitlebarCenter() {
     const showSongStatus = useSettingsStore((s) => s.settings['appearance.titlebar.showSongStatus'])
@@ -41,7 +39,7 @@ export function ClassicTitlebarCenter() {
         setSearchHovered(false)
     }, [])
 
-    // 搜索框空闲态（由 SearchBox 上报）：空闲且未被悬停唤起 → 歌曲状态可见，两层同步淡入淡出
+    // 搜索框空闲态（由 ClassicSearchBox 上报）：空闲且未被悬停唤起 → 歌曲状态可见，两层同步淡入淡出
     const [searchIdle, setSearchIdle] = useState(true)
     const handleIdleChange = useCallback((idle: boolean) => setSearchIdle(idle), [])
     const statusVisible = showSongStatus && searchIdle && !searchHovered

@@ -2,7 +2,7 @@
    深色主题 · 标题栏播放坞与展开搜索
    ================================================================ */
 
-/* 播放坞：比标题栏（rgb 24,24,28）略亮的浮起胶囊 + 1px 内描边 + 悬浮阴影（macOS Dock 观感） */
+/* 播放坞：比标题栏（rgb 24,24,28）略亮的浮起圆角矩形 + 1px 内描边 + 悬浮阴影 */
 .player-dock {
     background-color: rgb(46, 46, 53);
     box-shadow:
@@ -50,7 +50,7 @@
     color: var(--color-text-tertiary);
 }
 
-/* 歌词预览浮签：坞下方的浮层小胶囊，压在内容区顶部 */
+/* 歌词预览浮签：坞下方的浮层小卡片，压在内容区顶部 */
 .dock-lyric-float {
     background-color: var(--color-surface-float);
     color: var(--color-text-secondary);
@@ -80,7 +80,7 @@
     color: var(--color-primary);
 }
 
-/* 播放按钮不再特殊化：与其它坞内按钮共用 .dock-button 的配色与悬停态 */
+/* 播放按钮与其它坞内按钮共用 .dock-button 的配色与悬停态 */
 
 /* 心形按钮：未喜欢也保持明亮、无底色，悬停变红；喜欢态用红色 */
 .dock-button--like {

@@ -628,7 +628,7 @@
 /* ===== Message 通知 ===== */
 .message-host {
     position: fixed;
-    /* 播放控制已并入标题栏，底部不再有底栏让位：只离窗口底边留一道呼吸间距 */
+    /* 通知浮层距窗口底边留一道呼吸间距 */
     bottom: 36px;
     left: 0;
     width: 100%;

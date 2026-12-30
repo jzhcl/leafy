@@ -52,7 +52,7 @@ const stringifyLogArg = (value: unknown): string => {
  */
 const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'app:getVersion': [], 'app:getPathMaterial': [], 'app:openExternal': ['url'],
-    'app:allowAssetPaths': ['paths'], 'app:quit': [], 'app:quitNow': [],
+    'app:allowAssetPaths': ['paths'], 'app:quit': [], 'app:quitNow': [], 'app:restart': [],
     'audio:parseAudioMetadata': ['path'], 'audio:extractCover': ['path', 'dest_dir', 'base_name'],
     'audio:embedTags': ['input'],
     'db:query': ['sql', 'params'], 'db:execute': ['sql', 'params'],

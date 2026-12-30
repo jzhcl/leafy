@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { useRouteNavigation } from '@renderer/hooks/useRouteNavigation'
 import { useWindowControls } from '@renderer/hooks/useWindowControls'
 import { Icon } from '@renderer/components/Icon'
@@ -6,9 +6,6 @@ import { useSettingsStore } from '@renderer/store'
 import { invoke } from '@renderer/lib/ipc'
 import { NAVBAR_EXPAND_THRESHOLD } from '@renderer/lib/constants'
 import LogoMark from '@assets/logo-mark.svg?react'
-import { PlayerDock } from './PlayerDock'
-import { ClassicTitlebarCenter } from './ClassicTitlebarCenter'
-import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 
 // 路由前进/后退按钮
 function HistoryButtons() {
@@ -37,9 +34,14 @@ function HistoryButtons() {
     )
 }
 
-// 标题栏：左=折叠钮 + 品牌 + 程序名 + 路由前进后退，中=播放坞（含搜索），右=窗口控制
+interface TitlebarProps {
+    /** 中段内容：由当前启动的布局模块提供（新版播放坞 / 经典搜索区），Titlebar 自身不引用任何一套布局 */
+    center: ReactNode
+}
+
+// 标题栏：左=折叠钮 + 品牌 + 程序名 + 路由前进后退，中=布局模块（播放坞 / 搜索区），右=窗口控制
 // macOS 左段只留前进后退（红绿灯占位靠 CSS 的 padding 让开）。
-export function Titlebar() {
+export function Titlebar({ center }: TitlebarProps) {
     const { minimize, close } = useWindowControls()
     // macOS 用原生红绿灯
     const isMac = window.env.platform === 'darwin'
@@ -98,14 +100,7 @@ export function Titlebar() {
                 <HistoryButtons />
             </div>
 
-            {/* 中央：新版 = 播放坞（播放控制 + 歌曲信息 + 搜索）；经典界面 = 旧搜索区 + 歌曲状态 */}
-            {IS_CLASSIC_UI ? (
-                <ClassicTitlebarCenter/>
-            ) : (
-                <div className="titlebar-center h-center">
-                    <PlayerDock/>
-                </div>
-            )}
+            {center}
 
             {!isMac && (
                 <div className="titlebar-right h-center">

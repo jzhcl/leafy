@@ -253,6 +253,12 @@ pub fn app_quitNow(app: AppHandle) -> bool {
     true
 }
 
+/// 重启应用
+#[tauri::command]
+pub fn app_restart(app: AppHandle) {
+    app.request_restart()
+}
+
 fn request_quit(app: &AppHandle) {
     match app.get_webview_window(MAIN_LABEL) {
         Some(win) => {

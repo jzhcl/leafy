@@ -415,3 +415,12 @@
 .download-cache-category-size {
     color: var(--color-text-tertiary);
 }
+
+/* 界面布局重启确认弹窗 */
+.settings-restart-text {
+    color: var(--color-text-primary);
+}
+
+.settings-restart-hint {
+    color: var(--color-text-tertiary);
+}

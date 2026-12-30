@@ -23,7 +23,7 @@ const SCROLL_EDGE_PAD = 6
 
 export interface SearchBoxProps {
     /**
-     * 展开态由父级（播放坞）持有：收起时这一层完全隐去（触发钮是播放坞里常驻的搜索按钮），
+     * 展开态由父级持有：收起时这一层完全隐去，
      * 展开后从右端钮位向左铺满整条播放坞、变成搜索输入框。
      */
     expanded: boolean
@@ -83,8 +83,7 @@ export const SearchBox = React.memo(function SearchBox({ expanded, onExpandedCha
     /**
      * 展开 / 收起的状态清理。
      *  - 展开：标记本轮用户意图并聚焦输入框（焦点一到就会去拉热搜/建议）。
-     *  - 收起（点击叉号、Esc、外部点击、执行搜索后）：作废在途请求、清空输入，
-     *    像 DawnUI 的展开搜索一样，再展开就是一张白纸。
+     *  - 收起（点击叉号、Esc、外部点击、执行搜索后）：作废在途请求、清空输入。
      */
     useEffect(() => {
         if (expanded) {
@@ -115,8 +114,7 @@ export const SearchBox = React.memo(function SearchBox({ expanded, onExpandedCha
         return s.text.slice(value.length)
     }, [open, cursorAtEnd, composing, activeIndex, flat, value])
 
-    // 以「搜索框容器」而非 input 为基准定位：容器就是展开后的整条搜索框，
-    // 用 input 的 rect 会因左右 padding 让面板整体偏移、并且比胶囊窄。
+    // 以「搜索框容器」而非 input 为基准定位。
     const reposition = useCallback(() => {
         const el = rootRef.current
         if (!el) return
@@ -296,7 +294,7 @@ export const SearchBox = React.memo(function SearchBox({ expanded, onExpandedCha
         return true
     }, [ghostSuffix, value])
 
-    /** 展开层右侧的叉号：收起搜索框（展开由播放坞里的搜索按钮点击触发） */
+    /** 展开层右侧的叉号：收起搜索框 */
     const handleClose = useCallback(() => {
         onExpandedChange(false)
     }, [onExpandedChange])
@@ -463,7 +461,7 @@ export const SearchBox = React.memo(function SearchBox({ expanded, onExpandedCha
                 </span>
             </span>
 
-            {/* 展开层右侧的关闭钮（旋转淡入） */}
+            {/* 展开层右侧的关闭钮 */}
             <button
                 type="button"
                 className="searchbox-toggle"

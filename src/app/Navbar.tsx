@@ -306,7 +306,7 @@ const NavbarShell = React.memo(function NavbarShell({
     )
 })
 
-// 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）。设置入口已迁入标题栏播放坞的搜索径向菜单。
+// 侧边导航：固定项 + 我的歌单（双击重命名/拖拽排序/删除）。
 // 展开态由 settings['ui.navbarExpanded'] 驱动（折叠钮在标题栏），宽度与文字显隐均通过 data-expanded 交给 CSS。
 export const Navbar = React.memo(function Navbar() {
     const router = useRouter()
@@ -582,7 +582,7 @@ export const Navbar = React.memo(function Navbar() {
 
                 {IS_CLASSIC_UI && (
                     <div className="navbar-footer h-center">
-                        {/* 设置入口常驻（经典界面才有；新版在播放坞的径向菜单里） */}
+                        {/* 经典界面底部设置入口（新版界面在播放坞的径向菜单里） */}
                         <AppLink to="/settings" className={itemClass} title="设置" draggable={false}>
                             <span className="navbar-item-icon center" aria-hidden="true">
                                 <Icon name="gear"/>

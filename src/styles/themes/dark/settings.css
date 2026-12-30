@@ -90,3 +90,13 @@
 .settings-input:focus {
     box-shadow: 0 0 0 1px var(--color-primary);
 }
+
+.settings-btn--primary {
+    color: var(--color-on-brand);
+    border-color: transparent;
+    background-color: var(--color-primary);
+}
+
+.settings-btn--primary:hover:not(:disabled) {
+    background-color: rgb(255, 132, 148);
+}

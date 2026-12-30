@@ -1,6 +1,6 @@
 /**
- * 经典界面的标题栏搜索框 —— 改版前（分支基点）SearchBox 原样保留（props: concealed / onIdleChange）。
- * 新版界面用 ./SearchBox.tsx（由播放坞的搜索钮触发、向左铺满整条播放坞）。
+ * 经典界面的标题栏搜索框（props: concealed / onIdleChange）。
+ * 新版界面使用 ./SearchBox.tsx（由播放坞的搜索钮触发、向左铺满整条播放坞）。
  */
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

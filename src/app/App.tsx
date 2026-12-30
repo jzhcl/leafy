@@ -15,11 +15,10 @@ import { UpdateHost } from '@renderer/features/update/UpdateHost'
 import { useTraySync } from '@renderer/hooks/useTraySync'
 import { useTrayLyric } from '@renderer/hooks/useTrayLyric'
 import { PlayOverlay } from '@renderer/features/player/PlayOverlay'
-import { Control } from './Control'
 import { Navbar } from './Navbar'
 import { Titlebar } from './Titlebar'
 import { setPathname } from './locationStore'
-import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
+import { getLayout } from './layout'
 
 // 全应用唯一的 useLocation 消费者：收口在返回 null 的叶子组件里。
 // 它自身会在路由变化时重渲染，但返回 null → 不拖累任何子树；
@@ -42,6 +41,8 @@ function LocationSync() {
 
 export function App() {
     useTheme()
+    // 启动时按界面设置加载的唯一一套布局
+    const { TitlebarCenter, BottomBar } = getLayout()
     // 订阅主进程消息推送
     useEffect(() => initMessageHandler(), [])
     // 启动歌词引擎：切歌时加载并解析，播放时同步行级索引（低频）
@@ -82,7 +83,7 @@ export function App() {
 
     return (
         <div className="app flex-v" data-play-overlay={playOverlayVisible ? 'open' : 'closed'}>
-            <Titlebar/>
+            <Titlebar center={<TitlebarCenter/>}/>
 
             <div className="app-body flex-h">
                 <Navbar/>
@@ -91,8 +92,8 @@ export function App() {
                     <div className="content">
                         <Outlet/>
                     </div>
-                    {/* 经典界面：底部控制栏（新版界面播放控制已并入标题栏播放坞） */}
-                    {IS_CLASSIC_UI && <Control/>}
+                    {/* 经典界面才有底部控制栏；新版为空 */}
+                    {BottomBar && <BottomBar/>}
                 </div>
             </div>
 

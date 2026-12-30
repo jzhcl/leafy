@@ -1075,17 +1075,17 @@
     transform: scale(0.94);
 }
 
-/* ===== 播放队列浮层外壳（原 layout/queue.css；行在 song-list.css） ===== */
+/* ===== 播放队列浮层外壳（行样式在 song-list.css） ===== */
 /* ================================================================
    播放队列浮层（queue）几何。
 
-   面板挂在标题栏播放坞右侧的队列按钮上（Popover side=bottom），**无遮罩**：
+   面板挂在当前布局的队列按钮上（新版播放坞 side=bottom；经典底部控制栏 side=top），无遮罩：
    开着时其它区域照常可交互。行骨架见 features/queue/QueuePanel.tsx。
-   配色见 themes/light/queue.css。
+   配色见 themes/light/content-page.css 与 themes/dark/content-page.css。
    ================================================================ */
 
 /* 队列面板自己就是整张卡片，所以走 `.popover--bare`：让掉通用 Popover 的内层载体
-   （内边距 / 边框 / 圆角 / 宽度约束），可见载体由 `.queue-panel` 承担（配色见 themes/light/queue.css）。
+   （内边距 / 边框 / 圆角 / 宽度约束），可见载体由 `.queue-panel` 承担（配色见 themes/light/content-page.css）。
    这里只留壳层的宽度。 */
 .popover.queue-popover {
     width: 360px;

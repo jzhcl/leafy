@@ -1,8 +1,8 @@
-/* ⚠️ 本文件只作用于「新版界面」（html[data-ui='dock']）；经典界面的标题栏样式在 classic.css */
+/* 新版界面标题栏样式（仅作用于 html[data-ui='dock']）；经典界面标题栏样式见 classic.css */
 /* ================================================================
    标题栏几何（titlebar，54px）
    左=折叠钮 + 品牌 + 程序名 + 前进后退；中=播放坞（player dock，见 dock.css）；右=窗口控制。
-   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/titlebar.css。
+   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/titlebar.css 与 themes/dark/titlebar.css。
    ================================================================ */
 
 html[data-ui='dock'] .titlebar {

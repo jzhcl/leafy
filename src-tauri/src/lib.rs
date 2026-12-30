@@ -283,6 +283,7 @@ pub fn run() {
             tray::tray_lyricImage,
             tray::app_quit,
             tray::app_quitNow,
+            tray::app_restart,
             updater::update_check,
             updater::update_download,
             updater::update_install,

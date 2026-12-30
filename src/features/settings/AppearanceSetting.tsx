@@ -3,19 +3,30 @@ import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Icon } from '@renderer/components/Icon'
 import { Popover } from '@renderer/components/ui/Popover'
 import { Select } from '@renderer/components/ui/Select'
+import { Modal } from '@renderer/components/ui/Modal'
 import { useSettingsStore } from '@renderer/store'
 import { useThemeStore, type ThemeInfo } from '@renderer/store/themeStore'
 import { resolveThemeColors } from '@renderer/hooks/useTheme'
-import { invokeResult } from '@renderer/lib/ipc'
+import { invoke, invokeResult } from '@renderer/lib/ipc'
 import { isFileExists } from '@renderer/lib/file'
 import { message } from '@renderer/lib/message'
 import { rlog } from '@renderer/lib/log'
 import { isOk } from '@shared/result'
 import { IS_MAC, IS_WINDOWS } from '@renderer/lib/constants'
-import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
+import { IS_CLASSIC_UI, UI_MODE, type UiMode } from '@renderer/lib/uiMode'
+import { hostList } from '@renderer/features/download/downloadHost'
 
 /** 窗口背景材质取值 */
 type BackgroundMaterial = leafy.MainSetting['window.backgroundMaterial']
+
+/** 界面布局模式名 */
+const UI_MODE_LABEL: Record<UiMode, string> = {
+    dock: '新版播放坞',
+    classic: '经典界面',
+}
+
+/** 重启会取消的下载任务状态（与 quitGuard 的退出确认口径一致） */
+const UNFINISHED_DOWNLOAD: ReadonlySet<string> = new Set(['waiting', 'downloading', 'paused'])
 
 type BuiltinScheme = 'light' | 'dark' | 'system'
 
@@ -99,6 +110,32 @@ export function AppearanceSetting() {
     // 窗口背景材质是主进程设置，需经 IPC 读写。
     const [backgroundMaterial, setBackgroundMaterial] = useState<BackgroundMaterial>('none')
     const [materialLoading, setMaterialLoading] = useState(true)
+
+    // 界面布局切换需重启生效：选到与启动模式不同的布局即弹重启确认
+    const [restartOpen, setRestartOpen] = useState(false)
+    const [restarting, setRestarting] = useState(false)
+    const pendingDownloads = restartOpen
+        ? hostList().filter((task) => UNFINISHED_DOWNLOAD.has(task.status)).length
+        : 0
+
+    const handleUiModeChange = (next: UiMode): void => {
+        setSetting('appearance.uiMode', next)
+        if (next !== UI_MODE) setRestartOpen(true)
+    }
+
+    const handleRestart = (): void => {
+        // tauri dev 在应用进程退出时会结束会话并停掉 dev server；开发模式下重载页面即可让
+        // 启动期读取的设置（如界面布局）重新生效，同时保持窗口与 dev server 存活。
+        if (window.env.isDev) {
+            window.location.reload()
+            return
+        }
+        setRestarting(true)
+        void invoke('app:restart').catch((err: unknown) => {
+            setRestarting(false)
+            message.error(`重启失败：${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
 
     useEffect(() => {
         void (async () => {
@@ -395,7 +432,7 @@ export function AppearanceSetting() {
                                     { value: 'dock', label: '新版播放坞' },
                                     { value: 'classic', label: '经典界面' },
                                 ]}
-                                onChange={(v) => setSetting('appearance.uiMode', v)}
+                                onChange={handleUiModeChange}
                             />
                         </div>
                     </div>
@@ -495,6 +532,48 @@ export function AppearanceSetting() {
                     </div>
                 </section>
             )}
+
+            <Modal
+                open={restartOpen}
+                onOpenChange={(open) => {
+                    if (!restarting) setRestartOpen(open)
+                }}
+                title="重启应用"
+                className="settings-restart-modal"
+                contentStyle={{ width: 380 }}
+                busy={restarting}
+                footer={
+                    <>
+                        <button
+                            type="button"
+                            className="settings-btn"
+                            disabled={restarting}
+                            onClick={() => setRestartOpen(false)}
+                        >
+                            稍后
+                        </button>
+                        <button
+                            type="button"
+                            className="settings-btn settings-btn--primary"
+                            disabled={restarting}
+                            onClick={handleRestart}
+                        >
+                            {restarting ? '正在重启…' : '立即重启'}
+                        </button>
+                    </>
+                }
+            >
+                <p className="settings-restart-text">
+                    界面布局已切换为「{UI_MODE_LABEL[uiMode]}」，需要重启应用后生效。
+                </p>
+                {pendingDownloads > 0 ? (
+                    <p className="settings-restart-hint">
+                        还有 {pendingDownloads} 个下载任务未完成，重启会取消这些任务。
+                    </p>
+                ) : (
+                    <p className="settings-restart-hint">重启会关闭当前窗口并自动重新打开应用。</p>
+                )}
+            </Modal>
         </>
     )
 }

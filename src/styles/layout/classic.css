@@ -1,14 +1,13 @@
 /* ================================================================
-   经典界面样式（html[data-ui='classic']）
-   由改版前（分支基点 d8371a6）的 layout/titlebar.css + layout/control.css 转换而来：
-   所有选择器加 html[data-ui='classic'] 前缀，只影响经典界面；新版界面见 titlebar.css / dock.css。
-   已剥离 prefers-reduced-motion 降级（动效开关已移除）。
+   经典界面布局样式（html[data-ui='classic']）
+   标题栏搜索区、底部控制栏、导航栏底部设置入口；所有选择器都以 html[data-ui='classic'] 作用域包裹，
+   只影响经典界面。新版界面见 titlebar.css / dock.css，配色见 classic-light.css / classic-dark.css。
    ================================================================ */
 
-/* ===== 经典标题栏 + 搜索区（来自旧 layout/titlebar.css）===== */
+/* ===== 经典标题栏 + 搜索区 ===== */
 /* ================================================================
    标题栏几何（titlebar，50px）
-   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/titlebar.css。
+   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/classic-light.css / classic-dark.css。
    ================================================================ */
 
 html[data-ui='classic'] .titlebar {
@@ -84,7 +83,7 @@ html[data-ui='classic'] .titlebar-brand {
     transform-origin: center;
 }
 
-/* 程序名：始终显示，不随导航栏收起隐藏 */
+/* 程序名 */
 html[data-ui='classic'] .titlebar-app-name {
     font-size: 13px;
     font-weight: 600;
@@ -339,10 +338,9 @@ html[data-ui='classic'] .searchbox-item-source {
 }
 
 
-/* ===== 经典底部控制栏（来自旧 layout/control.css）===== */
+/* ===== 经典底部控制栏 ===== */
 /* ================================================================
    播放控制栏（底部，app-main 内、content 之下，68px）
-   只写尺寸、间距、形状、光标、溢出、几何过渡；颜色见 themes/light/control.css。
    ================================================================ */
 html[data-ui='classic'] .control {
     position: relative; /* 顶边进度轨（绝对定位）的包含块 */
@@ -736,7 +734,7 @@ html[data-ui='classic'] .control-volume-percent {
 }
 
 
-/* ===== 经典导航栏底部设置入口（旧 layout/navbar.css 的 .navbar-footer）===== */
+/* ===== 经典导航栏底部设置入口（.navbar-footer）===== */
 html[data-ui='classic'] .navbar-footer {
     position: relative;
     z-index: 1;
@@ -749,7 +747,7 @@ html[data-ui='classic'] .navbar-footer .navbar-item {
     flex: 1;
 }
 
-/* ===== 经典界面兜底（对应旧 themes/fallback.css 的 .control-divider）===== */
+/* ===== 经典界面兜底：.control-divider ===== */
 html[data-ui='classic'] :where(.control-divider) {
     background-color: rgba(0, 0, 0, 0.14);
 }

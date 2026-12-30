@@ -50,7 +50,7 @@ import { useQueueWindow } from './useQueueWindow'
 /**
  * 播放队列浮层。
  *
- * 形态：挂在标题栏播放坞右侧队列按钮上的 Popover（side=bottom），无全屏遮罩。
+ * 形态：挂在当前布局的队列按钮上的 Popover（新版播放坞 side=bottom；经典底部控制栏 side=top），无全屏遮罩。
  *
  * 行的骨架：`[序号/波形/拖动柄] [封面] [歌名 + 歌手] [时长] [移除]`。
  * 左槽常态是序号（当前曲显示波形），悬停时整体让位给拖动柄。
@@ -222,7 +222,7 @@ export function QueuePanel({ onOpenChange }: { onOpenChange?: (open: boolean) =>
     }, [queue, pendingArrivals])
 
     const [open, setOpen] = useState(false)
-    // 父级据此在队列面板开着时压住队列径向（避免两条浮层叠在按钮下方）
+    // 父级据此在队列面板开着时压住队列径向
     useEffect(() => {
         onOpenChange?.(open)
     }, [open, onOpenChange])

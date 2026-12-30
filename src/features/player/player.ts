@@ -577,7 +577,7 @@ function reorderQueue(keys: string[]): void {
  *
  * 移除的是「当前曲」且队列还有歌时：`planRemove` 已把指针挪到有效位（后一首顶上来；
  * 移除的是末位则回退到新的末位），这里直接切过去并解析成 currentSong ——
- * 否则 currentIndex 指着某一首、currentSong 却是 null，播放坞就成了
+ * 否则 currentIndex 指着某一首、currentSong 却是 null，就成了
  * 「未播放歌曲 + 上一首的时长」，而点播放又会按 currentIndex 起播另一首。
  * 原本在播就续播下一首。
  */

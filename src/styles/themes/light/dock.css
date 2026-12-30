@@ -51,7 +51,7 @@
     color: var(--color-text-tertiary);
 }
 
-/* 歌词预览浮签：坞下方的白纸小胶囊，压在内容区顶部 */
+/* 歌词预览浮签：坞下方的白纸小浮签，压在内容区顶部 */
 .dock-lyric-float {
     background-color: var(--color-surface);
     color: var(--color-text-secondary);
@@ -93,7 +93,7 @@
     color: var(--color-like);
 }
 
-/* 播放按钮不再特殊化：与其它坞内按钮共用 .dock-button 的配色与悬停态 */
+/* 播放按钮与其它坞内按钮共用 .dock-button 的配色与悬停态 */
 
 /* ===== 径向子项：白纸圆钮浮在内容/标题栏上，靠描边与投影分层 ===== */
 .dock-radial-item {
