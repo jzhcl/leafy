@@ -89,26 +89,6 @@
     color: var(--color-text-primary);
 }
 
-.search-tab {
-    background-color: transparent;
-    color: var(--color-text-secondary);
-    transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.search-tab:hover:not(:disabled) {
-    background-color: var(--color-fill);
-    color: var(--color-text-primary);
-}
-
-.search-tab.is-active {
-    background-color: var(--color-primary);
-    color: var(--color-text-inverse);
-}
-
-.search-tab.is-active:active {
-    transform: scale(0.97);
-}
-
 /* 歌单页 */
 /* 封面：投影 + 斜向光泽 + 内描边，浮在页面上 */
 .playlist-cover {

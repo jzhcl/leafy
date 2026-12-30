@@ -8,6 +8,7 @@ import { LinearProgress } from '@renderer/components/ui/LinearProgress'
 import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useInView } from '@renderer/hooks/useInView'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
+import { useStretchUnderline } from '@renderer/hooks/useStretchUnderline'
 import { useSongListPlayback } from '@renderer/hooks/useSongList'
 import { useStableRows } from '@renderer/hooks/useStableRows'
 import { usePlaylistStore } from '@renderer/store'
@@ -109,6 +110,11 @@ export function SearchPage() {
     const [selection, setSelection] = useState<Set<string>>(new Set())
     // 当前激活 Tab：'all' = 综合；其余为具体插件 id
     const [activeTab, setActiveTab] = useState<'all' | string>('all')
+    // 下划线指示条跟着选中项走；Tab 栏由 showTabs 控制挂载，把它并入 activeKey 才能首次出现时定位
+    const { wrapRef: tabsRef, lineRef: tabsLineRef } = useStretchUnderline<HTMLDivElement>(
+        showTabs ? activeTab : null,
+        '.ld-tabs__item--active',
+    )
 
     // ---- 缓存与分页游标（组件内，切走即丢）----
     // cache[插件|'all'][页号] = 该页结果
@@ -548,17 +554,18 @@ export function SearchPage() {
             </div>
 
             {showTabs && (
-                <div className="search-tabs">
+                <div className="ld-tabs" ref={tabsRef}>
                     {tabs.map((t) => (
                         <button
                             key={t.value}
                             type="button"
-                            className={`search-tab${activeTab === t.value ? ' is-active' : ''}`}
+                            className={`ld-tabs__item${activeTab === t.value ? ' ld-tabs__item--active' : ''}`}
                             onClick={() => handleTabChange(t.value)}
                         >
                             {t.label}
                         </button>
                     ))}
+                    <span className="ld-tabs__line" ref={tabsLineRef} aria-hidden="true"/>
                 </div>
             )}
 

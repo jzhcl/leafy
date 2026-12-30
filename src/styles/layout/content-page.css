@@ -131,39 +131,8 @@
 }
 
 /* ================================================================
-   搜索页专属：来源 Tab 栏 / 触底加载的页脚 / 哨兵 / 加载指示器
+   搜索页专属：触底加载的页脚 / 哨兵 / 加载指示器
    ================================================================ */
-
-/* 来源 Tab 栏：插件筛选 */
-.search-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 16px 12px;
-    flex-shrink: 0;
-    overflow-x: auto;
-}
-
-.search-tab {
-    display: inline-flex;
-    align-items: center;
-    height: 30px;
-    padding: 0 14px;
-    border: none;
-    border-radius: 15px;
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.search-tab:active {
-    transform: scale(0.97);
-}
-
-.search-tab:disabled {
-    cursor: not-allowed;
-}
 
 /* 触底加载哨兵：空元素，仅作为 IntersectionObserver 的观察目标 */
 .search-sentinel {
@@ -547,8 +516,7 @@
 }
 
 /* ================================================================
-   本地与下载页专属：三个 Tab（本地歌曲 / 下载歌曲 / 下载记录）
-   几何与搜索页来源 Tab 同构，颜色见主题层。
+   下划线 Tab 栏（本地与下载页 / 搜索页多插件来源共用）
    ================================================================ */
 /* Tab：文本即 Tab 项 */
 .ld-tabs {
@@ -582,6 +550,9 @@
     padding: 0 2px;
     border: none;
     border-radius: 0;
+    /* 搜索页用 <button>、本地与下载页用 <a>，抹平 button 的 UA 默认底色与字体 */
+    background-color: transparent;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
