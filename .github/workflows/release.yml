@@ -1,7 +1,6 @@
 name: release
 
-# 发版时机由人决定：推 tag 才触发。CI 只负责打包与建 draft release，
-# 对外可见仍需在 GitHub 上手动点 publish —— draft 不会被 releases/latest 命中。
+# 推 tag 触发发版，打包成功后自动发布 Release
 on:
   push:
     tags:
@@ -71,7 +70,7 @@ jobs:
           releaseName: 'leafy ${{ github.ref_name }}'
           # Release 正文 / latest.json notes 都来自 CHANGELOG.md 当前版本段落
           releaseBody: ${{ steps.changelog.outputs.notes }}
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           # 安装器是 NSIS，让 latest.json 用 windows-x86_64-nsis 作为主 key
           updaterJsonPreferNsis: true
@@ -88,7 +87,7 @@ jobs:
           echo "release id=$REL_ID version=$VERSION"
 
           # 1) latest 别名：固定名副本。配合 releases/latest/download/leafy_latest_x64-setup.exe
-          #    就是一条恒指向「最新已发布版本」的下载链接（draft 不会被 latest 命中）。
+          #    就是一条恒指向「最新已发布版本」的下载链接。
           #    产物名用 bundler 原生的 {productName}_{version}_{arch}-setup.exe —— productName
           #    已是小写、NSIS 产物名本来就没有语言标识，所以不需要上传后再改名。
           EXE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
