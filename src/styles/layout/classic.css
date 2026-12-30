@@ -734,19 +734,6 @@ html[data-ui='classic'] .control-volume-percent {
 }
 
 
-/* ===== 经典导航栏底部设置入口（.navbar-footer）===== */
-html[data-ui='classic'] .navbar-footer {
-    position: relative;
-    z-index: 1;
-    gap: 8px;
-    padding: 8px;
-    flex-shrink: 0;
-}
-
-html[data-ui='classic'] .navbar-footer .navbar-item {
-    flex: 1;
-}
-
 /* ===== 经典界面兜底：.control-divider ===== */
 html[data-ui='classic'] :where(.control-divider) {
     background-color: rgba(0, 0, 0, 0.14);

@@ -18,7 +18,6 @@ import { RollingNumber } from '@renderer/components/ui/RollingNumber'
 import { LikeHeart } from '@renderer/components/LikeHeart'
 import { Popover } from '@renderer/components/ui/Popover'
 import { invoke } from '@renderer/lib/ipc'
-import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useCurrentSongLike } from '@renderer/features/song/useCurrentSongLike'
 import { QueuePanel } from '@renderer/features/queue/QueuePanel'
 import { useLyricView } from '@renderer/features/lyrics/useLyricView'
@@ -39,7 +38,7 @@ import { SearchBox } from './components/SearchBox'
  * 一个圆角矩形播放坞，坞的底边就是进度条（3px 色带）。
  * 坞内四个常驻按钮：喜欢、播放、播放队列、搜索；其余操作收进悬停径向菜单：
  *  - 播放 → 上一首 / 下一首（单击按钮 = 播放 / 暂停）
- *  - 播放队列 → 音质 / 播放模式 / 音量 / 桌面歌词 / 设置（单击按钮 = 开合队列面板）
+ *  - 播放队列 → 音质 / 播放模式 / 音量 / 桌面歌词（单击按钮 = 开合队列面板）
  *  - 搜索 → 单击向左展开搜索框（无径向菜单）
  *
  * 径向菜单在按钮下方扇形展开，子项 0 号最先弹出、收合时最后收回。
@@ -62,9 +61,9 @@ const DOCK_ITEM_COUNT = 5
 const itemStyle = (i: number): CSSProperties =>
     ({ '--i': i, '--rev': DOCK_ITEM_COUNT - 1 - i } as CSSProperties)
 
-/** 径向展开半径：上一首 / 下一首（2 项）48px；队列（5 项，扇面更宽、子项不重叠）66px */
+/** 径向展开半径：上一首 / 下一首（2 项）48px；队列（4 项，扇面更宽、子项不重叠）66px */
 const RADIAL_R2 = 48
-const RADIAL_R5 = 66
+const RADIAL_R4 = 66
 
 /** 径向收起延迟：指针从触发钮滑到子项要穿过一段空隙，给慢速移动留出容错时间 */
 const RADIAL_CLOSE_DELAY = 320
@@ -555,7 +554,6 @@ export function PlayerDock() {
         return () => ro.disconnect()
     }, [])
 
-    const navigateTo = useNavigateTo()
     const isPlaying = useIsPlaying()
     const currentSong = usePlayerStore((s) => s.currentSong)
     const mode = useSettingsStore((s) => s.settings['player.mode'])
@@ -781,7 +779,7 @@ export function PlayerDock() {
                     )}
                 </DockRadial>
 
-                {/* 播放队列：单击 = 开合队列面板；悬停径向 = 音质 / 播放模式 / 音量 / 桌面歌词 / 设置 */}
+                {/* 播放队列：单击 = 开合队列面板；悬停径向 = 音质 / 播放模式 / 音量 / 桌面歌词 */}
                 <DockRadial
                     className="dock-item"
                     style={itemStyle(1)}
@@ -791,10 +789,10 @@ export function PlayerDock() {
                 >
                     {(close) => (
                         <>
-                            <span className="dock-radial-slot" style={radialSlot(0, 142, RADIAL_R5, 5)}>
+                            <span className="dock-radial-slot" style={radialSlot(0, 135, RADIAL_R4, 4)}>
                                 <QualityPanel onOpenChange={setQualityOpen}/>
                             </span>
-                            <span className="dock-radial-slot" style={radialSlot(1, 116, RADIAL_R5, 5)}>
+                            <span className="dock-radial-slot" style={radialSlot(1, 105, RADIAL_R4, 4)}>
                                 <button
                                     className="dock-radial-item"
                                     type="button"
@@ -805,7 +803,7 @@ export function PlayerDock() {
                                     <Icon name={modeIcon} size={15}/>
                                 </button>
                             </span>
-                            <span className="dock-radial-slot" style={radialSlot(2, 90, RADIAL_R5, 5)}>
+                            <span className="dock-radial-slot" style={radialSlot(2, 75, RADIAL_R4, 4)}>
                                 <button
                                     ref={volumeBtnRef}
                                     className="dock-radial-item"
@@ -823,7 +821,7 @@ export function PlayerDock() {
                                     />
                                 </button>
                             </span>
-                            <span className="dock-radial-slot" style={radialSlot(3, 64, RADIAL_R5, 5)}>
+                            <span className="dock-radial-slot" style={radialSlot(3, 45, RADIAL_R4, 4)}>
                                 <button
                                     className={`dock-radial-item${lyricShown ? ' is-active' : ''}`}
                                     type="button"
@@ -835,20 +833,6 @@ export function PlayerDock() {
                                     }}
                                 >
                                     <Icon name="captions" size={14}/>
-                                </button>
-                            </span>
-                            <span className="dock-radial-slot" style={radialSlot(4, 38, RADIAL_R5, 5)}>
-                                <button
-                                    className="dock-radial-item"
-                                    type="button"
-                                    title="设置"
-                                    aria-label="设置"
-                                    onClick={() => {
-                                        navigateTo('/settings')
-                                        close()
-                                    }}
-                                >
-                                    <Icon name="gear" size={14}/>
                                 </button>
                             </span>
                         </>

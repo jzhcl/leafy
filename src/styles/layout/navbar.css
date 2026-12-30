@@ -63,6 +63,19 @@
     flex-shrink: 0;
 }
 
+/* 底部设置入口 */
+.navbar-footer {
+    position: relative;
+    z-index: 1;
+    gap: 8px;
+    padding: 8px;
+    flex-shrink: 0;
+}
+
+.navbar-footer .navbar-item {
+    flex: 1;
+}
+
 /* 整条导航共用的选中高亮块：三段导航项都左右内缩 8px，左右由 CSS 固定、JS 只写 top / bottom；
    切项时前缘快、后缘慢（JS 按方向设置 transition），这里是默认兜底 */
 .navbar-active-pill {

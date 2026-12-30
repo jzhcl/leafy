@@ -12,7 +12,6 @@ import { ScrollArea } from '@renderer/components/ui/ScrollArea'
 import { useNavigateTo } from '@renderer/hooks/useNavigateTo'
 import { useRouter } from '@renderer/app/useRouter'
 import { getPathname, subscribeLocation } from '@renderer/app/locationStore'
-import { IS_CLASSIC_UI } from '@renderer/lib/uiMode'
 import { useAutoScroll } from '@renderer/hooks/useAutoScroll'
 import { isOk } from '@shared/result'
 import { message } from '@renderer/lib/message'
@@ -580,17 +579,15 @@ export const Navbar = React.memo(function Navbar() {
                     </div>
                 </ScrollArea>
 
-                {IS_CLASSIC_UI && (
-                    <div className="navbar-footer h-center">
-                        {/* 经典界面底部设置入口（新版界面在播放坞的径向菜单里） */}
-                        <AppLink to="/settings" className={itemClass} title="设置" draggable={false}>
-                            <span className="navbar-item-icon center" aria-hidden="true">
-                                <Icon name="gear"/>
-                            </span>
-                            <span className="navbar-item-text ellipsis">设置</span>
-                        </AppLink>
-                    </div>
-                )}
+                <div className="navbar-footer h-center">
+                    {/* 底部设置入口：/settings 会重定向到 /settings/general，用 activePrefix 覆盖所有设置子页 */}
+                    <AppLink to="/settings" className={itemClass} title="设置" draggable={false} activePrefix>
+                        <span className="navbar-item-icon center" aria-hidden="true">
+                            <Icon name="gear"/>
+                        </span>
+                        <span className="navbar-item-text ellipsis">设置</span>
+                    </AppLink>
+                </div>
             </div>
         </NavbarShell>
     )
