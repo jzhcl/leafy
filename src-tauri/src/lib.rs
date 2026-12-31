@@ -259,6 +259,7 @@ pub fn run() {
             window::mainWindow_minimize,
             window::mainWindow_toggleShow,
             window::mainWindow_setWindowSize,
+            window::mainWindow_setTitle,
             window::mainWindow_openDevTools,
             settings::settings_get,
             settings::settings_set,

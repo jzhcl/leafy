@@ -71,6 +71,7 @@ const COMMAND_PARAMS: Record<string, readonly string[]> = {
     'hotkey:isMediaKeysRegistered': [],
     'mainWindow:close': [], 'mainWindow:minimize': [], 'mainWindow:toggleShow': [],
     'mainWindow:openDevTools': [], 'mainWindow:setWindowSize': ['width', 'height'],
+    'mainWindow:setTitle': ['title'],
     'mainWindow:show': [], 'mainWindow:toggleLyric': [], 'mainWindow:closeLyric': [],
     'desktopLyricWindow:setMouseThrough': ['through'], 'desktopLyricWindow:setHotZone': ['rects'],
     'desktopLyricWindow:isCursorInWindow': [], 'desktopLyricWindow:startDrag': [],

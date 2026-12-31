@@ -128,6 +128,14 @@ pub fn mainWindow_setWindowSize(app: AppHandle, width: f64, height: f64) -> Resu
 
 #[tauri::command]
 #[allow(non_snake_case)]
+pub fn mainWindow_setTitle(app: AppHandle, title: String) -> Result<(), String> {
+    main_window(&app)?
+        .set_title(&title)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
 pub fn mainWindow_openDevTools(app: AppHandle) -> Result<(), String> {
     main_window(&app)?.open_devtools();
     Ok(())

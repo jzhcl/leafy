@@ -10,6 +10,7 @@ import { initMessageHandler } from '@renderer/lib/message'
 import { MessageHost } from '@renderer/components/ui/MessageHost'
 import { initLyricEngine } from '@renderer/features/lyrics/engine'
 import { initMediaSession } from '@renderer/features/player/mediaSession'
+import { initWindowTitle } from '@renderer/features/player/windowTitle'
 import { useLyricSync } from '@renderer/features/desktopLyric/useLyricSync'
 import { UpdateHost } from '@renderer/features/update/UpdateHost'
 import { useTraySync } from '@renderer/hooks/useTraySync'
@@ -49,6 +50,8 @@ export function App() {
     useEffect(() => initLyricEngine(), [])
     // 系统媒体信息：切歌时把当前曲同步进 MediaSession metadata（Windows 任务栏媒体控件）
     useEffect(() => initMediaSession(), [])
+    // 窗口标题：切歌时把「歌名 - 歌手」写进原生标题（任务栏 / Alt+Tab 可见）
+    useEffect(() => initWindowTitle(), [])
     // 托盘：上报播放态/当前曲，并接收托盘的播放控制命令
     useTraySync()
     // 菜单栏歌词：把当前行 + 逐字进度推给主进程（macOS 菜单栏显示用）
