@@ -241,6 +241,7 @@ function createStorage(dir, pluginId, logger) {
  * @property {(playlist: leafy.Plugin.Playlist) => Promise<Result<string>>} createPlaylist
  * @property {(playlistId: string, songIds: string[]) => Promise<Result<boolean>>} addSongsToPlaylist
  * @property {() => Promise<Result<leafy.Playlist[]>>} getAllPlaylists
+ * @property {(playlistId: string) => Promise<Result<leafy.Song[]>>} getPlaylistSongs
  * @property {(songIds: string[]) => Promise<Result<leafy.Song[]>>} getSongs
  * @property {(songId: string, patch: Partial<leafy.Plugin.Song>) => Promise<Result<boolean>>} updateSong
  * @property {(songId: string, patch: Partial<leafy.SongLyric>) => Promise<Result<boolean>>} updateSongLyric
@@ -330,6 +331,7 @@ export function createContext({ descriptor, dataDir, logger, registerCommand, re
             ),
             addSongsToPlaylist: invoke('addSongsToPlaylist'),
             getAllPlaylists: invoke('getAllPlaylists'),
+            getPlaylistSongs: invoke('getPlaylistSongs'),
             getSongs: invoke('getSongs'),
             updateSong: invoke('updateSong'),
             updateSongLyric: invoke('updateSongLyric'),

@@ -6,6 +6,8 @@ import {
     createSongLyric,
     getSongsByIds,
     getAllPlaylists as dbGetAllPlaylists,
+    getPlaylistById as dbGetPlaylistById,
+    getPlaylistSongs as dbGetPlaylistSongs,
     updateSong as dbUpdateSong,
     updateSongLyric as dbUpdateSongLyric,
 } from '@renderer/lib/db'
@@ -20,6 +22,7 @@ type Method =
     | 'createPlaylist'
     | 'addSongsToPlaylist'
     | 'getAllPlaylists'
+    | 'getPlaylistSongs'
     | 'getSongs'
     | 'updateSong'
     | 'updateSongLyric'
@@ -77,6 +80,19 @@ async function getAllPlaylists(): Promise<Result<leafy.Playlist[]>> {
     return ok(r.value)
 }
 
+async function getPlaylistSongs(playlistId: string): Promise<Result<leafy.Song[]>> {
+    if (typeof playlistId !== 'string' || !playlistId) return fail('缺少歌单 ID')
+    const found = await dbGetPlaylistById(playlistId)
+    if (!isOk(found)) return fail(found.error)
+    if (!found.value) return fail('歌单不存在')
+    const ids = await dbGetPlaylistSongs(playlistId)
+    if (!isOk(ids)) return fail(ids.error)
+    if (ids.value.length === 0) return ok([])
+    const songs = await getSongsByIds(ids.value)
+    if (!isOk(songs)) return fail(songs.error)
+    return ok(songs.value)
+}
+
 async function getSongs(songIds: string[]): Promise<Result<leafy.Song[]>> {
     if (!Array.isArray(songIds)) return fail('歌曲 ID 列表无效')
     if (songIds.length === 0) return ok([])
@@ -123,6 +139,7 @@ const handlers: Record<Method, (...args: any[]) => Promise<Result<any>>> = {
     createPlaylist,
     addSongsToPlaylist,
     getAllPlaylists,
+    getPlaylistSongs,
     getSongs,
     updateSong,
     updateSongLyric,
