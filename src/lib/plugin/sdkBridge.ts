@@ -5,6 +5,7 @@ import {
     dbFind,
     createSongLyric,
     getSongsByIds,
+    getSongsByPluginSongs,
     getAllPlaylists as dbGetAllPlaylists,
     getPlaylistById as dbGetPlaylistById,
     getPlaylistSongs as dbGetPlaylistSongs,
@@ -23,6 +24,7 @@ type Method =
     | 'addSongsToPlaylist'
     | 'getAllPlaylists'
     | 'getPlaylistSongs'
+    | 'getSongIds'
     | 'getSongs'
     | 'updateSong'
     | 'updateSongLyric'
@@ -93,6 +95,18 @@ async function getPlaylistSongs(playlistId: string): Promise<Result<leafy.Song[]
     return ok(songs.value)
 }
 
+/** 按 (pluginId, pluginSongId) 查 songs 表：返回与入参等长的数组，按位给出宿主歌曲 id；未入库为 undefined */
+async function getSongIds(pluginId: string, pluginSongIds: string[]): Promise<Result<(string | undefined)[]>> {
+    if (typeof pluginId !== 'string' || !pluginId) return fail('缺少插件来源标识（pluginId）')
+    if (!Array.isArray(pluginSongIds)) return fail('歌曲 ID 列表无效')
+    if (pluginSongIds.length === 0) return ok([])
+    // db 层不保证返回顺序（song.ts 注释），按 pluginSongId 建 Map 后按入参序映射
+    const r = await getSongsByPluginSongs(pluginId, pluginSongIds.map(String))
+    if (!isOk(r)) return fail(r.error)
+    const byPluginSongId = new Map(r.value.map((s) => [s.pluginSongId, s.id]))
+    return ok(pluginSongIds.map((id) => byPluginSongId.get(String(id))))
+}
+
 async function getSongs(songIds: string[]): Promise<Result<leafy.Song[]>> {
     if (!Array.isArray(songIds)) return fail('歌曲 ID 列表无效')
     if (songIds.length === 0) return ok([])
@@ -140,6 +154,7 @@ const handlers: Record<Method, (...args: any[]) => Promise<Result<any>>> = {
     addSongsToPlaylist,
     getAllPlaylists,
     getPlaylistSongs,
+    getSongIds,
     getSongs,
     updateSong,
     updateSongLyric,
