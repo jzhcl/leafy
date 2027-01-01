@@ -1,4 +1,4 @@
-import { probeFileAccess } from '@renderer/lib/file'
+import { ensureAssetDirAllowed, probeFileAccess } from '@renderer/lib/file'
 import { pluginClient } from '@renderer/lib/plugin-client'
 import type { FileAccess } from '@shared/types/file'
 import { nearestFirst } from './resolveQuality'
@@ -66,7 +66,11 @@ export async function probeLocalFile(
 
     const access = await probeFileAccess(local.path)
     onProbe(local.path, access)
-    if (access === 'ok') return { picked: { quality: targetQuality, url: local.path, isTrial: false }, deniedPath: null }
+    if (access === 'ok') {
+        // 文件可读但所在目录未必在 asset 白名单里（启动后新下载 / 改了下载目录）→ 先按需放行再交出去
+        await ensureAssetDirAllowed(local.path)
+        return { picked: { quality: targetQuality, url: local.path, isTrial: false }, deniedPath: null }
+    }
     return access === 'denied' ? { picked: null, deniedPath: local.path } : NOTHING
 }
 
@@ -88,7 +92,10 @@ export async function probeLocalFallback(
         if (!hit?.path) continue
         const access = await probeFileAccess(hit.path)
         onProbe(hit.path, access)
-        if (access === 'ok') return { picked: { quality: q, url: hit.path, isTrial: false }, deniedPath: null }
+        if (access === 'ok') {
+            await ensureAssetDirAllowed(hit.path)
+            return { picked: { quality: q, url: hit.path, isTrial: false }, deniedPath: null }
+        }
         // 记下第一个读不了的：全部失败时要拿它出「没权限」的文案，而不是「没链接」
         deniedPath ??= access === 'denied' ? hit.path : null
     }

@@ -84,18 +84,55 @@ export async function openDirInExplorer(dir: string): Promise<string> {
     return invoke<string>('file:openDirInExplorer', dir)
 }
 
+/** 本次会话内已被运行时放行的目录 */
+const allowedDirs = new Set<string>()
+/** 进行中的按目录授权 */
+const pendingDirAllows = new Map<string, Promise<boolean>>()
+
+/** 取路径的父目录；无分隔符时返回空串 */
+export function dirOf(path: string): string {
+    const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    if (cut <= 0) return ''
+    if (cut === 2 && path[1] === ':') return path.slice(0, 3)
+    return path.slice(0, cut)
+}
+
 /**
  * 把本地路径加入 asset 协议白名单，供 `<img>` / `<audio>` / `<link>` 加载。
  *
  * Tauri 的 asset 协议不是「什么路径都能读」：静态 scope 只覆盖应用数据目录，
  * 用户的音乐/图片目录必须运行时放行，否则 asset URL 直接被拒（403）。
- * 传目录即递归放行。失败只记日志，不影响调用方主流程。
+ * 传目录即递归放行。失败只记日志，不影响调用方主流程；返回是否放行成功。
  */
-export async function allowAssetPaths(paths: string[]): Promise<void> {
-    if (paths.length === 0) return
+export async function allowAssetPaths(paths: string[]): Promise<boolean> {
+    if (paths.length === 0) return true
     try {
         await invoke<boolean>('app:allowAssetPaths', paths)
+        return true
     } catch (err) {
         rlog.warn(`[asset] 授权失败 ${paths.length} 个路径：${String(err)}`)
+        return false
     }
+}
+
+/** 登记启动时已放行的目录，避免随后按需放行重复发 IPC */
+export function markAssetDirsAllowed(dirs: Iterable<string>): void {
+    for (const dir of dirs) if (dir) allowedDirs.add(dir)
+}
+
+/** 按需放行本地文件所在目录 */
+export async function ensureAssetDirAllowed(filePath: string): Promise<void> {
+    const dir = dirOf(filePath)
+    if (!dir || allowedDirs.has(dir)) return
+    let pending = pendingDirAllows.get(dir)
+    if (!pending) {
+        pending = allowAssetPaths([dir])
+            .then((ok) => {
+                if (ok) allowedDirs.add(dir)
+                return ok
+            })
+            .finally(() => pendingDirAllows.delete(dir))
+        pendingDirAllows.set(dir, pending)
+    }
+    await pending
 }
