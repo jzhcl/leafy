@@ -43,3 +43,7 @@ reqwest = { version = "0.12", features = ["stream", "json", "blocking"] }
 tokio = { version = "1", features = ["rt", "fs", "io-util", "time", "sync"] }
 # 插件运行时：系统 node 不满足要求时，下载官方 zip 解压到 plugins/runtime
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+# WebView2 原生右键菜单开关
+webview2-com = "0.39.1"

@@ -68,6 +68,23 @@ pub fn show_main(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
+/// 关掉 WebView2 原生右键菜单
+pub fn disable_default_context_menus(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        let Ok(window) = main_window(app) else { return };
+        let _ = window.with_webview(|webview| unsafe {
+            if let Ok(core) = webview.controller().CoreWebView2() {
+                if let Ok(settings) = core.Settings() {
+                    let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
 /// 把当前主窗矩形写回表。窗口最小化时 outer_position 不可靠，跳过不落盘。
 pub(crate) fn save_bounds(app: &AppHandle) {
     let Ok(window) = main_window(app) else { return };

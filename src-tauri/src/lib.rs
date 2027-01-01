@@ -196,6 +196,7 @@ pub fn run() {
             window::restore_bounds(app.handle());
             // 重启回来显式显现主窗（见 window::show_main）
             window::show_main(app.handle());
+            window::disable_default_context_menus(app.handle());
             tray::init(app.handle())?;
             // 插件推送 → 主窗的 emit 出口
             let push_app = app.handle().clone();
